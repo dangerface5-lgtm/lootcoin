@@ -1128,8 +1128,44 @@ function getOpenedChests() {
   return state.player.openedChests;
 }
 
+const isMobileTouch = () =>
+  window.matchMedia('(pointer: coarse)').matches ||
+  navigator.maxTouchPoints > 0 ||
+  window.innerWidth <= 720;
+
+function syncMobileMode() {
+  const mobile = isMobileTouch();
+  document.body.classList.toggle('is-mobile', mobile);
+  if (mobile) {
+    // Fjern tastaturtekst som "(Enter)" fra knapper når du spiller på mobil
+    if (confirmSlideBtn) confirmSlideBtn.textContent = 'Start!';
+    if (lootSummaryCloseBtn) lootSummaryCloseBtn.textContent = 'Herlig!';
+    if (fishModalCloseBtn) fishModalCloseBtn.textContent = 'Herlig!';
+    if (casinoPlayBtn && casinoPlayBtn.textContent.includes('(Enter)')) {
+      casinoPlayBtn.textContent = casinoTab === 'slots' ? 'Spinn!' : 'Kast mynt!';
+    }
+    if (petModalMode === 'celebrate' && petPrimaryBtn) {
+      petPrimaryBtn.textContent = 'Hurra!';
+    }
+  }
+}
+
+syncMobileMode();
+window.addEventListener('resize', syncMobileMode);
+
 function setStatus(text) {
-  statusMessageEl.textContent = text;
+  let out = String(text || '');
+  if (document.body.classList.contains('is-mobile')) {
+    out = out
+      .replace(/Trykk Enter eller Space NÅ!/gi, 'Trykk på Handl NÅ!')
+      .replace(/Trykk Space eller Enter NÅ!/gi, 'Trykk på Handl NÅ!')
+      .replace(/Trykk Enter eller Space/gi, 'Trykk på Handl')
+      .replace(/Trykk Space eller Enter/gi, 'Trykk på Handl')
+      .replace(/Trykk Space \(eller klikk[^)]*\)/gi, 'Trykk på Handl')
+      .replace(/Trykk Enter for å bekrefte og starte – eller Esc for å avbryte\./gi, 'Trykk «Start!» for å gå inn.')
+      .replace(/← ↑ → ↓ for å gå, Space eller klikk for å loote!/gi, 'Dra tommelen for å gå, trykk Handl for å loote!');
+  }
+  statusMessageEl.textContent = out;
 }
 
 function applyStaticTranslations() {
@@ -1139,6 +1175,7 @@ function applyStaticTranslations() {
   });
   chatInputEl.placeholder = t('chatPlaceholder');
   languageSelectEl.value = getLanguagePreference();
+  syncMobileMode();
 }
 
 function getZoneDisplayName(zoneId, fallback = '') {
@@ -1370,7 +1407,7 @@ function openPetCelebrationModal(pet) {
   petModalTextEl.textContent = `${pet.icon} ${petName} er nå med deg både i byen og på loot-turer! Husk å gi den mat i Utstyrsbutikken (U) for å holde den mett og glad.`;
   petModalBonusEl.textContent = `Aktiv bonus: ${pet.bonusSummary}`;
 
-  petPrimaryBtn.textContent = 'Hurra! (Enter)';
+  petPrimaryBtn.textContent = document.body.classList.contains('is-mobile') ? 'Hurra!' : 'Hurra! (Enter)';
   petPrimaryBtn.disabled = false;
   petSecondaryBtn.hidden = true;
 
