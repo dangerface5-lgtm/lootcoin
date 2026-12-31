@@ -9,7 +9,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./assets/images/icon.svg" type="image/svg+xml" />
     <title>LootCoin</title>
-    <link rel="stylesheet" href="./src/styles.css?v=26" />
+    <link rel="stylesheet" href="./src/styles.css?v=27" />
   </head>
   <body>
     <div class="game-shell">
@@ -466,6 +466,22 @@
         </div>
       </div>
 
+      <!-- Eget innendørs 3D-kjøpesenter der du kan gå mellom butikkene! -->
+      <div id="mall-overlay" class="slide-overlay mall-overlay" hidden>
+        <div class="loot-shell">
+          <div class="hud-card slide-hud">
+            <strong>🛍️ Kjøpesenteret</strong>
+            <span>🪙 <strong id="mall-coins-count">0</strong></span>
+            <span id="mall-near-label" class="mall-near-pill">Gå til en butikk</span>
+            <button id="exit-mall-btn" type="button" class="close-btn">🚪 Ut til byen</button>
+          </div>
+          <div id="mall-stage" class="loot-stage" aria-label="3D Kjøpesenter"></div>
+          <p class="controls-hint">
+            Piltaster: gå mellom butikkene · Enter / Space / klikk: åpne butikk · Esc: tilbake til byen
+          </p>
+        </div>
+      </div>
+
       <!-- 3D Loot-ekspedisjon (hovedaktivitet med flere veier og best belønning) -->
       <div id="loot-overlay" class="slide-overlay" hidden>
         <div class="loot-shell">
@@ -642,6 +658,6 @@
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=26"></script>
+    <script type="module" src="./src/main.js?v=27"></script>
   </body>
 </html>

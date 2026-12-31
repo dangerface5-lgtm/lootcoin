@@ -33,6 +33,7 @@ import {
   getDistrictById,
 } from './game/npcConfig.js?v=25';
 import { createLootWorld3D } from './game/lootWorld3d.js';
+import { createMallWorld3D } from './game/mall3d.js?v=27';
 import {
   GEAR_ITEMS,
   PETS,
@@ -115,6 +116,11 @@ const startLootBtn = document.getElementById('start-loot-btn');
 const lootQuestBadgeEl = document.getElementById('loot-quest-badge');
 const statusMessageEl = document.getElementById('status-message');
 const lootOverlayEl = document.getElementById('loot-overlay');
+const mallOverlayEl = document.getElementById('mall-overlay');
+const mallStageEl = document.getElementById('mall-stage');
+const mallCoinsCountEl = document.getElementById('mall-coins-count');
+const mallNearLabelEl = document.getElementById('mall-near-label');
+const exitMallBtn = document.getElementById('exit-mall-btn');
 const lootStageEl = document.getElementById('loot-stage');
 const lootMapCanvasEl = document.getElementById('loot-map-canvas');
 const lootObjectiveEl = document.getElementById('loot-objective');
@@ -403,6 +409,10 @@ const lootWorld = createLootWorld3D(lootStageEl, {
     endLootExpedition(true);
   },
 });
+// Starter eget innendørs 3D-kjøpesenter der man går mellom de 5 butikkene!
+const mallWorld = createMallWorld3D(mallStageEl);
+let nearMallStore = null;
+let nearMallExit = false;
 const revealedLootNodes = new Set();
 const LOOT_REVEAL_RADIUS = 10.5;
 
@@ -1914,6 +1924,14 @@ function syncGearAndPet() {
 
   const pet = getCurrentActivePet();
   world.setActivePet(pet ? pet.id : 'none');
+
+  if (activeRealm === 'mall') {
+    mallWorld.refreshPlayer({
+      appearance: state.player.appearance,
+      equipped,
+      activePet: pet ? pet.id : 'none',
+    });
+  }
 }
 
 async function buyPetFood(food) {
@@ -2396,8 +2414,54 @@ async function toggleEquipGear(item) {
   await savePlayer(state.player);
 }
 
+function openMall3D() {
+  if (activeRealm || ferryActive) return;
+  if (menuOpen) closeMenuModal();
+  if (questsOpen) closeQuestsModal();
+  if (characterOpen) closeCharacterModal();
+  if (decorOpen) closeDecorModal();
+  if (marketOpen) closeMarket();
+  if (gearShopOpen) closeGearShop();
+  if (casinoOpen) closeCasino();
+  if (arcadeOpen) closeArcade();
+  if (npcOpen) closeNpcModal();
+  if (chatOpen) closeChat();
+  fishing.cancel();
+
+  pressedKeys.clear();
+  updateMovement();
+  activeRealm = 'mall';
+  nearMallStore = null;
+  nearMallExit = false;
+  mallOverlayEl.hidden = false;
+  const activePet = getCurrentActivePet();
+  mallWorld.start({
+    appearance: state.player.appearance,
+    equipped: getEquipped(),
+    activePet: activePet ? activePet.id : 'none',
+  });
+  audio.playSfx('click');
+  setStatus('🛍️ Velkommen inn i Kjøpesenteret! Gå bort til en butikk og trykk Enter / Space.');
+  render();
+}
+
+function closeMall3D() {
+  if (activeRealm !== 'mall') return;
+  if (gearShopOpen) closeGearShop();
+  if (characterOpen) closeCharacterModal();
+  pressedKeys.clear();
+  mallWorld.stop();
+  mallOverlayEl.hidden = true;
+  activeRealm = null;
+  nearMallStore = null;
+  nearMallExit = false;
+  audio.playSfx('click');
+  setStatus('Tilbake på torget i Landsbyen!');
+  render();
+}
+
 function openGearShop(initialView = 'hall') {
-  if (activeRealm) return;
+  if (activeRealm && activeRealm !== 'mall') return;
   if (menuOpen) closeMenuModal();
   if (questsOpen) closeQuestsModal();
   if (characterOpen) closeCharacterModal();
@@ -2407,6 +2471,7 @@ function openGearShop(initialView = 'hall') {
   gearShopOpen = true;
   pressedKeys.clear();
   updateMovement();
+  mallWorld.setMovement(0, 0);
   gearShopModalEl.hidden = false;
   renderGearShop();
   audio.playSfx('click');
@@ -3447,6 +3512,14 @@ async function updateAppearance(patch) {
     ...patch,
   });
   world.setPlayerAppearance(state.player.appearance);
+  if (activeRealm === 'mall') {
+    const activePet = getCurrentActivePet();
+    mallWorld.refreshPlayer({
+      appearance: state.player.appearance,
+      equipped: getEquipped(),
+      activePet: activePet ? activePet.id : 'none',
+    });
+  }
   renderCharacterOptions();
   await savePlayer(state.player);
 }
@@ -4475,7 +4548,25 @@ function updateHudLoop() {
     closeChat();
   }
 
-  if (activeRealm === 'loot') {
+  if (activeRealm === 'mall') {
+    zoneNameEl.textContent = '🛍️ Kjøpesenteret';
+    if (mallCoinsCountEl) mallCoinsCountEl.textContent = String(state.player.coins ?? 0);
+    const ms = mallWorld.getSnapshot();
+    const prevStoreId = nearMallStore ? nearMallStore.id : null;
+    const nextStoreId = ms.nearStore ? ms.nearStore.id : null;
+    nearMallStore = ms.nearStore;
+    nearMallExit = Boolean(ms.nearExit);
+    if (mallNearLabelEl) {
+      mallNearLabelEl.textContent = nearMallStore
+        ? `${nearMallStore.icon} ${nearMallStore.name}`
+        : nearMallExit
+          ? '🚪 Ut til byen'
+          : 'Gå til en butikk';
+    }
+    if (nextStoreId && nextStoreId !== prevStoreId && !gearShopOpen) {
+      setStatus(`${nearMallStore.icon} ${nearMallStore.name}! Trykk Enter / Space eller klikk for å handle.`);
+    }
+  } else if (activeRealm === 'loot') {
     zoneNameEl.textContent = getDistrictById(selectedDistrictId).name;
     const snap = lootWorld.getSnapshot();
     if (lootRemainingEl) {
@@ -4580,6 +4671,9 @@ function updateHudLoop() {
     if (activeRealm === 'loot') {
       label = 'Loote';
       ready = true;
+    } else if (activeRealm === 'mall') {
+      label = nearMallStore ? 'Åpne' : nearMallExit ? 'Ut' : 'Butikk';
+      ready = Boolean(nearMallStore || nearMallExit);
     } else if (isBite) {
       label = 'NAPP!';
       ready = true;
@@ -4721,7 +4815,7 @@ function tryInteractNearby() {
   }
 
   if (!roundActive && nearGearShop) {
-    openGearShop();
+    openMall3D();
     return true;
   }
 
@@ -4901,7 +4995,9 @@ window.addEventListener('keydown', (event) => {
 
   if (event.code === 'Escape' && gearShopOpen) {
     event.preventDefault();
-    if (mallView !== 'hall') {
+    if (activeRealm === 'mall') {
+      closeGearShop();
+    } else if (mallView !== 'hall') {
       mallView = 'hall';
       renderGearShop();
       focusFirstInModal(gearShopModalEl);
@@ -4990,6 +5086,47 @@ window.addEventListener('keydown', (event) => {
 
       event.preventDefault();
       focusFirstInModal(activeModal);
+    }
+    return;
+  }
+
+  if (activeRealm === 'mall') {
+    const isMove =
+      event.code === 'ArrowUp' ||
+      event.code === 'ArrowDown' ||
+      event.code === 'ArrowLeft' ||
+      event.code === 'ArrowRight' ||
+      event.code === 'KeyW' ||
+      event.code === 'KeyA' ||
+      event.code === 'KeyS' ||
+      event.code === 'KeyD';
+    if (isMove) {
+      event.preventDefault();
+      pressedKeys.add(event.code);
+      let dx = 0;
+      let dz = 0;
+      if (pressedKeys.has('ArrowLeft') || pressedKeys.has('KeyA')) dx -= 1;
+      if (pressedKeys.has('ArrowRight') || pressedKeys.has('KeyD')) dx += 1;
+      if (pressedKeys.has('ArrowUp') || pressedKeys.has('KeyW')) dz -= 1;
+      if (pressedKeys.has('ArrowDown') || pressedKeys.has('KeyS')) dz += 1;
+      mallWorld.setMovement(dx, dz);
+      return;
+    }
+    if ((event.code === 'Space' || isEnterKey(event)) && !event.repeat) {
+      event.preventDefault();
+      if (nearMallStore) {
+        openGearShop(nearMallStore.id);
+      } else if (nearMallExit) {
+        closeMall3D();
+      } else {
+        openGearShop('hall');
+      }
+      return;
+    }
+    if ((event.code === 'Escape' || event.key === 'Escape') && !event.repeat) {
+      event.preventDefault();
+      closeMall3D();
+      return;
     }
     return;
   }
@@ -5137,6 +5274,14 @@ window.addEventListener('keyup', (event) => {
       if (pressedKeys.has('ArrowUp') || pressedKeys.has('KeyW')) dz -= 1;
       if (pressedKeys.has('ArrowDown') || pressedKeys.has('KeyS')) dz += 1;
       lootWorld.setMovement(dx, dz);
+    } else if (activeRealm === 'mall') {
+      let dx = 0;
+      let dz = 0;
+      if (pressedKeys.has('ArrowLeft') || pressedKeys.has('KeyA')) dx -= 1;
+      if (pressedKeys.has('ArrowRight') || pressedKeys.has('KeyD')) dx += 1;
+      if (pressedKeys.has('ArrowUp') || pressedKeys.has('KeyW')) dz -= 1;
+      if (pressedKeys.has('ArrowDown') || pressedKeys.has('KeyS')) dz += 1;
+      mallWorld.setMovement(dx, dz);
     }
   }
 });
@@ -5209,7 +5354,7 @@ worldContainer.addEventListener('pointerdown', (event) => {
 
   if (result.gearShop) {
     if (nearGearShop) {
-      openGearShop('hall');
+      openMall3D();
     } else {
       setStatus('Gå bort til 🛍️ Kjøpesenteret på torget for å gå inn!');
     }
@@ -5770,6 +5915,8 @@ function stopTouchJoystick() {
   }
   if (touchMode === 'loot') {
     lootWorld.setMovement(0, 0);
+  } else if (touchMode === 'mall') {
+    mallWorld.setMovement(0, 0);
   } else if (touchMode === 'world') {
     world.setMovement(0, 0);
   }
@@ -5785,6 +5932,7 @@ function attachTouchDrag(el, mode) {
         return;
       }
       if (mode === 'loot' && activeRealm !== 'loot') return;
+      if (mode === 'mall' && (activeRealm !== 'mall' || gearShopOpen || characterOpen)) return;
       if (activeTouchId !== null || event.touches.length === 0) return;
 
       const touch = event.touches[0];
@@ -5834,6 +5982,7 @@ function attachTouchDrag(el, mode) {
 
       if (dist < TOUCH_DEADZONE) {
         if (mode === 'loot') lootWorld.setMovement(0, 0);
+        else if (mode === 'mall') mallWorld.setMovement(0, 0);
         else world.setMovement(0, 0);
         return;
       }
@@ -5843,6 +5992,8 @@ function attachTouchDrag(el, mode) {
       const moveZ = Math.sin(angle) * norm;
       if (mode === 'loot') {
         lootWorld.setMovement(moveX, moveZ);
+      } else if (mode === 'mall') {
+        mallWorld.setMovement(moveX, moveZ);
       } else {
         world.setMovement(moveX, moveZ);
       }
@@ -5865,6 +6016,27 @@ function attachTouchDrag(el, mode) {
 
 attachTouchDrag(worldContainer, 'world');
 attachTouchDrag(lootStageEl, 'loot');
+attachTouchDrag(mallStageEl, 'mall');
+
+if (exitMallBtn) {
+  exitMallBtn.addEventListener('click', () => {
+    exitMallBtn.blur();
+    closeMall3D();
+  });
+}
+
+if (mallStageEl) {
+  mallStageEl.addEventListener('pointerdown', (event) => {
+    if (activeRealm !== 'mall' || gearShopOpen || characterOpen) return;
+    const hit = mallWorld.handlePointerClick(event.clientX, event.clientY);
+    if (!hit) return;
+    if (hit.exit) {
+      closeMall3D();
+    } else if (hit.store) {
+      openGearShop(hit.store.id);
+    }
+  });
+}
 
 // Sveip (swipe) i 3D-vannsklien for mobil: venstre/høyre/opp/ned!
 let slideSwipeStart = null;
@@ -5927,6 +6099,12 @@ if (mobileActionBtn) {
     if (activeRealm === 'loot') {
       const got = lootWorld.collectNearest();
       if (got) handleLootPickup(got);
+      return;
+    }
+    if (activeRealm === 'mall') {
+      if (nearMallStore) openGearShop(nearMallStore.id);
+      else if (nearMallExit) closeMall3D();
+      else openGearShop('hall');
       return;
     }
     if (activeRealm === 'slide') {
