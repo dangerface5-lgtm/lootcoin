@@ -22,6 +22,7 @@ import {
   PARK_POND,
   PLAYER_PROPERTY,
   ROADS,
+  SLIDE_PORTAL,
   TOWN_HALL,
   TOWN_SIGNS,
   VILLAGE_HOUSES,
@@ -35,6 +36,7 @@ import {
   isNearFishing,
   isNearGearShop,
   isNearMarket,
+  isNearSlidePortal,
   isZoneUnlocked,
 } from './worldConfig.js';
 
@@ -1622,9 +1624,9 @@ export function createWorld3D(container) {
     }
   }
 
-  // Fysiske 3D loot-portaler i hver bydel (én for Solenga, Gruvedalen og Krystallskogen!)
+  // Fysiske 3D loot-portaler + vannsklie-portalen!
   const lootPortals = [];
-  for (const pDef of LOOT_PORTALS) {
+  for (const pDef of [...LOOT_PORTALS, SLIDE_PORTAL]) {
     if (isHiddenBehindBuilding(pDef.x, pDef.z)) {
       console.warn(`Portal "${pDef.name}" står gjemt bak et hus (${pDef.x}, ${pDef.z})`);
     }
@@ -2838,6 +2840,7 @@ export function createWorld3D(container) {
         if (!isZoneUnlocked(portal.def.zoneId, currentCabinLevel)) continue;
         const pHits = raycaster.intersectObject(portal.root, true);
         if (pHits.length > 0) {
+          if (portal.def.kind === 'slide') return { slidePortal: portal.def };
           return { portal: portal.def };
         }
       }
@@ -2867,6 +2870,7 @@ export function createWorld3D(container) {
       nearCasino: !activeRealm && isZoneUnlocked('village', currentCabinLevel) && isNearCasino(x, z),
       nearFishing: !activeRealm && isZoneUnlocked('village', currentCabinLevel) && isNearFishing(x, z),
       nearPortal: !activeRealm ? findNearestPortal(x, z, currentCabinLevel) : null,
+      nearSlidePortal: !activeRealm ? isNearSlidePortal(x, z, currentCabinLevel) : false,
       nearNpc: !activeRealm && isZoneUnlocked('village', currentCabinLevel) ? findNearestNpc(x, z) : null,
       realm: activeRealm,
       cabinLevel: currentCabinLevel,

@@ -409,12 +409,52 @@ export function createSlide3D(container, callbacks = {}) {
     }
   }
 
+  // Ekte 3D mållinje-bue med rutemønster og "🏁 MÅL!"-skilt
+  const finishArch = new THREE.Group();
+  const finishPoleMat = createMat(0xffffff, 0.35);
+  for (const side of [-1, 1]) {
+    const pole = new THREE.Mesh(new THREE.BoxGeometry(0.45, 5.2, 0.45), finishPoleMat);
+    pole.position.set(side * 4.5, 2.6, 0);
+    finishArch.add(pole);
+  }
+  const checkerCount = 9;
+  for (let i = 0; i < checkerCount; i += 1) {
+    const tileFloor = new THREE.Mesh(
+      new THREE.PlaneGeometry(9.0 / checkerCount, 1.5),
+      new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0x111111 : 0xffffff })
+    );
+    tileFloor.rotation.x = -Math.PI / 2;
+    tileFloor.position.set(-4.5 + (i + 0.5) * (9.0 / checkerCount), 0.06, 0);
+    finishArch.add(tileFloor);
+
+    const tileTop = new THREE.Mesh(
+      new THREE.BoxGeometry(9.0 / checkerCount, 0.65, 0.28),
+      new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0x111111 : 0xffd54f })
+    );
+    tileTop.position.set(-4.5 + (i + 0.5) * (9.0 / checkerCount), 4.65, 0);
+    finishArch.add(tileTop);
+  }
+  const finishBanner = makeLabelSprite('🏁 MÅL!', '#22a055', '#ffffff');
+  finishBanner.scale.set(3.4, 1.1, 1);
+  finishBanner.position.set(0, 5.85, 0);
+  finishArch.add(finishBanner);
+  finishArch.visible = false;
+  scene.add(finishArch);
+
   // Spilleren i badering
   let rider = createRiderMesh();
   scene.add(rider.root);
 
   // Tilstand
+  const COURSE_LENGTH = 460;
   let running = false;
+  let finishing = false;
+  let finishTimer = 0;
+  let distance = 0;
+  let finishSpawned = false;
+  let totalPickups = 0;
+  let collectedPickups = 0;
+  let obstaclesHit = 0;
   let rafId = null;
   let lastTime = 0;
   let lane = 1;
@@ -477,6 +517,7 @@ export function createSlide3D(container, callbacks = {}) {
     const pickup = createPickupMesh(type, height);
     pickup.root.position.set(LANE_X[laneIdx], 0, SPAWN_Z);
     scene.add(pickup.root);
+    totalPickups += 1;
     entities.push({
       kind: 'pickup',
       type,
@@ -537,7 +578,53 @@ export function createSlide3D(container, callbacks = {}) {
     if (boostTimer > 0) boostTimer = Math.max(0, boostTimer - dt);
     if (shakeTimer > 0) shakeTimer = Math.max(0, shakeTimer - dt);
 
-    const speed = boostTimer > 0 ? 34 : 23;
+    const baseSpeed = boostTimer > 0 ? 34 : 23;
+    const speed = finishing ? Math.max(0, baseSpeed * (finishTimer / 1.2)) : baseSpeed;
+
+    if (!finishing) {
+      distance += speed * dt;
+      if (callbacks.onProgress) {
+        callbacks.onProgress(Math.max(0, Math.ceil((COURSE_LENGTH - distance) / 4)));
+      }
+      if (!finishSpawned && distance >= COURSE_LENGTH + SPAWN_Z) {
+        finishSpawned = true;
+        finishArch.visible = true;
+        finishArch.position.set(0, 0, SPAWN_Z);
+      }
+    }
+
+    if (finishArch.visible) {
+      finishArch.position.z += speed * dt;
+      if (!finishing && finishArch.position.z >= 0) {
+        finishing = true;
+        finishTimer = 1.2;
+        spawnBurst(visualX, 1.8, 0, 0xffd54f, 22);
+        spawnBurst(visualX, 2.2, 0, 0xff5ee5, 16);
+        spawnBurst(visualX, 1.4, 0, 0x4ade80, 16);
+        if (callbacks.onBoost) callbacks.onBoost();
+      }
+    }
+
+    if (finishing) {
+      finishTimer -= dt;
+      if (finishTimer <= 0) {
+        running = false;
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        if (callbacks.onFinish) {
+          callbacks.onFinish({
+            collectedPickups,
+            totalPickups,
+            obstaclesHit,
+            perfectAll: totalPickups > 0 && collectedPickups >= totalPickups,
+            noHits: obstaclesHit === 0,
+          });
+        }
+        return;
+      }
+    }
 
     // Flytt bakgrunn og bueporter mot spilleren
     for (const prop of sceneryProps) {
@@ -567,11 +654,13 @@ export function createSlide3D(container, callbacks = {}) {
       spawnBurst(visualX + (Math.random() - 0.5) * 0.9, 0.2, 0.9, 0xe8fbff, 1);
     }
 
-    // Spawn nye bølger
-    spawnTimer -= dt;
-    if (spawnTimer <= 0) {
-      spawnWave();
-      spawnTimer = boostTimer > 0 ? 0.56 : 0.78;
+    // Spawn nye bølger frem til siste innspurt før mållinjen
+    if (!finishing && !finishSpawned && COURSE_LENGTH - distance > 90) {
+      spawnTimer -= dt;
+      if (spawnTimer <= 0) {
+        spawnWave();
+        spawnTimer = boostTimer > 0 ? 0.56 : 0.78;
+      }
     }
 
     // Oppdater og sjekk kollisjon
@@ -585,6 +674,7 @@ export function createSlide3D(container, callbacks = {}) {
           const canGrab = ent.height !== 'high' || isJumping;
           if (canGrab) {
             ent.hit = true;
+            collectedPickups += 1;
             combo += 1;
             multiplier = combo >= 6 ? 3 : combo >= 3 ? 2 : 1;
             spawnBurst(ent.root.position.x, 1.3, 0, ent.type === 'coin' ? 0xffd54f : 0xe8fbff, 12);
@@ -605,10 +695,11 @@ export function createSlide3D(container, callbacks = {}) {
             (ent.type === 'log' && isJumping) || (ent.type === 'arch' && isDucking);
           if (!cleared) {
             ent.hit = true;
+            obstaclesHit += 1;
             combo = 0;
             multiplier = 1;
             shakeTimer = 0.35;
-            spawnBurst(visualX, 0.9, 0, 0xe8fbff, 18);
+            spawnBurst(visualX, 0.9, 0, 0xff6b6b, 18);
             if (callbacks.onSplash) callbacks.onSplash();
           }
         }
@@ -666,6 +757,14 @@ export function createSlide3D(container, callbacks = {}) {
     elapsed = 0;
     combo = 0;
     multiplier = 1;
+    finishing = false;
+    finishTimer = 0;
+    distance = 0;
+    finishSpawned = false;
+    finishArch.visible = false;
+    totalPickups = 0;
+    collectedPickups = 0;
+    obstaclesHit = 0;
 
     running = true;
     resize();

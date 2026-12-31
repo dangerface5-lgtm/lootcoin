@@ -9,7 +9,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./assets/images/icon.svg" type="image/svg+xml" />
     <title>LootCoin</title>
-    <link rel="stylesheet" href="./src/styles.css?v=20" />
+    <link rel="stylesheet" href="./src/styles.css?v=21" />
   </head>
   <body>
     <div class="game-shell">
@@ -392,7 +392,7 @@
           <div class="hud-card slide-hud">
             <strong>🌊 <span data-i18n="slideName">3D Vannsklie</span></strong>
             <span id="slide-combo" class="combo-badge">1×</span>
-            <span><span data-i18n="timeLabel">Tid</span>: <strong id="slide-timer">20</strong> <span data-i18n="secUnit">sek</span></span>
+            <span><span id="slide-dist-label">Til mål</span>: <strong id="slide-timer">115</strong>m</span>
             <span><span data-i18n="collectedLabel">Samlet</span>: <strong id="slide-score">0</strong></span>
           </div>
           <div id="slide-stage" class="slide-stage" aria-label="3D vannsklie"></div>
@@ -415,6 +415,20 @@
           <div id="fish-modal-grid" class="loot-summary-grid"></div>
           <div class="menu-actions pet-modal-actions">
             <button id="fish-modal-close-btn" type="button">Herlig! (Enter)</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Feiring / oppsummering når du kommer i mål i 3D-vannsklien -->
+      <div id="slide-summary-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="slide-summary-title" hidden>
+        <div class="market-dialog menu-dialog loot-summary-dialog">
+          <div id="slide-summary-icon" class="pet-hero-icon fish-hero-icon" aria-hidden="true">🏁</div>
+          <h2 id="slide-summary-title">I MÅL!</h2>
+          <p id="slide-summary-sub" class="market-subtitle"></p>
+          <div id="slide-summary-bonus" class="loot-bonus-pill" hidden></div>
+          <div id="slide-summary-grid" class="loot-summary-grid"></div>
+          <div class="menu-actions pet-modal-actions">
+            <button id="slide-summary-close-btn" type="button">Herlig! (Enter)</button>
           </div>
         </div>
       </div>
@@ -507,6 +521,6 @@
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=20"></script>
+    <script type="module" src="./src/main.js?v=21"></script>
   </body>
 </html>

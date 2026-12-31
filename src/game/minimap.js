@@ -13,6 +13,7 @@ import {
   PARK_POND,
   PLAYER_PROPERTY,
   ROADS,
+  SLIDE_PORTAL,
   TOWN_HALL,
   VILLAGE_HOUSES,
   ZONES,
@@ -146,6 +147,26 @@ export function createMinimap(canvas) {
         ctx.font = 'bold 9px system-ui, sans-serif';
         ctx.fillText(portal.shortName, lx, ly - 18.5);
       }
+    }
+
+    // Fysisk portal til 3D-vannsklien (blå sirkel med S)
+    {
+      const unlockedS = isZoneUnlocked(SLIDE_PORTAL.zoneId, snapshot.cabinLevel);
+      const sx = toX(SLIDE_PORTAL.x);
+      const sy = toY(SLIDE_PORTAL.z);
+      ctx.fillStyle = unlockedS ? SLIDE_PORTAL.mapColor : '#7a8380';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 7.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 10px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('S', sx, sy + 0.5);
     }
 
     // Hus, rådhus (R), parkdam, fontene og Byttemarked (M) i Landsbyen

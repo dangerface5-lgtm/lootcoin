@@ -41,17 +41,17 @@ import {
   getEquippedSpeedMultiplier,
   getPetBonus,
 } from './game/shopConfig.js';
-import { createMinimap } from './game/minimap.js?v=20';
-import { createSlide3D } from './game/slide3d.js?v=20';
+import { createMinimap } from './game/minimap.js?v=21';
+import { createSlide3D } from './game/slide3d.js?v=21';
 import {
   createInitialState,
   formatUpgradeCost,
   getBuildingName,
   getUpgradeButtonLabel,
   getUpgradeCost,
-} from './game/state.js?v=20';
-import { createWorld3D } from './game/world3d.js?v=20';
-import { GATES, LOOT_PORTALS, SURPRISE_SPOTS, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=20';
+} from './game/state.js?v=21';
+import { createWorld3D } from './game/world3d.js?v=21';
+import { GATES, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=21';
 import { createAudioEngine } from './services/audio.js?v=20';
 import { sendChatMessage, subscribeToChat } from './services/chat.js?v=20';
 import { censorText, sanitizeDisplayName } from './services/moderation.js?v=20';
@@ -209,6 +209,13 @@ const questNoticeTitleEl = document.getElementById('quest-notice-title');
 const questNoticeTextEl = document.getElementById('quest-notice-text');
 const questNoticeRewardEl = document.getElementById('quest-notice-reward');
 const questNoticeBtn = document.getElementById('quest-notice-btn');
+const slideSummaryModalEl = document.getElementById('slide-summary-modal');
+const slideSummaryIconEl = document.getElementById('slide-summary-icon');
+const slideSummaryTitleEl = document.getElementById('slide-summary-title');
+const slideSummarySubEl = document.getElementById('slide-summary-sub');
+const slideSummaryBonusEl = document.getElementById('slide-summary-bonus');
+const slideSummaryGridEl = document.getElementById('slide-summary-grid');
+const slideSummaryCloseBtn = document.getElementById('slide-summary-close-btn');
 const casinoModalEl = document.getElementById('casino-modal');
 const closeCasinoBtn = document.getElementById('close-casino-btn');
 const casinoCoinsEl = document.getElementById('casino-coins');
@@ -259,6 +266,9 @@ let roundLeveledUp = false;
 let lootSummaryOpen = false;
 let fishModalOpen = false;
 let questNoticeOpen = false;
+let slideSummaryOpen = false;
+let slideHits = 0;
+let slideRemainingMeters = 115;
 let fishPopupTimer = null;
 let timerId = null;
 let cooldownLeft = 0;
@@ -270,6 +280,7 @@ let nearGearShop = false;
 let nearCasino = false;
 let nearFishing = false;
 let nearPortal = null;
+let nearSlidePortal = false;
 let nearNpc = null;
 let marketOpen = false;
 let gearShopOpen = false;
@@ -875,6 +886,12 @@ function startLootExpedition() {
   }
   selectedDistrictId = nearPortal.districtId;
 
+  if (activity === 'slide' && !nearSlidePortal) {
+    setStatus('Gå bort til 🌊 Vannsklie-portalen (merket med S på kartet) for å kjøre vannsklien!');
+    audio.playSfx('click');
+    return;
+  }
+
   if (cooldownLeft > 0) {
     setStatus(`Liten pause – neste runde er klar om ${cooldownLeft} sek.`);
     return;
@@ -1124,8 +1141,25 @@ const slideGame = createSlide3D(slideStageEl, {
     await upsertInventoryItem(type, state.inventory[type]);
   },
   onSplash: () => {
-    slideComboEl.textContent = '1×';
+    slideHits += 1;
+    roundScore = Math.max(0, roundScore - 2);
+    slideComboEl.textContent = '-2!';
+    slideComboEl.style.background = '#e03e36';
     audio.playSfx('splash');
+    render();
+    setTimeout(() => {
+      if (slideComboEl.textContent === '-2!') {
+        slideComboEl.textContent = '1×';
+        slideComboEl.style.background = '';
+      }
+    }, 650);
+  },
+  onProgress: (metersLeft) => {
+    slideRemainingMeters = metersLeft;
+    slideTimerEl.textContent = String(metersLeft);
+  },
+  onFinish: (stats) => {
+    endMinigame(stats);
   },
   onBoost: () => {
     audio.playSfx('upgrade');
@@ -1419,7 +1453,7 @@ function render() {
 
   gameTimerEl.textContent = timeLeft;
   roundScoreEl.textContent = roundScore;
-  slideTimerEl.textContent = timeLeft;
+  slideTimerEl.textContent = activeRealm === 'slide' ? String(slideRemainingMeters) : timeLeft;
   slideScoreEl.textContent = roundScore;
   lootTimerEl.textContent = timeLeft;
   lootScoreEl.textContent = roundScore;
@@ -1430,9 +1464,13 @@ function render() {
       : nearPortal
         ? `${nearPortal.icon} ${t(`district_${nearPortal.districtId}`)}`
         : 'Gå til en P-portal';
-  startGameBtn.disabled = roundActive || cooldownLeft > 0;
+  startGameBtn.disabled = roundActive || cooldownLeft > 0 || !nearSlidePortal;
   startGameBtn.textContent =
-    cooldownLeft > 0 ? t('cooldownBtn', { sec: cooldownLeft }) : t('bonusSlideBtn');
+    cooldownLeft > 0
+      ? t('cooldownBtn', { sec: cooldownLeft })
+      : nearSlidePortal
+        ? '🌊 Vannsklie!'
+        : 'S-portal (Vannsklie)';
 
   if (gearShopOpen) {
     renderGearShop();
@@ -1626,7 +1664,7 @@ async function buyPet(pet) {
 }
 
 function maybeShowPendingPetOffer() {
-  if (activeRealm || petModalOpen || lootSummaryOpen || fishModalOpen || questNoticeOpen || !pendingPetOfferId) return;
+  if (activeRealm || petModalOpen || lootSummaryOpen || slideSummaryOpen || fishModalOpen || questNoticeOpen || !pendingPetOfferId) return;
   const pet = PETS.find((p) => p.id === pendingPetOfferId);
   pendingPetOfferId = null;
   if (pet && !ownsPet(pet.id)) {
@@ -2681,7 +2719,7 @@ function openChat() {
     setStatus('Chatten er bare åpen i byen og under looting.');
     return;
   }
-  if (marketOpen || gearShopOpen || casinoOpen || playersModalOpen || npcOpen || characterOpen || decorOpen || menuOpen || confirmSlideOpen || questsOpen || petModalOpen || lootSummaryOpen || fishModalOpen || questNoticeOpen) return;
+  if (marketOpen || gearShopOpen || casinoOpen || playersModalOpen || npcOpen || characterOpen || decorOpen || menuOpen || confirmSlideOpen || questsOpen || petModalOpen || lootSummaryOpen || slideSummaryOpen || fishModalOpen || questNoticeOpen) return;
 
   chatOpen = true;
   pressedKeys.clear();
@@ -3193,7 +3231,7 @@ async function upgradeCabin() {
 }
 
 // Avslutter 2D-vannsklien, bytter tilbake til eventyrmusikk og starter 30 sek pause
-async function endMinigame() {
+async function endMinigame(statsArg = null) {
   roundActive = false;
   activeRealm = null;
   clearInterval(timerId);
@@ -3215,11 +3253,104 @@ async function endMinigame() {
 
   setStatus(`Ferdig i vannsklien! Du fikk ${summary}. Neste tur om ${COOLDOWN_SECONDS} sek.`);
   trackQuestEvent('slide', 1);
-  grantXp(12);
+
+  const stats = statsArg || {
+    collectedPickups: roundScore,
+    totalPickups: Math.max(roundScore, 1),
+    obstaclesHit: slideHits,
+    perfectAll: false,
+    noHits: slideHits === 0,
+  };
+  let bonusCoins = 0;
+  let bonusXp = 12;
+  const bonusParts = [];
+  if (stats.perfectAll) {
+    bonusCoins += 25;
+    bonusXp += 45;
+    bonusParts.push('Alt fanget! +25 mynter & +45 XP');
+  }
+  if (stats.noHits) {
+    bonusCoins += 15;
+    bonusXp += 25;
+    bonusParts.push('Feilfritt løp (0 krasj)! +15 mynter & +25 XP');
+  }
+
+  state.player.coins = (state.player.coins ?? 0) + bonusCoins;
+  roundCoins += bonusCoins;
+  const leveledUp = grantXp(bonusXp, true);
   render();
 
   await savePlayer(state.player);
   await recordMinigameScore('waterslide_3d', roundScore, ROUND_SECONDS * 1000);
+
+  openSlideSummaryModal({ ...stats, bonusParts, bonusXp, leveledUp });
+}
+
+function openSlideSummaryModal(stats) {
+  const wonBig = Boolean(stats.perfectAll || stats.noHits);
+  slideSummaryIconEl.textContent = stats.perfectAll ? '🏆' : stats.noHits ? '✨' : '🏁';
+  slideSummaryTitleEl.textContent = stats.perfectAll
+    ? 'PERFEKT! Alt fanget! 🎉'
+    : stats.noHits
+      ? 'I MÅL! Feilfritt løp! 🎉'
+      : 'I MÅL! Flott tur! 🏁';
+  slideSummarySubEl.textContent = `Poeng: ${roundScore} · Fanget ${stats.collectedPickups} / ${stats.totalPickups}`;
+
+  if (stats.bonusParts.length > 0) {
+    slideSummaryBonusEl.hidden = false;
+    slideSummaryBonusEl.textContent = `★ ${stats.bonusParts.join(' · ')}`;
+  } else {
+    slideSummaryBonusEl.hidden = true;
+  }
+
+  slideSummaryGridEl.innerHTML = '';
+  const chips = [
+    { icon: '🎯', value: `${stats.collectedPickups}/${stats.totalPickups}`, label: 'Fanget', style: stats.perfectAll ? 'is-quest' : '' },
+    {
+      icon: stats.obstaclesHit === 0 ? '🛡️' : '💥',
+      value: stats.obstaclesHit === 0 ? '0' : `-${stats.obstaclesHit * 2}p`,
+      label: stats.obstaclesHit === 0 ? '0 krasj!' : `${stats.obstaclesHit} krasj`,
+      style: stats.obstaclesHit === 0 ? 'is-rare' : '',
+    },
+    { icon: '🪙', value: `+${roundCoins}`, label: t('coins'), style: 'is-rare' },
+    { icon: '⭐', value: `+${stats.bonusXp}`, label: 'XP', style: 'is-rare' },
+  ];
+  if (roundCopper > 0) chips.push({ icon: '🔶', value: `+${roundCopper}`, label: t('copper'), style: 'is-rare' });
+  if (roundWood > 0) chips.push({ icon: '🪵', value: `+${roundWood}`, label: t('wood'), style: '' });
+  if (roundStone > 0) chips.push({ icon: '🪨', value: `+${roundStone}`, label: t('stone'), style: '' });
+  if (stats.leveledUp) {
+    chips.push({ icon: '🎉', value: `${t('levelWord')} ${state.player.level}`, label: getTranslatedPlayerTitle(state.player.level ?? 1), style: 'is-quest' });
+  }
+
+  chips.forEach((chip, idx) => {
+    const el = document.createElement('div');
+    el.className = chip.style ? `loot-chip ${chip.style}` : 'loot-chip';
+    el.style.animationDelay = `${idx * 65}ms`;
+    el.innerHTML = `<span class="loot-chip-icon">${chip.icon}</span><strong class="loot-chip-value">${chip.value}</strong><span class="loot-chip-label">${chip.label}</span>`;
+    slideSummaryGridEl.appendChild(el);
+  });
+
+  world.celebrateLoot(wonBig);
+  if (wonBig) {
+    launchConfetti();
+    audio.playSfx('upgrade');
+    setTimeout(() => audio.playSfx('chest'), 220);
+  } else {
+    audio.playSfx('chest');
+  }
+
+  slideSummaryCloseBtn.textContent = document.body.classList.contains('is-mobile') ? t('lootSumAwesome') : t('lootSumAwesomeEnter');
+  slideSummaryOpen = true;
+  pressedKeys.clear();
+  updateMovement();
+  slideSummaryModalEl.hidden = false;
+  focusFirstInModal(slideSummaryModalEl, slideSummaryCloseBtn);
+}
+
+function closeSlideSummaryModal() {
+  if (!slideSummaryOpen) return;
+  slideSummaryOpen = false;
+  slideSummaryModalEl.hidden = true;
   maybeShowPendingPetOffer();
 }
 
@@ -3240,6 +3371,12 @@ function openActivityConfirm(activity = 'loot', portalOverride = null) {
       return;
     }
     selectedDistrictId = portal.districtId;
+  }
+
+  if (activity === 'slide' && !nearSlidePortal) {
+    setStatus('Gå bort til 🌊 Vannsklie-portalen (merket med S på kartet) for å kjøre vannsklien!');
+    audio.playSfx('click');
+    return;
   }
 
   if (cooldownLeft > 0) {
@@ -3306,6 +3443,12 @@ function confirmAndStartSlide() {
 function startMinigame() {
   if (roundActive) return;
 
+  if (activity === 'slide' && !nearSlidePortal) {
+    setStatus('Gå bort til 🌊 Vannsklie-portalen (merket med S på kartet) for å kjøre vannsklien!');
+    audio.playSfx('click');
+    return;
+  }
+
   if (cooldownLeft > 0) {
     setStatus(`Liten pause – neste runde er klar om ${cooldownLeft} sek.`);
     return;
@@ -3323,6 +3466,8 @@ function startMinigame() {
 
   roundActive = true;
   activeRealm = 'slide';
+  slideHits = 0;
+  slideRemainingMeters = 115;
   timeLeft = ROUND_SECONDS;
   roundScore = 0;
   roundWood = 0;
@@ -3336,20 +3481,12 @@ function startMinigame() {
 
   slideOverlayEl.hidden = false;
   slideComboEl.textContent = '1×';
+  slideComboEl.style.background = '';
   audio.setMusicMode('action');
   slideGame.start({ appearance: state.player.appearance });
 
-  setStatus('3D-vannsklie! ← → bytt bane · ↑ / Space hopp · ↓ dukk!');
+  setStatus('3D-vannsklie! Kom deg i mål! Krasj gir -2 poeng.');
   render();
-
-  timerId = setInterval(() => {
-    timeLeft -= 1;
-    render();
-
-    if (timeLeft <= 0) {
-      endMinigame();
-    }
-  }, 1000);
 }
 
 // Oppdaterer minikartet (jevne ~16 FPS for høy ytelse!), multiplayer og hvilket område du står i
@@ -3421,6 +3558,8 @@ function updateHudLoop() {
   const fishingChanged = snapshot.nearFishing !== nearFishing;
   const prevPortalId = nearPortal ? nearPortal.id : null;
   const nextPortalId = snapshot.nearPortal ? snapshot.nearPortal.id : null;
+  const prevSlidePortal = nearSlidePortal;
+  const nextSlidePortal = Boolean(snapshot.nearSlidePortal);
   const prevNpcId = nearNpc ? nearNpc.id : null;
   const nextNpcId = snapshot.nearNpc ? snapshot.nearNpc.id : null;
   isOnProperty = snapshot.isOnProperty;
@@ -3429,6 +3568,7 @@ function updateHudLoop() {
   nearCasino = snapshot.nearCasino;
   nearFishing = snapshot.nearFishing;
   nearPortal = snapshot.nearPortal;
+  nearSlidePortal = nextSlidePortal;
   nearNpc = snapshot.nearNpc;
 
   if (!nearFishing && fishing.getState() !== 'idle') {
@@ -3466,7 +3606,9 @@ function updateHudLoop() {
       ? snapshot.nearNpc.name
       : snapshot.nearPortal
         ? snapshot.nearPortal.name
-        : snapshot.nearMarket
+        : snapshot.nearSlidePortal
+          ? SLIDE_PORTAL.name
+          : snapshot.nearMarket
           ? t('marketName')
           : snapshot.nearGearShop
             ? t('gearShopTitle')
@@ -3486,6 +3628,8 @@ function updateHudLoop() {
       setStatus(`${nearNpc.icon} ${nearNpc.name}! Trykk Enter eller Space for å prate.`);
     } else if (nextPortalId && nextPortalId !== prevPortalId && !confirmSlideOpen && !roundActive) {
       setStatus(t('portalNearMsg', { icon: nearPortal.icon, name: nearPortal.name }));
+    } else if (nextSlidePortal && !prevSlidePortal && !confirmSlideOpen && !roundActive) {
+      setStatus('🌊 Vannsklie-portalen! Trykk Enter eller Space for å kjøre til mållinjen!');
     } else if (marketChanged && nearMarket && !marketOpen && !roundActive) {
       setStatus(t('msgMarketNear'));
     } else if (gearChanged && nearGearShop && !gearShopOpen && !roundActive) {
@@ -3502,7 +3646,7 @@ function updateHudLoop() {
     }
   }
 
-  if (propertyChanged || prevPortalId !== nextPortalId) {
+  if (propertyChanged || prevPortalId !== nextPortalId || prevSlidePortal !== nextSlidePortal) {
     render();
   }
 
@@ -3528,7 +3672,7 @@ function updateHudLoop() {
     } else if (nearNpc) {
       label = 'Prat';
       ready = true;
-    } else if (nearPortal) {
+    } else if (nearPortal || nearSlidePortal) {
       label = 'Gå inn';
       ready = true;
     } else if (nearMarket || nearGearShop || nearCasino) {
@@ -3586,6 +3730,7 @@ function closeExitLootConfirm() {
 
 function getActiveModalEl() {
   if (confirmExitLootOpen) return confirmExitLootModalEl;
+  if (slideSummaryOpen) return slideSummaryModalEl;
   if (questNoticeOpen) return questNoticeModalEl;
   if (playersModalOpen) return playersModalEl;
   if (casinoOpen) return casinoModalEl;
@@ -3670,6 +3815,11 @@ function tryInteractNearby() {
     return true;
   }
 
+  if (!roundActive && nearSlidePortal) {
+    openActivityConfirm('slide');
+    return true;
+  }
+
   // Sjekk om du står på bryggen i Byparken for å fiske
   if (!roundActive && nearFishing) {
     audio.unlock();
@@ -3721,6 +3871,12 @@ window.addEventListener('keydown', (event) => {
       event.preventDefault();
       closeSlideConfirm();
     }
+    return;
+  }
+
+  if (event.code === 'Escape' && slideSummaryOpen) {
+    event.preventDefault();
+    closeSlideSummaryModal();
     return;
   }
 
@@ -4052,7 +4208,7 @@ slideDuckBtn.addEventListener('pointerdown', (event) => {
 
 // Klikk eller trykk direkte på 3D-ressurser, skattekister eller Byttemarkedet
 worldContainer.addEventListener('pointerdown', (event) => {
-  if (marketOpen || gearShopOpen || casinoOpen || playersModalOpen || npcOpen || characterOpen || decorOpen || menuOpen || confirmSlideOpen || questsOpen || petModalOpen || lootSummaryOpen || fishModalOpen || questNoticeOpen) return;
+  if (marketOpen || gearShopOpen || casinoOpen || playersModalOpen || npcOpen || characterOpen || decorOpen || menuOpen || confirmSlideOpen || questsOpen || petModalOpen || lootSummaryOpen || slideSummaryOpen || fishModalOpen || questNoticeOpen) return;
   const result = world.handlePointerClick(event.clientX, event.clientY);
   if (!result) return;
 
@@ -4101,6 +4257,15 @@ worldContainer.addEventListener('pointerdown', (event) => {
     return;
   }
 
+  if (result.slidePortal) {
+    if (nearSlidePortal) {
+      openActivityConfirm('slide');
+    } else {
+      setStatus('Gå bort til 🌊 Vannsklie-portalen (merket med S på kartet) for å kjøre!');
+    }
+    return;
+  }
+
   if (result.fishing) {
     if (nearFishing) {
       audio.unlock();
@@ -4140,6 +4305,21 @@ npcModalEl.addEventListener('click', (event) => {
     closeNpcModal();
   }
 });
+
+if (slideSummaryCloseBtn) {
+  slideSummaryCloseBtn.addEventListener('click', () => {
+    slideSummaryCloseBtn.blur();
+    closeSlideSummaryModal();
+  });
+}
+
+if (slideSummaryModalEl) {
+  slideSummaryModalEl.addEventListener('click', (event) => {
+    if (event.target === slideSummaryModalEl) {
+      closeSlideSummaryModal();
+    }
+  });
+}
 
 if (questNoticeBtn) {
   questNoticeBtn.addEventListener('click', () => {

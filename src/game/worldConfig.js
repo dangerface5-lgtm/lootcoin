@@ -105,6 +105,26 @@ export function findNearestPortal(x, z, cabinLevel = 1) {
   return null;
 }
 
+// Fysisk portal til 3D-vannsklien (åpen plass i Landsbyen, aldri gjemt bak et hus!)
+export const SLIDE_PORTAL = {
+  id: 'portal-slide',
+  kind: 'slide',
+  zoneId: 'village',
+  name: 'Vannsklie-portalen',
+  shortName: 'Vannsklie',
+  icon: '🌊',
+  x: 40.8,
+  z: 7.4,
+  radius: 2.8,
+  color: 0x24b6ed,
+  mapColor: '#0284c7',
+};
+
+export function isNearSlidePortal(x, z, cabinLevel = 1) {
+  if (!isZoneUnlocked(SLIDE_PORTAL.zoneId, cabinLevel)) return false;
+  return Math.hypot(x - SLIDE_PORTAL.x, z - SLIDE_PORTAL.z) <= SLIDE_PORTAL.radius;
+}
+
 export function getPortalByDistrict(districtId) {
   return LOOT_PORTALS.find((p) => p.districtId === districtId) || LOOT_PORTALS[0];
 }
