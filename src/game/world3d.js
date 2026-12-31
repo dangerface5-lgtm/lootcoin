@@ -1637,6 +1637,257 @@ export function createWorld3D(container) {
   addSnowman(49.5, 4.2);
 
   let currentSeasonTheme = null;
+  let activeHolidayId = null;
+
+  // --- Egen 3D-høytidspynt i Sentrum (raketter på nyttår, juletre, påskeegg, 17. mai-flagg, sankthansbål, gresskar!) ---
+  const holidayDecorGroup = new THREE.Group();
+  overworldGroup.add(holidayDecorGroup);
+
+  const fireworksRockets = [];
+  const fireworksSparks = [];
+  let fireworkSpawnTimer = 0.6;
+  let sankthansFlames = [];
+  let halloweenGhost = null;
+  let may17Flags = [];
+  let christmasLights = [];
+
+  function clearHolidayDecor() {
+    while (holidayDecorGroup.children.length > 0) {
+      holidayDecorGroup.remove(holidayDecorGroup.children[0]);
+    }
+    for (const r of fireworksRockets) scene.remove(r.mesh);
+    fireworksRockets.length = 0;
+    for (const s of fireworksSparks) scene.remove(s.mesh);
+    fireworksSparks.length = 0;
+    sankthansFlames = [];
+    halloweenGhost = null;
+    may17Flags = [];
+    christmasLights = [];
+  }
+
+  function launchSentrumFirework() {
+    const colors = [0xffd43b, 0x38bdf8, 0xf472b6, 0x4ade80, 0xf97316, 0xc084fc, 0xffffff];
+    const color = colors[Math.floor(Math.random() * colors.length)];
+    const startX = 28.5 + (Math.random() < 0.5 ? -3.4 : 3.4) + (Math.random() - 0.5) * 2.0;
+    const startZ = 2.0 + (Math.random() - 0.5) * 2.4;
+    const targetY = 7.8 + Math.random() * 4.2;
+
+    const rocketMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08, 0.14, 0.65, 6),
+      new THREE.MeshBasicMaterial({ color })
+    );
+    rocketMesh.position.set(startX, 0.6, startZ);
+    scene.add(rocketMesh);
+
+    fireworksRockets.push({
+      mesh: rocketMesh,
+      vx: (Math.random() - 0.5) * 1.4,
+      vy: 8.5 + Math.random() * 3.0,
+      vz: (Math.random() - 0.5) * 1.2,
+      targetY,
+      color,
+    });
+  }
+
+  function burstFirework(x, y, z, color) {
+    const secondColors = [0xffffff, 0xffd43b, color];
+    const count = 24;
+    for (let i = 0; i < count; i += 1) {
+      const c = secondColors[i % secondColors.length];
+      const spark = new THREE.Mesh(
+        new THREE.SphereGeometry(0.14 + Math.random() * 0.08, 6, 6),
+        new THREE.MeshBasicMaterial({ color: c })
+      );
+      spark.position.set(x, y, z);
+      scene.add(spark);
+
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      const speed = 2.8 + Math.random() * 3.2;
+      fireworksSparks.push({
+        mesh: spark,
+        vx: Math.sin(phi) * Math.cos(theta) * speed,
+        vy: Math.cos(phi) * speed + 1.2,
+        vz: Math.sin(phi) * Math.sin(theta) * speed,
+        life: 0.95 + Math.random() * 0.55,
+        maxLife: 1.5,
+      });
+    }
+  }
+
+  function setHolidayDecor(holidayId) {
+    if (holidayId === activeHolidayId) return;
+    activeHolidayId = holidayId || null;
+    clearHolidayDecor();
+
+    if (activeHolidayId === 'newyear' || activeHolidayId === 'newyear_day') {
+      // To oppskytningskasser med raketter rett ved fontenen i Sentrum!
+      for (const rx of [25.0, 32.0]) {
+        const crate = new THREE.Group();
+        const box = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.58, 0.95), createSoftMaterial(0x1e293b));
+        box.position.y = 0.29;
+        crate.add(box);
+        const rim = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.1, 1.02), createSoftMaterial(0xfacc15));
+        rim.position.y = 0.58;
+        crate.add(rim);
+        const rColors = [0xef4444, 0x38bdf8, 0xfacc15];
+        for (let i = 0; i < 3; i += 1) {
+          const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.72, 6), createSoftMaterial(rColors[i]));
+          stick.position.set(-0.22 + i * 0.22, 0.92, 0);
+          const cone = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.26, 6), createSoftMaterial(0xffffff));
+          cone.position.set(-0.22 + i * 0.22, 1.38, 0);
+          crate.add(stick, cone);
+        }
+        crate.position.set(rx, 0, 2.0);
+        holidayDecorGroup.add(crate);
+      }
+      const sign = createLabelSprite('🎆 Nyttårsraketter!', '#4338ca');
+      sign.scale.set(3.2, 0.85, 1);
+      sign.position.set(28.5, 3.85, 2.0);
+      holidayDecorGroup.add(sign);
+      fireworkSpawnTimer = 0.2;
+      return;
+    }
+
+    if (activeHolidayId === 'christmas' || activeHolidayId === 'advent' || activeHolidayId === 'romjul') {
+      // Stort pyntet juletre i Sentrum + gaver under treet!
+      const xmas = new THREE.Group();
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 1.1, 7), createSoftMaterial(0x6b4426));
+      trunk.position.y = 0.55;
+      xmas.add(trunk);
+      const treeColors = [0x166534, 0x15803d, 0x16a34a];
+      const radii = [1.85, 1.4, 0.95, 0.55];
+      const yPos = [1.4, 2.35, 3.25, 4.0];
+      for (let i = 0; i < 4; i += 1) {
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(radii[i], 1.55 - i * 0.12, 8), createSoftMaterial(treeColors[i % 3]));
+        cone.position.y = yPos[i];
+        cone.castShadow = true;
+        xmas.add(cone);
+      }
+      const topStar = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.36, 0),
+        new THREE.MeshBasicMaterial({ color: 0xfde047 })
+      );
+      topStar.position.y = 4.9;
+      xmas.add(topStar);
+      const baubleColors = [0xef4444, 0xfacc15, 0x38bdf8, 0xf472b6];
+      for (let i = 0; i < 12; i += 1) {
+        const a = (i / 12) * Math.PI * 2;
+        const level = i % 3;
+        const r = 1.55 - level * 0.42;
+        const mat = new THREE.MeshBasicMaterial({ color: baubleColors[i % baubleColors.length] });
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 7, 7), mat);
+        bulb.position.set(Math.cos(a) * r, 1.35 + level * 0.95, Math.sin(a) * r);
+        xmas.add(bulb);
+        christmasLights.push(bulb);
+      }
+      for (const [gx, gz, gc] of [[-0.9, 1.1, 0xdc2626], [0.85, 1.0, 0x16a34a], [0.1, 1.35, 0xfacc15]]) {
+        const gift = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.52, 0.68), createSoftMaterial(gc));
+        gift.position.set(gx, 0.26, gz);
+        gift.castShadow = true;
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.14, 0.14), createSoftMaterial(0xffffff));
+        rib.position.set(gx, 0.53, gz);
+        xmas.add(gift, rib);
+      }
+      xmas.position.set(24.6, 0, 3.8);
+      holidayDecorGroup.add(xmas);
+      return;
+    }
+
+    if (activeHolidayId === 'easter' || activeHolidayId === 'fastelavn') {
+      // Store fargerike påskeegg i Sentrum!
+      const eggs = [
+        [24.6, 3.8, 0xfde047],
+        [32.4, 3.8, 0xf9a8d4],
+        [26.2, 5.2, 0x7dd3fc],
+        [30.8, 5.2, 0x86efac],
+      ];
+      for (const [ex, ez, ec] of eggs) {
+        const egg = new THREE.Mesh(new THREE.SphereGeometry(0.56, 12, 10), createSoftMaterial(ec, 0.35));
+        egg.scale.set(0.88, 1.25, 0.88);
+        egg.position.set(ex, 0.62, ez);
+        egg.castShadow = true;
+        holidayDecorGroup.add(egg);
+      }
+      return;
+    }
+
+    if (activeHolidayId === 'may17') {
+      // Norske flaggstenger og fargerike ballonger i Sentrum!
+      for (const fx of [24.2, 32.8]) {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 4.2, 6), createSoftMaterial(0xf8fafc));
+        pole.position.set(fx, 2.1, 3.6);
+        holidayDecorGroup.add(pole);
+        const flag = new THREE.Group();
+        const red = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.9, 0.06), createSoftMaterial(0xba0c2f));
+        red.position.set(0.7, 0, 0);
+        const wH = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.22, 0.07), createSoftMaterial(0xffffff));
+        wH.position.set(0.7, 0, 0);
+        const wV = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.92, 0.07), createSoftMaterial(0xffffff));
+        wV.position.set(0.48, 0, 0);
+        const bH = new THREE.Mesh(new THREE.BoxGeometry(1.43, 0.11, 0.08), createSoftMaterial(0x00205b));
+        bH.position.set(0.7, 0, 0);
+        const bV = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.93, 0.08), createSoftMaterial(0x00205b));
+        bV.position.set(0.48, 0, 0);
+        flag.add(red, wH, wV, bH, bV);
+        flag.position.set(fx, 3.65, 3.6);
+        holidayDecorGroup.add(flag);
+        may17Flags.push(flag);
+      }
+      return;
+    }
+
+    if (activeHolidayId === 'sankthans') {
+      // Stort sprakende Sankthansbål i Sentrum!
+      const fire = new THREE.Group();
+      for (let i = 0; i < 6; i += 1) {
+        const a = (i / 6) * Math.PI * 2;
+        const log = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.18, 1.9, 6), createSoftMaterial(0x6b4426));
+        log.position.set(Math.cos(a) * 0.45, 0.72, Math.sin(a) * 0.45);
+        log.rotation.z = Math.cos(a) * 0.42;
+        log.rotation.x = -Math.sin(a) * 0.42;
+        fire.add(log);
+      }
+      const flame1 = new THREE.Mesh(new THREE.ConeGeometry(0.62, 1.9, 7), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
+      flame1.position.y = 1.65;
+      const flame2 = new THREE.Mesh(new THREE.ConeGeometry(0.38, 1.2, 6), new THREE.MeshBasicMaterial({ color: 0xfde047 }));
+      flame2.position.y = 1.45;
+      fire.add(flame1, flame2);
+      sankthansFlames.push(flame1, flame2);
+      fire.position.set(28.5, 0, 5.4);
+      holidayDecorGroup.add(fire);
+      return;
+    }
+
+    if (activeHolidayId === 'halloween') {
+      // Glødende gresskar i Sentrum + snilt lite spøkelse!
+      for (const [px, pz] of [[24.8, 3.8], [32.2, 3.8], [28.5, 5.2]]) {
+        const p = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), createSoftMaterial(0xea580c));
+        body.scale.set(1.15, 0.85, 1.15);
+        body.position.y = 0.45;
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.25, 5), createSoftMaterial(0x166534));
+        stem.position.y = 0.94;
+        const eyeMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+        const eL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.08), eyeMat);
+        eL.position.set(-0.18, 0.52, 0.56);
+        const eR = eL.clone();
+        eR.position.x = 0.18;
+        p.add(body, stem, eL, eR);
+        p.position.set(px, 0, pz);
+        holidayDecorGroup.add(p);
+      }
+      const ghost = new THREE.Group();
+      const gBody = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.46, 0.95, 10), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 }));
+      const gHead = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 }));
+      gHead.position.y = 0.48;
+      ghost.add(gBody, gHead);
+      ghost.position.set(28.5, 2.5, 2.0);
+      holidayDecorGroup.add(ghost);
+      halloweenGhost = ghost;
+    }
+  }
+
   function setSeasonTheme(season) {
     if (!season) return;
     currentSeasonTheme = season;
@@ -4123,6 +4374,54 @@ export function createWorld3D(container) {
         posAttr.needsUpdate = true;
       }
 
+      // Animer nyttårsraketter og annen høytidspynt i Sentrum!
+      if (!activeRealm && (activeHolidayId === 'newyear' || activeHolidayId === 'newyear_day')) {
+        fireworkSpawnTimer -= dt;
+        if (fireworkSpawnTimer <= 0) {
+          launchSentrumFirework();
+          fireworkSpawnTimer = 0.85 + Math.random() * 1.1;
+        }
+      }
+      for (let i = fireworksRockets.length - 1; i >= 0; i -= 1) {
+        const r = fireworksRockets[i];
+        r.mesh.position.x += r.vx * dt;
+        r.mesh.position.y += r.vy * dt;
+        r.mesh.position.z += r.vz * dt;
+        if (r.mesh.position.y >= r.targetY) {
+          burstFirework(r.mesh.position.x, r.mesh.position.y, r.mesh.position.z, r.color);
+          scene.remove(r.mesh);
+          fireworksRockets.splice(i, 1);
+        }
+      }
+      for (let i = fireworksSparks.length - 1; i >= 0; i -= 1) {
+        const s = fireworksSparks[i];
+        s.life -= dt;
+        if (s.life <= 0) {
+          scene.remove(s.mesh);
+          fireworksSparks.splice(i, 1);
+          continue;
+        }
+        s.vy -= 4.2 * dt;
+        s.mesh.position.x += s.vx * dt;
+        s.mesh.position.y += s.vy * dt;
+        s.mesh.position.z += s.vz * dt;
+        s.mesh.scale.setScalar(Math.max(0.01, (s.life / s.maxLife) * 1.6));
+      }
+      for (const fl of sankthansFlames) {
+        fl.scale.set(1 + Math.sin(elapsed * 14) * 0.12, 1 + Math.cos(elapsed * 18) * 0.18, 1);
+      }
+      if (halloweenGhost) {
+        halloweenGhost.position.y = 2.6 + Math.sin(elapsed * 2.5) * 0.35;
+        halloweenGhost.position.x = 28.5 + Math.cos(elapsed * 1.2) * 1.8;
+      }
+      for (const flag of may17Flags) {
+        flag.rotation.y = Math.sin(elapsed * 3.8) * 0.25;
+      }
+      for (let i = 0; i < christmasLights.length; i += 1) {
+        const s = 0.85 + Math.abs(Math.sin(elapsed * 3.2 + i)) * 0.45;
+        christmasLights[i].scale.setScalar(s);
+      }
+
       // Skift himmelen mykt til varm tropisk sol når du er på Gulløya (selv midt på vinteren!)
       if (!activeRealm && currentSeasonTheme) {
         const targetBg = onIsland ? 0x8ad8f8 : currentSeasonTheme.sky;
@@ -4188,6 +4487,7 @@ export function createWorld3D(container) {
   return {
     setCabinLevel,
     setSeasonTheme,
+    setHolidayDecor,
     setIslandUnlocked,
     startFerryTrip,
     setPropertyDecor,

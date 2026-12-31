@@ -53,7 +53,7 @@ import {
   getUpgradeButtonLabel,
   getUpgradeCost,
 } from './game/state.js?v=23';
-import { createWorld3D } from './game/world3d.js?v=32';
+import { createWorld3D } from './game/world3d.js?v=33';
 import { GATES, ISLAND_UNLOCK, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=28';
 import { clearAdminLog, getAdminLog, recordAdminPlayerSeen } from './services/adminLog.js?v=24';
 import { createAudioEngine } from './services/audio.js?v=20';
@@ -1807,6 +1807,9 @@ function applySeasonAndHoliday(override = null, showBanner = true) {
 
   if (typeof world.setSeasonTheme === 'function') {
     world.setSeasonTheme(activeHolidayInfo.season);
+  }
+  if (typeof world.setHolidayDecor === 'function') {
+    world.setHolidayDecor(activeHolidayInfo.holidayId);
   }
 
   if (holidayBannerEl) {
@@ -4050,13 +4053,33 @@ async function handleSurpriseFound(surprise) {
   state.inventory.stone += reward.stone;
   state.player.coins = (state.player.coins ?? 0) + reward.coins;
 
+  const isIslandChest = surprise.zoneId === 'island';
+  const chestTitle = isIslandChest ? 'Storskatt på Gulløya! 🏝️' : 'Du fant en skattekiste! 🎉';
+  const totalChests = SURPRISE_SPOTS.length;
+  const foundCount = opened.length;
+
   setStatus(
     `Skattekiste! +${reward.wood} tre, +${reward.stone} stein og +${reward.coins} mynter!`
   );
   trackQuestEvent('chest', 1);
-  grantXp(20);
+  const leveledUp = grantXp(20, true);
+  world.celebrateLoot(true);
+  launchConfetti();
   audio.playSfx('chest');
+  setTimeout(() => audio.playSfx('coin'), 180);
+  if (leveledUp) {
+    setTimeout(() => audio.playSfx('upgrade'), 360);
+  }
   render();
+
+  const extraLevel = leveledUp ? ` · 🎉 Nivå ${state.player.level}!` : '';
+  openQuestNotice({
+    icon: isIslandChest ? '💎' : '🧰',
+    title: chestTitle,
+    text: `Du åpnet en skjult skattekiste! (${foundCount} av ${totalChests} skattekister funnet i verdenen!)`,
+    reward: `+${reward.wood} tre · +${reward.stone} stein · +${reward.coins} mynter · +20 XP${extraLevel}`,
+    isComplete: true,
+  });
 
   await upsertInventoryItem('wood', state.inventory.wood);
   await upsertInventoryItem('stone', state.inventory.stone);
