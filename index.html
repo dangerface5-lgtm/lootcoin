@@ -9,7 +9,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./assets/images/icon.svg" type="image/svg+xml" />
     <title>LootCoin</title>
-    <link rel="stylesheet" href="./src/styles.css?v=4" />
+    <link rel="stylesheet" href="./src/styles.css?v=5" />
   </head>
   <body>
     <div class="game-shell">
@@ -401,8 +401,9 @@
         <div id="touch-joystick-knob" class="touch-joystick-knob"></div>
       </div>
 
-      <!-- Berøringsknapp for mobil (kun synlig på touch-skjerm / liten skjerm) -->
+      <!-- Berøringsknapper for mobil (kun synlig på touch-skjerm / liten skjerm) -->
       <div id="mobile-controls" class="mobile-controls" aria-label="Mobilkontroller">
+        <button id="mobile-chat-btn" type="button" class="mobile-chat-btn" aria-label="Chat">Chat</button>
         <button id="mobile-action-btn" type="button" class="mobile-action-btn" aria-label="Handling">Handl</button>
       </div>
 
@@ -438,6 +439,6 @@
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=4"></script>
+    <script type="module" src="./src/main.js?v=5"></script>
   </body>
 </html>

@@ -1326,9 +1326,33 @@ body.is-mobile .controls-hint {
   bottom: 78px;
   padding: 0 14px;
   justify-content: flex-end;
-  align-items: flex-end;
+  align-items: center;
+  gap: 10px;
   pointer-events: none;
   z-index: 45;
+}
+
+.mobile-chat-btn {
+  pointer-events: auto;
+  height: 46px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 0.84rem;
+  font-weight: 800;
+  background: rgba(59, 99, 143, 0.9);
+  color: #ffffff;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.mobile-chat-btn:active {
+  transform: scale(0.94);
+}
+
+.mobile-chat-btn.is-dim {
+  opacity: 0.55;
 }
 
 .mobile-action-btn {
@@ -1592,6 +1616,12 @@ body.is-mobile .controls-hint {
   .mobile-controls {
     bottom: 84px;
     padding: 0 12px;
+  }
+
+  .mobile-chat-btn {
+    height: 42px;
+    padding: 0 14px;
+    font-size: 0.78rem;
   }
 
   .mobile-action-btn {

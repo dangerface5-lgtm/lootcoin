@@ -3854,6 +3854,7 @@ if (minimapCardEl) {
 }
 
 const mobileControlsEl = document.getElementById('mobile-controls');
+const mobileChatBtn = document.getElementById('mobile-chat-btn');
 const mobileActionBtn = document.getElementById('mobile-action-btn');
 const touchJoystickEl = document.getElementById('touch-joystick');
 const touchJoystickKnobEl = document.getElementById('touch-joystick-knob');
@@ -4008,6 +4009,15 @@ slideStageEl.addEventListener(
   { passive: true }
 );
 
+if (mobileChatBtn) {
+  mobileChatBtn.addEventListener('click', (event) => {
+    event.preventDefault();
+    mobileChatBtn.blur();
+    audio.unlock();
+    openChat();
+  });
+}
+
 if (mobileActionBtn) {
   mobileActionBtn.addEventListener('pointerdown', (event) => {
     event.preventDefault();
@@ -4039,6 +4049,10 @@ const origUpdateHudVisibility = () => {
     if (anyModal && activeTouchId !== null) {
       stopTouchJoystick();
     }
+  }
+  if (mobileChatBtn) {
+    mobileChatBtn.hidden = Boolean(activeRealm);
+    mobileChatBtn.classList.toggle('is-dim', isOnProperty);
   }
   requestAnimationFrame(origUpdateHudVisibility);
 };
