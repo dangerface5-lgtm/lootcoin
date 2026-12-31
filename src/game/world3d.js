@@ -1399,36 +1399,100 @@ export function createWorld3D(container) {
   water.position.set(18, -0.9, 0);
   overworldGroup.add(water);
 
-  // Bygg bakkeplate for hver av de tre sonene
+  // Hjelper for å bygge organiske, buede øyer og kystlinjer (ingen skarpe firkanter!)
+  function createOrganicPlate(cx, cz, rx, rz, wobbleSeed, thickness, topY, color, roughness = 0.92, lobes = 3, amp = 0.14) {
+    const pts = [];
+    const steps = 28;
+    for (let i = 0; i < steps; i += 1) {
+      const a = (i / steps) * Math.PI * 2;
+      const wave =
+        1 +
+        Math.sin(a * lobes + wobbleSeed) * amp +
+        Math.cos(a * (lobes + 2) - wobbleSeed * 0.7) * (amp * 0.45);
+      // Shape-koordinater: (x, y) som etter rotasjon -PI/2 rundt X blir (x, 0, -y)
+      pts.push(new THREE.Vector2(cx + Math.cos(a) * rx * wave, -(cz + Math.sin(a) * rz * wave)));
+    }
+    const shape = new THREE.Shape();
+    shape.moveTo(pts[0].x, pts[0].y);
+    for (let i = 0; i < pts.length; i += 1) {
+      const curr = pts[i];
+      const next = pts[(i + 1) % pts.length];
+      const midX = (curr.x + next.x) / 2;
+      const midY = (curr.y + next.y) / 2;
+      shape.quadraticCurveTo(curr.x, curr.y, midX, midY);
+    }
+    shape.closePath();
+
+    const geo = new THREE.ExtrudeGeometry(shape, {
+      depth: thickness,
+      bevelEnabled: false,
+      curveSegments: 6,
+    });
+    geo.rotateX(-Math.PI / 2);
+    const mesh = new THREE.Mesh(geo, createSoftMaterial(color, roughness));
+    mesh.position.y = topY - thickness;
+    mesh.receiveShadow = true;
+    return mesh;
+  }
+
+  // Organiske landmasser med myke kystlinjer, sandbrem og jordklipper (dekker hele gåbart område!)
+  const zoneLandConfigs = {
+    home: { cx: 0, cz: 0.5, rx: 12.6, rz: 12.2, seed: 0.8, lobes: 3, amp: 0.09, top: 0x78be5d, sand: 0xe6d29f },
+    village: { cx: 38, cz: 1.0, rx: 32.8, rz: 26.2, seed: 1.9, lobes: 4, amp: 0.08, top: 0x91c46d, sand: 0xe2ce9a },
+    forest: { cx: -19.2, cz: 0.5, rx: 11.4, rz: 12.4, seed: 3.1, lobes: 3, amp: 0.11, top: 0x529963, sand: 0xbda87c },
+    island: { cx: 94.0, cz: 0, rx: 19.2, rz: 14.8, seed: 2.3, lobes: 4, amp: 0.11, top: 0xf4d58d, sand: 0xecd086 },
+  };
+
   for (const zone of ZONES) {
-    const w = zone.bounds.maxX - zone.bounds.minX;
-    const d = zone.bounds.maxZ - zone.bounds.minZ;
-    const cx = (zone.bounds.minX + zone.bounds.maxX) / 2;
-    const cz = (zone.bounds.minZ + zone.bounds.maxZ) / 2;
+    const cfg = zoneLandConfigs[zone.id];
+    if (!cfg) continue;
 
-    const topColor =
-      zone.id === 'forest'
-        ? 0x529963
-        : zone.id === 'village'
-          ? 0x91c46d
-          : zone.id === 'island'
-            ? 0xf4d58d
-            : 0x78be5d;
+    // Myk sand-/strandkant litt utenfor gresset
+    if (zone.id === 'island') {
+      // Turkis lagune rundt Gulløya
+      overworldGroup.add(createOrganicPlate(cfg.cx, cfg.cz, cfg.rx + 4.4, cfg.rz + 3.8, cfg.seed, 0.16, -0.56, 0x36c7d9, 0.28, cfg.lobes, 0.13));
+    }
+    overworldGroup.add(createOrganicPlate(cfg.cx, cfg.cz, cfg.rx + 1.25, cfg.rz + 1.15, cfg.seed + 0.25, 0.85, -0.22, cfg.sand, 0.94, cfg.lobes, cfg.amp));
+    // Jordklippe under strandkanten
+    overworldGroup.add(createOrganicPlate(cfg.cx, cfg.cz, cfg.rx + 1.65, cfg.rz + 1.5, cfg.seed + 0.1, 1.05, -0.92, 0x8a6b4d, 0.95, cfg.lobes, cfg.amp));
+    // Selve toppflaten (gress / sand)
+    overworldGroup.add(createOrganicPlate(cfg.cx, cfg.cz, cfg.rx, cfg.rz, cfg.seed, 0.55, 0.0, cfg.top, 0.9, cfg.lobes, cfg.amp));
+  }
 
-    const top = new THREE.Mesh(
-      new THREE.BoxGeometry(w, 0.6, d),
-      createSoftMaterial(topColor)
-    );
-    top.position.set(cx, -0.3, cz);
-    top.receiveShadow = true;
-    overworldGroup.add(top);
+  // Avrundet steintorg rundt fontenen + små organiske busker & gressflekker i byen
+  const plazaDisc = new THREE.Mesh(
+    new THREE.CircleGeometry(7.8, 32),
+    createSoftMaterial(0xe3dccb, 0.94)
+  );
+  plazaDisc.rotation.x = -Math.PI / 2;
+  plazaDisc.position.set(FOUNTAIN_POS.x, 0.036, FOUNTAIN_POS.z - 0.3);
+  plazaDisc.receiveShadow = true;
+  overworldGroup.add(plazaDisc);
 
-    const earth = new THREE.Mesh(
-      new THREE.BoxGeometry(w + 0.5, 1.1, d + 0.5),
-      createSoftMaterial(0x8a6b4d)
-    );
-    earth.position.set(cx, -1.15, cz);
-    overworldGroup.add(earth);
+  const bushMatA = createSoftMaterial(0x4c9646);
+  const bushMatB = createSoftMaterial(0x63ad54);
+  for (const [bx, bz, bs] of [
+    [-9.5, -5.5, 0.95], [8.5, -3.5, 0.8], [13.2, -16.5, 1.1], [12.5, 16.2, 1.05],
+    [25.0, 22.0, 1.0], [32.2, 22.4, 0.9], [45.0, 22.2, 1.15], [60.5, 22.0, 0.95],
+    [13.5, -20.0, 1.0], [22.0, -21.8, 1.1], [35.0, -21.5, 1.05], [52.0, -21.2, 1.0],
+    [-25.8, -4.5, 1.1], [-26.2, 6.2, 1.05], [-16.0, -8.8, 0.9],
+  ]) {
+    const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.85 * bs, 0), bs > 1.0 ? bushMatA : bushMatB);
+    bush.position.set(bx, 0.42 * bs, bz);
+    bush.scale.set(1.25, 0.72, 1.1);
+    bush.castShadow = true;
+    overworldGroup.add(bush);
+  }
+
+  // Små steiner langs kystkanten på Gulløya og fastlandet for et levende uttrykk
+  for (const [rx, rz, rs] of [
+    [79.2, -8.5, 1.2], [86.0, -12.2, 1.4], [100.5, -12.5, 1.3], [110.2, -5.0, 1.25],
+    [109.6, 8.2, 1.15], [96.0, 12.6, 1.35], [82.5, 11.4, 1.1], [66.2, -14.0, 1.4],
+    [66.4, 14.5, 1.3], [-29.0, 0.5, 1.5],
+  ]) {
+    const rock = createDecorRock(rs);
+    rock.position.set(rx, -0.08, rz);
+    overworldGroup.add(rock);
   }
 
   // Veier og gater fra worldConfig.js (brosteinsgater får lyse fortauskanter for god oversikt!)
@@ -1522,33 +1586,99 @@ export function createWorld3D(container) {
   marketRing.position.set(MARKET_SPOT.x, 0.11, MARKET_SPOT.z + 0.35);
   overworldGroup.add(marketRing);
 
-  const marketSign = createLabelSprite('Marked', '#2f7d4d');
+  const marketSign = createLabelSprite('⇄ Byttehandler', '#2f7d4d');
+  marketSign.scale.set(3.4, 0.88, 1);
   marketSign.position.set(MARKET_SPOT.x, 3.85, MARKET_SPOT.z);
   overworldGroup.add(marketSign);
 
-  // Utstyrsbutikken ved siden av Markedet (briller, skjerf, rulleskøyter, skateboard)
-  const gearShopStall = createMarketStall(0x7b5ac2, 0);
-  gearShopStall.scale.setScalar(1.25);
+  // Kjøpesenteret ved siden av Byttehandler (gå inn for Jernvare, Klesbutikk, Dyrebutikk, Sport & Fritid!)
+  const gearShopStall = new THREE.Group();
+  const mallBase = new THREE.Mesh(
+    new THREE.BoxGeometry(3.8, 0.24, 2.7),
+    createSoftMaterial(0xe5e0d5, 0.8)
+  );
+  mallBase.position.y = 0.12;
+  gearShopStall.add(mallBase);
+
+  const mallWalls = new THREE.Mesh(
+    new THREE.BoxGeometry(3.45, 2.45, 2.25),
+    createSoftMaterial(0xf7f2fa, 0.72)
+  );
+  mallWalls.position.y = 1.44;
+  mallWalls.castShadow = true;
+  mallWalls.receiveShadow = true;
+  gearShopStall.add(mallWalls);
+
+  const mallTrim = new THREE.Mesh(
+    new THREE.BoxGeometry(3.75, 0.36, 2.55),
+    createSoftMaterial(0x7c3aed, 0.38, 0.18)
+  );
+  mallTrim.position.y = 2.75;
+  gearShopStall.add(mallTrim);
+
+  // Stripete butikktak + lys kuppel på toppen
+  const awningMat1 = createSoftMaterial(0xec4899, 0.65);
+  const awningMat2 = createSoftMaterial(0x0ea5e9, 0.65);
+  for (let i = 0; i < 5; i += 1) {
+    const stripeMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.68, 0.14, 0.72),
+      i % 2 === 0 ? awningMat1 : awningMat2
+    );
+    stripeMesh.position.set(-1.36 + i * 0.68, 1.98, 1.38);
+    stripeMesh.rotation.x = 0.25;
+    gearShopStall.add(stripeMesh);
+  }
+
+  const skylight = new THREE.Mesh(
+    new THREE.SphereGeometry(0.95, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2),
+    createSoftMaterial(0xbae6fd, 0.15, 0.3)
+  );
+  skylight.position.y = 2.9;
+  gearShopStall.add(skylight);
+
+  // Store glassdører foran
+  const mallDoor = new THREE.Mesh(
+    new THREE.BoxGeometry(1.18, 1.56, 0.1),
+    createSoftMaterial(0x38bdf8, 0.15, 0.45)
+  );
+  mallDoor.position.set(0, 1.0, 1.14);
+  gearShopStall.add(mallDoor);
+
+  const mallFrame = new THREE.Mesh(
+    new THREE.BoxGeometry(1.36, 1.68, 0.06),
+    createSoftMaterial(0x5b21b6, 0.4)
+  );
+  mallFrame.position.set(0, 1.02, 1.12);
+  gearShopStall.add(mallFrame);
+
+  // Små butikkvinduer på sidene
+  const mallWinMat = new THREE.MeshBasicMaterial({ color: 0xfde68a });
+  for (const wx of [-1.1, 1.1]) {
+    const win = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.82, 0.08), mallWinMat);
+    win.position.set(wx, 1.08, 1.13);
+    gearShopStall.add(win);
+  }
+
   gearShopStall.position.set(GEAR_SHOP_SPOT.x, 0, GEAR_SHOP_SPOT.z);
   overworldGroup.add(gearShopStall);
 
   const gearRing = new THREE.Mesh(
-    new THREE.RingGeometry(2.0, 2.4, 32),
+    new THREE.RingGeometry(2.0, 2.42, 32),
     new THREE.MeshBasicMaterial({
       color: 0xc084fc,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.9,
       depthWrite: false,
     })
   );
   gearRing.rotation.x = -Math.PI / 2;
-  gearRing.position.set(GEAR_SHOP_SPOT.x, 0.11, GEAR_SHOP_SPOT.z + 0.35);
+  gearRing.position.set(GEAR_SHOP_SPOT.x, 0.11, GEAR_SHOP_SPOT.z + 1.0);
   overworldGroup.add(gearRing);
 
-  const gearSign = createLabelSprite('Utstyr', '#7b5ac2');
-  gearSign.scale.set(2.8, 0.85, 1);
-  gearSign.position.set(GEAR_SHOP_SPOT.x, 3.6, GEAR_SHOP_SPOT.z);
+  const gearSign = createLabelSprite('🛍️ Kjøpesenter', '#7c3aed');
+  gearSign.scale.set(3.45, 0.92, 1);
+  gearSign.position.set(GEAR_SHOP_SPOT.x, 4.35, GEAR_SHOP_SPOT.z);
   overworldGroup.add(gearSign);
 
   // Kasinoet i Landsbyen (rød & gull paviljong med blinkende lys!)
@@ -1823,31 +1953,23 @@ export function createWorld3D(container) {
     return pg;
   };
 
-  // Turkis lagunekant rundt øya
-  const lagoon = new THREE.Mesh(
-    new THREE.BoxGeometry(36.0, 0.12, 28.0),
-    createSoftMaterial(0x36c7d9, 0.25, 0.1)
-  );
-  lagoon.position.set(94.0, -0.58, 0);
-  overworldGroup.add(lagoon);
-
-  // Grønn tropisk slette midt på Gulløya
-  const islandGrass = new THREE.Mesh(
-    new THREE.BoxGeometry(24.0, 0.06, 16.5),
-    createSoftMaterial(0x6bc45b, 0.9)
-  );
-  islandGrass.position.set(94.5, 0.02, 0);
-  islandGrass.receiveShadow = true;
+  // Grønn tropisk slette midt på Gulløya (organisk buet form!)
+  const islandGrass = createOrganicPlate(94.5, 0, 12.8, 8.8, 1.4, 0.08, 0.03, 0x6bc45b, 0.9, 3, 0.12);
   overworldGroup.add(islandGrass);
 
-  // Sandsti fra ferjekaien bort til Skatteøya-portalen
-  const islandPath = new THREE.Mesh(
-    new THREE.BoxGeometry(21.0, 0.07, 2.8),
-    createSoftMaterial(0xf7e3a6, 0.92)
-  );
-  islandPath.position.set(89.5, 0.03, 2.0);
-  islandPath.receiveShadow = true;
-  overworldGroup.add(islandPath);
+  // Slynget sandsti fra ferjekaien bort til Skatteøya-portalen
+  for (let i = 0; i < 8; i += 1) {
+    const px = 80.5 + i * 2.6;
+    const pz = 2.0 + Math.sin(i * 0.85) * 0.75;
+    const pad = new THREE.Mesh(
+      new THREE.CircleGeometry(1.75 + (i % 2) * 0.25, 18),
+      createSoftMaterial(0xf7e3a6, 0.92)
+    );
+    pad.rotation.x = -Math.PI / 2;
+    pad.position.set(px, 0.045, pz);
+    pad.receiveShadow = true;
+    overworldGroup.add(pad);
+  }
 
   // Palmer rundt Gulløya
   for (const [px, pz, ps] of [

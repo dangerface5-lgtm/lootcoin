@@ -42,7 +42,7 @@ import {
   getEquippedSpeedMultiplier,
   getPetBonus,
 } from './game/shopConfig.js';
-import { createMinimap } from './game/minimap.js?v=25';
+import { createMinimap } from './game/minimap.js?v=26';
 import { createSlide3D } from './game/slide3d.js?v=23';
 import {
   createInitialState,
@@ -51,8 +51,8 @@ import {
   getUpgradeButtonLabel,
   getUpgradeCost,
 } from './game/state.js?v=23';
-import { createWorld3D } from './game/world3d.js?v=25';
-import { GATES, ISLAND_UNLOCK, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=25';
+import { createWorld3D } from './game/world3d.js?v=26';
+import { GATES, ISLAND_UNLOCK, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=26';
 import { clearAdminLog, getAdminLog, recordAdminPlayerSeen } from './services/adminLog.js?v=24';
 import { createAudioEngine } from './services/audio.js?v=20';
 import { sendChatMessage, subscribeToChat } from './services/chat.js?v=20';
@@ -68,7 +68,7 @@ import {
   getLanguagePreference,
   setLanguagePreference,
   t,
-} from './services/i18n.js?v=25';
+} from './services/i18n.js?v=26';
 import {
   getBuildings,
   getEntitlements,
@@ -130,8 +130,14 @@ const marketModalEl = document.getElementById('market-modal');
 const closeMarketBtn = document.getElementById('close-market-btn');
 const marketTradesEl = document.getElementById('market-trades');
 const gearShopModalEl = document.getElementById('gear-shop-modal');
+const gearShopTitleEl = document.getElementById('gear-shop-title');
+const gearShopSubEl = document.getElementById('gear-shop-sub');
 const closeGearShopBtn = document.getElementById('close-gear-shop-btn');
 const gearShopListEl = document.getElementById('gear-shop-list');
+const mallBreadcrumbEl = document.getElementById('mall-breadcrumb');
+const mallBackBtn = document.getElementById('mall-back-btn');
+const mallShopBadgeEl = document.getElementById('mall-shop-badge');
+const mallHallGridEl = document.getElementById('mall-hall-grid');
 const characterBtn = document.getElementById('character-btn');
 const characterModalEl = document.getElementById('character-modal');
 const closeCharacterBtn = document.getElementById('close-character-btn');
@@ -332,6 +338,7 @@ let nearSlidePortal = false;
 let nearNpc = null;
 let marketOpen = false;
 let gearShopOpen = false;
+let mallView = 'hall'; // 'hall' | 'hardware' | 'clothes' | 'pets' | 'sport' | 'lt'
 let casinoOpen = false;
 let arcadeOpen = false;
 let adminOpen = false;
@@ -1936,252 +1943,421 @@ async function buyPetFood(food) {
   await savePlayer(state.player);
 }
 
+// Råvarepakker i Jernvare-butikken inni Kjøpesenteret
+const HARDWARE_BUNDLES = [
+  {
+    id: 'bundle_wood_stone',
+    icon: '🪵',
+    titleNo: 'Byggepakke (8 tre + 6 stein)',
+    titleEn: 'Builder Pack (8 wood + 6 stone)',
+    detailNo: 'Praktisk pakke for å oppgradere boligen din raskere!',
+    detailEn: 'Handy pack to upgrade your home faster!',
+    priceCoins: 35,
+    give: { wood: 8, stone: 6 },
+  },
+  {
+    id: 'bundle_copper',
+    icon: '🔶',
+    titleNo: 'Kobberkasse (3 kobber)',
+    titleEn: 'Copper Crate (3 copper)',
+    detailNo: 'Ekte malm rett fra Jernvare-disken!',
+    detailEn: 'Fresh ore straight from the Hardware counter!',
+    priceCoins: 45,
+    give: { copper: 3 },
+  },
+];
+
+const MALL_STORES = [
+  {
+    id: 'hardware',
+    cls: 'is-hardware',
+    icon: '🔨',
+    titleNo: 'Jernvare',
+    titleEn: 'Hardware Store',
+    descNo: 'Byggepakker, råvarer & hagepynt til tomten din',
+    descEn: 'Materials, tools & garden decor for your plot',
+  },
+  {
+    id: 'clothes',
+    cls: 'is-clothes',
+    icon: '👕',
+    titleNo: 'Klesbutikk',
+    titleEn: 'Clothing Store',
+    descNo: 'Solbriller, skjerf, klær, hatter & farger',
+    descEn: 'Sunglasses, scarf, outfits, hats & colors',
+  },
+  {
+    id: 'pets',
+    cls: 'is-pets',
+    icon: '🐾',
+    titleNo: 'Dyrebutikk',
+    titleEn: 'Pet Shop',
+    descNo: 'Katt (Nv 10), Hund (Nv 20) & god kjæledyrmat',
+    descEn: 'Cat (Lv 10), Dog (Lv 20) & tasty pet food',
+  },
+  {
+    id: 'sport',
+    cls: 'is-sport',
+    icon: '🛴',
+    titleNo: 'Sport & Fritid',
+    titleEn: 'Sport & Gear',
+    descNo: 'Rulleskøyter (+6 % fart) & Skateboard (+10 % fart)',
+    descEn: 'Roller skates (+6% speed) & Skateboard (+10%)',
+  },
+  {
+    id: 'lt',
+    cls: 'is-lt',
+    icon: '✨',
+    titleNo: 'Gull & LT-galleri',
+    titleEn: 'Gold & LT Gallery',
+    descNo: 'Eksklusive fremtidige LootCoin-skatter',
+    descEn: 'Exclusive upcoming LootCoin treasures',
+  },
+];
+
+async function buyHardwareBundle(bundle) {
+  const coins = state.player.coins ?? 0;
+  if (coins < bundle.priceCoins) {
+    setStatus(t('msgNeedResources'));
+    return;
+  }
+  state.player.coins = coins - bundle.priceCoins;
+  for (const [k, amount] of Object.entries(bundle.give)) {
+    state.inventory[k] = (state.inventory[k] ?? 0) + amount;
+    await upsertInventoryItem(k, state.inventory[k]);
+  }
+  const isNo = document.documentElement.lang === 'no';
+  audio.playSfx('collect');
+  setStatus(`🔨 Kjøpte ${isNo ? bundle.titleNo : bundle.titleEn}!`);
+  render();
+  renderGearShop();
+  await savePlayer(state.player);
+}
+
+function appendGearItemRow(item, coins, playerLevel, equipped) {
+  const owned = ownsGear(item.id);
+  const isEquipped = equipped[item.slot] === item.id;
+  const reqLevel = item.requiredLevel || 1;
+  const levelLocked = !owned && playerLevel < reqLevel;
+  const itemName = t(`gear_${item.id}`);
+
+  const row = document.createElement('div');
+  row.className = levelLocked ? 'trade-row is-future' : 'trade-row';
+
+  const info = document.createElement('div');
+  info.className = 'trade-info';
+
+  const title = document.createElement('div');
+  title.className = 'trade-title';
+  title.textContent = `${item.icon} ${itemName}`;
+
+  const detail = document.createElement('div');
+  detail.className = 'trade-detail';
+  detail.textContent = owned
+    ? `${t('ownedTag')} · ${item.description || ''}`
+    : levelLocked
+      ? `🔒 Nv ${reqLevel} · ${t('priceTag', { price: item.priceCoins })}`
+      : `${t('priceTag', { price: item.priceCoins })}${item.speedMultiplier > 1 ? ` · +${Math.round((item.speedMultiplier - 1) * 100)} % fart` : ''}`;
+
+  info.append(title, detail);
+  row.appendChild(info);
+
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  if (owned) {
+    btn.textContent = isEquipped ? t('unequipBtn') : t('equipBtn');
+    btn.className = isEquipped ? 'close-btn' : '';
+    btn.addEventListener('click', () => toggleEquipGear(item));
+  } else if (levelLocked) {
+    btn.textContent = `🔒 Nv ${reqLevel}`;
+    btn.disabled = true;
+  } else {
+    btn.textContent = t('buyBtn', { price: item.priceCoins });
+    btn.disabled = coins < item.priceCoins;
+    btn.addEventListener('click', () => buyGearItem(item));
+  }
+  row.appendChild(btn);
+  gearShopListEl.appendChild(row);
+}
+
 function renderGearShop() {
-  gearShopListEl.innerHTML = '';
+  const isNo = document.documentElement.lang === 'no';
   const equipped = getEquipped();
   const coins = state.player.coins ?? 0;
-
   const playerLevel = state.player.level ?? 1;
 
-  for (const item of GEAR_ITEMS) {
-    const owned = ownsGear(item.id);
-    const isEquipped = equipped[item.slot] === item.id;
-    const reqLevel = item.requiredLevel || 1;
-    const levelLocked = !owned && playerLevel < reqLevel;
-    const itemName = t(`gear_${item.id}`);
-
-    const row = document.createElement('div');
-    row.className = levelLocked ? 'trade-row is-future' : 'trade-row';
-
-    const info = document.createElement('div');
-    info.className = 'trade-info';
-
-    const title = document.createElement('div');
-    title.className = 'trade-title';
-    title.textContent = `${item.icon} ${itemName}`;
-
-    const detail = document.createElement('div');
-    detail.className = 'trade-detail';
-    detail.textContent = owned
-      ? t('ownedTag')
-      : levelLocked
-        ? `🔒 Nv ${reqLevel} · ${t('priceTag', { price: item.priceCoins })}`
-        : t('priceTag', { price: item.priceCoins });
-
-    info.append(title, detail);
-    row.appendChild(info);
-
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    if (owned) {
-      btn.textContent = isEquipped ? t('unequipBtn') : t('equipBtn');
-      btn.className = isEquipped ? 'close-btn' : '';
-      btn.addEventListener('click', () => toggleEquipGear(item));
-    } else if (levelLocked) {
-      btn.textContent = `🔒 Nv ${reqLevel}`;
-      btn.disabled = true;
-    } else {
-      btn.textContent = t('buyBtn', { price: item.priceCoins });
-      btn.disabled = coins < item.priceCoins;
-      btn.addEventListener('click', () => buyGearItem(item));
+  if (mallView === 'hall') {
+    if (gearShopTitleEl) gearShopTitleEl.textContent = isNo ? '🛍️ Kjøpesenteret' : '🛍️ Shopping Mall';
+    if (gearShopSubEl) gearShopSubEl.textContent = isNo ? `Dine mynter: ${coins} · Velg hvilken butikk du vil gå inn i!` : `Your coins: ${coins} · Pick a store to enter!`;
+    if (mallBreadcrumbEl) mallBreadcrumbEl.hidden = true;
+    if (mallHallGridEl) {
+      mallHallGridEl.hidden = false;
+      mallHallGridEl.innerHTML = '';
+      for (const store of MALL_STORES) {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `mall-store-card ${store.cls}`;
+        card.innerHTML =
+          `<span class="mall-store-icon">${store.icon}</span>` +
+          `<span class="mall-store-title">${isNo ? store.titleNo : store.titleEn}</span>` +
+          `<span class="mall-store-desc">${isNo ? store.descNo : store.descEn}</span>` +
+          `<span class="mall-store-enter">${isNo ? 'Gå inn →' : 'Enter →'}</span>`;
+        card.addEventListener('click', () => {
+          mallView = store.id;
+          audio.playSfx('click');
+          renderGearShop();
+          focusFirstInModal(gearShopModalEl);
+        });
+        mallHallGridEl.appendChild(card);
+      }
     }
-    row.appendChild(btn);
-
-    gearShopListEl.appendChild(row);
+    gearShopListEl.hidden = true;
+    gearShopListEl.innerHTML = '';
+    return;
   }
 
-  // Kjæledyr-seksjon i Utstyrsbutikken (velg selv om du vil kjøpe Katt / Hund!)
-  const petShopHeading = document.createElement('div');
-  petShopHeading.className = 'option-label';
-  petShopHeading.style.marginTop = '8px';
-  petShopHeading.textContent = t('petsLabel');
-  gearShopListEl.appendChild(petShopHeading);
+  const activeStore = MALL_STORES.find((s) => s.id === mallView) || MALL_STORES[0];
+  if (mallHallGridEl) mallHallGridEl.hidden = true;
+  if (mallBreadcrumbEl) {
+    mallBreadcrumbEl.hidden = false;
+    mallShopBadgeEl.textContent = `${activeStore.icon} ${isNo ? activeStore.titleNo : activeStore.titleEn}`;
+  }
+  if (gearShopTitleEl) gearShopTitleEl.textContent = `${activeStore.icon} ${isNo ? activeStore.titleNo : activeStore.titleEn}`;
+  if (gearShopSubEl) gearShopSubEl.textContent = isNo ? activeStore.descNo : activeStore.descEn;
 
-  const chosenPetId = state.player.activePet || 'none';
-  for (const pet of PETS) {
-    if (pet.id === 'none') continue;
-    const unlocked = playerLevel >= pet.requiredLevel;
-    const owned = ownsPet(pet.id);
-    const isActive = owned && chosenPetId === pet.id;
-    const petName = t(`pet_${pet.id}`);
+  gearShopListEl.hidden = false;
+  gearShopListEl.innerHTML = '';
 
-    const row = document.createElement('div');
-    row.className = unlocked || owned ? 'trade-row' : 'trade-row is-future';
+  const coinsPill = document.createElement('div');
+  coinsPill.className = 'mall-coins-pill';
+  coinsPill.textContent = `🪙 ${coins} ${t('coins').toLowerCase()}`;
+  gearShopListEl.appendChild(coinsPill);
 
-    const info = document.createElement('div');
-    info.className = 'trade-info';
+  if (mallView === 'hardware') {
+    const matHeading = document.createElement('div');
+    matHeading.className = 'option-label';
+    matHeading.textContent = isNo ? 'Råvarer & byggepakker' : 'Materials & builder packs';
+    gearShopListEl.appendChild(matHeading);
 
-    const title = document.createElement('div');
-    title.className = 'trade-title';
-    title.textContent = `${pet.icon} ${petName}`;
-
-    const detail = document.createElement('div');
-    detail.className = 'trade-detail';
-    detail.textContent = owned
-      ? `${t('ownedTag')} · ${pet.bonusSummary}`
-      : unlocked
-        ? `${t('priceTag', { price: pet.priceCoins })} · ${pet.bonusSummary}`
-        : `🔒 Nv ${pet.requiredLevel} · ${t('priceTag', { price: pet.priceCoins })}`;
-
-    info.append(title, detail);
-    row.appendChild(info);
-
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    if (owned) {
-      btn.textContent = isActive ? 'Aktiv' : 'Ta med';
-      btn.className = isActive ? 'close-btn' : '';
-      btn.addEventListener('click', async () => {
-        state.player.activePet = isActive ? 'none' : pet.id;
-        syncGearAndPet();
-        renderGearShop();
-        await savePlayer(state.player);
-      });
-    } else if (!unlocked) {
-      btn.textContent = `🔒 Nv ${pet.requiredLevel}`;
-      btn.disabled = true;
-    } else {
-      btn.textContent = t('buyBtn', { price: pet.priceCoins });
-      btn.disabled = coins < pet.priceCoins;
-      btn.addEventListener('click', () => buyPet(pet));
+    for (const bundle of HARDWARE_BUNDLES) {
+      const row = document.createElement('div');
+      row.className = 'trade-row';
+      const info = document.createElement('div');
+      info.className = 'trade-info';
+      const title = document.createElement('div');
+      title.className = 'trade-title';
+      title.textContent = `${bundle.icon} ${isNo ? bundle.titleNo : bundle.titleEn}`;
+      const detail = document.createElement('div');
+      detail.className = 'trade-detail';
+      detail.textContent = `${isNo ? bundle.detailNo : bundle.detailEn} · ${t('priceTag', { price: bundle.priceCoins })}`;
+      info.append(title, detail);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = t('buyBtn', { price: bundle.priceCoins });
+      btn.disabled = coins < bundle.priceCoins;
+      btn.addEventListener('click', () => buyHardwareBundle(bundle));
+      row.append(info, btn);
+      gearShopListEl.appendChild(row);
     }
-    row.appendChild(btn);
 
-    gearShopListEl.appendChild(row);
-  }
+    const decorHeading = document.createElement('div');
+    decorHeading.className = 'option-label';
+    decorHeading.style.marginTop = '8px';
+    decorHeading.textContent = isNo ? 'Pynt & hageutstyr til eiendommen din' : 'Decor & garden gear for your plot';
+    gearShopListEl.appendChild(decorHeading);
 
-  // Kjæledyrmat-seksjon i Utstyrsbutikken
-  const activePet = getCurrentActivePet();
-  const hunger = getPetHunger();
-  const foodHeading = document.createElement('div');
-  foodHeading.className = 'option-label';
-  foodHeading.style.marginTop = '8px';
-  foodHeading.textContent = activePet
-    ? t('petFoodTitle', {
-        pet: `${activePet.icon} ${t(`pet_${activePet.id}`)}`,
-        hunger: Math.round(hunger),
-      })
-    : t('petFoodLocked');
-  gearShopListEl.appendChild(foodHeading);
+    const placedList = getPropertyDecor();
+    for (const dItem of DECOR_ITEMS) {
+      if (dItem.free) continue;
+      const owned = ownsDecor(dItem.id);
+      const placed = placedList.includes(dItem.id);
+      const reqLevel = dItem.requiredLevel || 1;
+      const levelLocked = !owned && playerLevel < reqLevel;
+      const dName = `${dItem.icon} ${isNo ? dItem.nameNo : dItem.nameEn}`;
 
-  for (const food of PET_FOOD_ITEMS) {
-    const foodName = t(`food_${food.id}`);
-    const row = document.createElement('div');
-    row.className = activePet ? 'trade-row' : 'trade-row is-future';
+      const row = document.createElement('div');
+      row.className = levelLocked ? 'trade-row is-future' : 'trade-row';
+      const info = document.createElement('div');
+      info.className = 'trade-info';
+      const title = document.createElement('div');
+      title.className = 'trade-title';
+      title.textContent = dName;
+      const detail = document.createElement('div');
+      detail.className = 'trade-detail';
+      detail.textContent = owned
+        ? t('ownedTag')
+        : levelLocked
+          ? `🔒 Nv ${reqLevel} · ${t('priceTag', { price: dItem.priceCoins })}`
+          : t('priceTag', { price: dItem.priceCoins });
+      info.append(title, detail);
+      row.appendChild(info);
 
-    const info = document.createElement('div');
-    info.className = 'trade-info';
-
-    const title = document.createElement('div');
-    title.className = 'trade-title';
-    title.textContent = `${food.icon} ${foodName}`;
-
-    const detail = document.createElement('div');
-    detail.className = 'trade-detail';
-    detail.textContent = `+${food.restoreHunger}% · ${t('priceTag', { price: food.priceCoins })}`;
-
-    info.append(title, detail);
-    row.appendChild(info);
-
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.textContent = t('feedBtn', { price: food.priceCoins });
-    btn.disabled = !activePet || coins < food.priceCoins || hunger >= 100;
-    btn.addEventListener('click', () => buyPetFood(food));
-    row.appendChild(btn);
-
-    gearShopListEl.appendChild(row);
-  }
-
-  // Tomtepynt & møbler som kan kjøpes for mynter i Utstyrsbutikken
-  const isNo = document.documentElement.lang === 'no';
-  const decorHeading = document.createElement('div');
-  decorHeading.className = 'option-label';
-  decorHeading.style.marginTop = '10px';
-  decorHeading.textContent = isNo ? 'Pynt til din tomt' : 'Decor for your plot';
-  gearShopListEl.appendChild(decorHeading);
-
-  const placedList = getPropertyDecor();
-  for (const dItem of DECOR_ITEMS) {
-    if (dItem.free) continue;
-    const owned = ownsDecor(dItem.id);
-    const placed = placedList.includes(dItem.id);
-    const reqLevel = dItem.requiredLevel || 1;
-    const levelLocked = !owned && playerLevel < reqLevel;
-    const dName = `${dItem.icon} ${isNo ? dItem.nameNo : dItem.nameEn}`;
-
-    const row = document.createElement('div');
-    row.className = levelLocked ? 'trade-row is-future' : 'trade-row';
-
-    const info = document.createElement('div');
-    info.className = 'trade-info';
-
-    const title = document.createElement('div');
-    title.className = 'trade-title';
-    title.textContent = dName;
-
-    const detail = document.createElement('div');
-    detail.className = 'trade-detail';
-    detail.textContent = owned
-      ? t('ownedTag')
-      : levelLocked
-        ? `🔒 Nv ${reqLevel} · ${t('priceTag', { price: dItem.priceCoins })}`
-        : t('priceTag', { price: dItem.priceCoins });
-
-    info.append(title, detail);
-    row.appendChild(info);
-
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    if (owned) {
-      btn.textContent = placed ? t('decorOn') : t('decorOff');
-      btn.className = placed ? 'close-btn' : '';
-      btn.addEventListener('click', () => toggleDecorItem(dItem));
-    } else if (levelLocked) {
-      btn.textContent = `🔒 Nv ${reqLevel}`;
-      btn.disabled = true;
-    } else {
-      btn.textContent = t('buyBtn', { price: dItem.priceCoins });
-      btn.disabled = coins < dItem.priceCoins;
-      btn.addEventListener('click', () => buyDecorItem(dItem));
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      if (owned) {
+        btn.textContent = placed ? t('decorOn') : t('decorOff');
+        btn.className = placed ? 'close-btn' : '';
+        btn.addEventListener('click', () => toggleDecorItem(dItem));
+      } else if (levelLocked) {
+        btn.textContent = `🔒 Nv ${reqLevel}`;
+        btn.disabled = true;
+      } else {
+        btn.textContent = t('buyBtn', { price: dItem.priceCoins });
+        btn.disabled = coins < dItem.priceCoins;
+        btn.addEventListener('click', () => buyDecorItem(dItem));
+      }
+      row.appendChild(btn);
+      gearShopListEl.appendChild(row);
     }
-    row.appendChild(btn);
-
-    gearShopListEl.appendChild(row);
+    return;
   }
 
-  // Fremtidig LT-prestisje (kun forhåndsvisning – ingen betaling koblet på ennå)
-  const ltHeading = document.createElement('div');
-  ltHeading.className = 'option-label';
-  ltHeading.style.marginTop = '10px';
-  ltHeading.textContent = isNo
-    ? 'Eksklusivt med LootCoin (LT) – kommer senere'
-    : 'LootCoin (LT) Exclusives – coming later';
-  gearShopListEl.appendChild(ltHeading);
+  if (mallView === 'clothes') {
+    const accHeading = document.createElement('div');
+    accHeading.className = 'option-label';
+    accHeading.textContent = isNo ? 'Tilbehør til karakteren' : 'Character accessories';
+    gearShopListEl.appendChild(accHeading);
+    for (const item of GEAR_ITEMS.filter((g) => g.slot === 'face' || g.slot === 'neck')) {
+      appendGearItemRow(item, coins, playerLevel, equipped);
+    }
 
+    const wardrobeRow = document.createElement('div');
+    wardrobeRow.className = 'trade-row';
+    const wInfo = document.createElement('div');
+    wInfo.className = 'trade-info';
+    wInfo.innerHTML =
+      `<div class="trade-title">👗 ${isNo ? 'Prøverom (klær, hatter & farger)' : 'Fitting Room (outfits, hats & colors)'}</div>` +
+      `<div class="trade-detail">${isNo ? 'Bytt genser, jakke, kjole, skjørt, hatt og farger gratis!' : 'Change outfit, hat and colors for free!'}</div>`;
+    const wBtn = document.createElement('button');
+    wBtn.type = 'button';
+    wBtn.textContent = isNo ? 'Åpne prøverom' : 'Open Fitting Room';
+    wBtn.addEventListener('click', () => {
+      closeGearShop();
+      openCharacterModal();
+    });
+    wardrobeRow.append(wInfo, wBtn);
+    gearShopListEl.appendChild(wardrobeRow);
+    return;
+  }
+
+  if (mallView === 'sport') {
+    for (const item of GEAR_ITEMS.filter((g) => g.slot === 'feet')) {
+      appendGearItemRow(item, coins, playerLevel, equipped);
+    }
+    return;
+  }
+
+  if (mallView === 'pets') {
+    const petShopHeading = document.createElement('div');
+    petShopHeading.className = 'option-label';
+    petShopHeading.textContent = t('petsLabel');
+    gearShopListEl.appendChild(petShopHeading);
+
+    const chosenPetId = state.player.activePet || 'none';
+    for (const pet of PETS) {
+      if (pet.id === 'none') continue;
+      const unlocked = playerLevel >= pet.requiredLevel;
+      const owned = ownsPet(pet.id);
+      const isActive = owned && chosenPetId === pet.id;
+      const petName = t(`pet_${pet.id}`);
+
+      const row = document.createElement('div');
+      row.className = unlocked || owned ? 'trade-row' : 'trade-row is-future';
+      const info = document.createElement('div');
+      info.className = 'trade-info';
+      const title = document.createElement('div');
+      title.className = 'trade-title';
+      title.textContent = `${pet.icon} ${petName}`;
+      const detail = document.createElement('div');
+      detail.className = 'trade-detail';
+      detail.textContent = owned
+        ? `${t('ownedTag')} · ${pet.bonusSummary}`
+        : unlocked
+          ? `${t('priceTag', { price: pet.priceCoins })} · ${pet.bonusSummary}`
+          : `🔒 Nv ${pet.requiredLevel} · ${t('priceTag', { price: pet.priceCoins })}`;
+      info.append(title, detail);
+      row.appendChild(info);
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      if (owned) {
+        btn.textContent = isActive ? 'Aktiv' : 'Ta med';
+        btn.className = isActive ? 'close-btn' : '';
+        btn.addEventListener('click', async () => {
+          state.player.activePet = isActive ? 'none' : pet.id;
+          syncGearAndPet();
+          renderGearShop();
+          await savePlayer(state.player);
+        });
+      } else if (!unlocked) {
+        btn.textContent = `🔒 Nv ${pet.requiredLevel}`;
+        btn.disabled = true;
+      } else {
+        btn.textContent = t('buyBtn', { price: pet.priceCoins });
+        btn.disabled = coins < pet.priceCoins;
+        btn.addEventListener('click', () => buyPet(pet));
+      }
+      row.appendChild(btn);
+      gearShopListEl.appendChild(row);
+    }
+
+    const activePet = getCurrentActivePet();
+    const hunger = getPetHunger();
+    const foodHeading = document.createElement('div');
+    foodHeading.className = 'option-label';
+    foodHeading.style.marginTop = '8px';
+    foodHeading.textContent = activePet
+      ? t('petFoodTitle', {
+          pet: `${activePet.icon} ${t(`pet_${activePet.id}`)}`,
+          hunger: Math.round(hunger),
+        })
+      : t('petFoodLocked');
+    gearShopListEl.appendChild(foodHeading);
+
+    for (const food of PET_FOOD_ITEMS) {
+      const foodName = t(`food_${food.id}`);
+      const row = document.createElement('div');
+      row.className = activePet ? 'trade-row' : 'trade-row is-future';
+      const info = document.createElement('div');
+      info.className = 'trade-info';
+      const title = document.createElement('div');
+      title.className = 'trade-title';
+      title.textContent = `${food.icon} ${foodName}`;
+      const detail = document.createElement('div');
+      detail.className = 'trade-detail';
+      detail.textContent = `+${food.restoreHunger}% · ${t('priceTag', { price: food.priceCoins })}`;
+      info.append(title, detail);
+      row.appendChild(info);
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = t('feedBtn', { price: food.priceCoins });
+      btn.disabled = !activePet || coins < food.priceCoins || hunger >= 100;
+      btn.addEventListener('click', () => buyPetFood(food));
+      row.appendChild(btn);
+      gearShopListEl.appendChild(row);
+    }
+    return;
+  }
+
+  // LT-galleri (fremtidig kosmetisk forhåndsvisning)
   for (const ltItem of LT_PRESTIGE_PREVIEW) {
     const row = document.createElement('div');
     row.className = 'trade-row is-future';
-
     const info = document.createElement('div');
     info.className = 'trade-info';
-
     const title = document.createElement('div');
     title.className = 'trade-title';
     title.textContent = `${ltItem.icon} ${isNo ? ltItem.nameNo : ltItem.nameEn}`;
-
     const detail = document.createElement('div');
     detail.className = 'trade-detail';
     detail.textContent = isNo ? 'Kun kosmetisk · Kommer med LT' : 'Cosmetic only · Coming with LT';
-
     info.append(title, detail);
     row.appendChild(info);
-
     const badge = document.createElement('span');
     badge.className = 'trade-badge';
     badge.textContent = 'LT';
     row.appendChild(badge);
-
     gearShopListEl.appendChild(row);
   }
 }
@@ -2220,13 +2396,14 @@ async function toggleEquipGear(item) {
   await savePlayer(state.player);
 }
 
-function openGearShop() {
+function openGearShop(initialView = 'hall') {
   if (activeRealm) return;
   if (menuOpen) closeMenuModal();
   if (questsOpen) closeQuestsModal();
   if (characterOpen) closeCharacterModal();
   if (marketOpen) closeMarket();
   if (chatOpen) closeChat();
+  mallView = initialView || 'hall';
   gearShopOpen = true;
   pressedKeys.clear();
   updateMovement();
@@ -2238,6 +2415,7 @@ function openGearShop() {
 
 function closeGearShop() {
   gearShopOpen = false;
+  mallView = 'hall';
   gearShopModalEl.hidden = true;
 }
 
@@ -3201,7 +3379,7 @@ function renderDecorOptions() {
     } else {
       const badge = document.createElement('span');
       badge.className = 'trade-badge';
-      badge.textContent = isNo ? 'Kjøp i Utstyr (U)' : 'Buy at Gear (U)';
+      badge.textContent = isNo ? 'Kjøp i Jernvare (Kjøpesenter)' : 'Buy at Hardware (Mall)';
       row.appendChild(badge);
     }
 
@@ -4723,7 +4901,13 @@ window.addEventListener('keydown', (event) => {
 
   if (event.code === 'Escape' && gearShopOpen) {
     event.preventDefault();
-    closeGearShop();
+    if (mallView !== 'hall') {
+      mallView = 'hall';
+      renderGearShop();
+      focusFirstInModal(gearShopModalEl);
+    } else {
+      closeGearShop();
+    }
     return;
   }
 
@@ -5018,16 +5202,16 @@ worldContainer.addEventListener('pointerdown', (event) => {
     if (nearMarket) {
       openMarket();
     } else {
-      setStatus('Gå bort til Marked-boden på torget for å handle!');
+      setStatus('Gå bort til ⇄ Byttehandler på torget for å bytte!');
     }
     return;
   }
 
   if (result.gearShop) {
     if (nearGearShop) {
-      openGearShop();
+      openGearShop('hall');
     } else {
-      setStatus('Gå bort til Utstyr-boden på torget for å handle!');
+      setStatus('Gå bort til 🛍️ Kjøpesenteret på torget for å gå inn!');
     }
     return;
   }
@@ -5272,6 +5456,16 @@ closeGearShopBtn.addEventListener('click', () => {
   closeGearShopBtn.blur();
   closeGearShop();
 });
+
+if (mallBackBtn) {
+  mallBackBtn.addEventListener('click', () => {
+    mallBackBtn.blur();
+    mallView = 'hall';
+    audio.playSfx('click');
+    renderGearShop();
+    focusFirstInModal(gearShopModalEl);
+  });
+}
 
 gearShopModalEl.addEventListener('click', (event) => {
   if (event.target === gearShopModalEl) {

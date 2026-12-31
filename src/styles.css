@@ -2070,3 +2070,125 @@ body.is-mobile .controls-hint {
     transform: translateY(-4px);
   }
 }
+
+/* Kjøpesenteret (innendørs senterhall med egne butikker!) */
+.mall-dialog {
+  max-width: 560px;
+}
+
+.mall-breadcrumb {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: #f5f3ff;
+  border: 1px solid #ddd6fe;
+}
+
+.mall-breadcrumb[hidden] {
+  display: none;
+}
+
+.mall-shop-badge {
+  font-weight: 800;
+  font-size: 0.95rem;
+  color: #4c1d95;
+}
+
+.mall-hall-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.mall-hall-grid[hidden] {
+  display: none;
+}
+
+.mall-store-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 5px;
+  padding: 13px 12px;
+  border-radius: 16px;
+  border: 2px solid transparent;
+  color: #1f2937;
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+}
+
+.mall-store-card:hover:not(:disabled),
+.mall-store-card:focus-visible {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.14);
+}
+
+.mall-store-card.is-hardware {
+  background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%);
+  border-color: #fdba74;
+}
+
+.mall-store-card.is-clothes {
+  background: linear-gradient(135deg, #fdf2f8 0%, #fce7f3 100%);
+  border-color: #f9a8d4;
+}
+
+.mall-store-card.is-pets {
+  background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+  border-color: #86efac;
+}
+
+.mall-store-card.is-sport {
+  background: linear-gradient(135deg, #ecfeff 0%, #cffafe 100%);
+  border-color: #67e8f9;
+}
+
+.mall-store-card.is-lt {
+  background: linear-gradient(135deg, #fefce8 0%, #fef3c7 100%);
+  border-color: #fcd34d;
+}
+
+.mall-store-icon {
+  font-size: 1.75rem;
+  line-height: 1;
+}
+
+.mall-store-title {
+  font-weight: 800;
+  font-size: 0.96rem;
+  color: #111827;
+}
+
+.mall-store-desc {
+  font-size: 0.76rem;
+  line-height: 1.3;
+  color: #4b5563;
+}
+
+.mall-store-enter {
+  margin-top: 4px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: #6d28d9;
+}
+
+.mall-coins-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #fef9c3;
+  border: 1px solid #facc15;
+  color: #713f12;
+  font-size: 0.82rem;
+  font-weight: 700;
+  margin-bottom: 10px;
+}

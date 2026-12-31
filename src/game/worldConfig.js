@@ -58,22 +58,22 @@ export const PLAYER_PROPERTY = {
   maxZ: -0.2,
 };
 
-// Markedet på det store torget i Landsbyen
+// Byttehandler på det store torget i Landsbyen
 export const MARKET_SPOT = {
   id: 'main-market',
-  name: 'Byttemarkedet',
+  name: 'Byttehandler',
   x: 28.5,
   z: -2.4,
   radius: 3.3,
 };
 
-// Utstyrsbutikken på Markedstorget (briller, skjerf, rulleskøyter, skateboard)
+// Kjøpesenteret på torget (Jernvare, Klesbutikk, Dyrebutikk, Sport & Fritid m.m.)
 export const GEAR_SHOP_SPOT = {
   id: 'gear-shop',
-  name: 'Utstyrsbutikken',
+  name: 'Kjøpesenteret',
   x: 33.8,
   z: -1.8,
-  radius: 3.0,
+  radius: 3.2,
 };
 
 export function isNearGearShop(x, z) {

@@ -38,6 +38,32 @@ export function createMinimap(canvas) {
   const scaleW = (sizeX) => (sizeX / (MAP_MAX_X - MAP_MIN_X)) * w;
   const scaleH = (sizeZ) => (sizeZ / (MAP_MAX_Z - MAP_MIN_Z)) * h;
 
+  function drawOrganicZone(cx, cz, rx, rz, seed, lobes, amp, fill) {
+    const pts = [];
+    const steps = 24;
+    for (let i = 0; i < steps; i += 1) {
+      const a = (i / steps) * Math.PI * 2;
+      const wave =
+        1 +
+        Math.sin(a * lobes + seed) * amp +
+        Math.cos(a * (lobes + 2) - seed * 0.7) * (amp * 0.45);
+      pts.push({
+        x: toX(cx + Math.cos(a) * rx * wave),
+        y: toY(cz + Math.sin(a) * rz * wave),
+      });
+    }
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.moveTo((pts[0].x + pts[pts.length - 1].x) / 2, (pts[0].y + pts[pts.length - 1].y) / 2);
+    for (let i = 0; i < pts.length; i += 1) {
+      const curr = pts[i];
+      const next = pts[(i + 1) % pts.length];
+      ctx.quadraticCurveTo(curr.x, curr.y, (curr.x + next.x) / 2, (curr.y + next.y) / 2);
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
+
   function draw(snapshot) {
     ctx.clearRect(0, 0, w, h);
 
@@ -45,38 +71,57 @@ export function createMinimap(canvas) {
     ctx.fillStyle = '#5aaad1';
     ctx.fillRect(0, 0, w, h);
 
-    // Områder / soner
+    // Organiske landmasser og øyer med myke kystlinjer!
+    const zoneBlobs = {
+      home: { cx: 0, cz: 0.5, rx: 12.6, rz: 12.2, seed: 0.8, lobes: 3, amp: 0.09, sand: '#e6d29f' },
+      village: { cx: 38, cz: 1.0, rx: 32.8, rz: 26.2, seed: 1.9, lobes: 4, amp: 0.08, sand: '#e2ce9a' },
+      forest: { cx: -19.2, cz: 0.5, rx: 11.4, rz: 12.4, seed: 3.1, lobes: 3, amp: 0.11, sand: '#bda87c' },
+      island: { cx: 94.0, cz: 0, rx: 19.2, rz: 14.8, seed: 2.3, lobes: 4, amp: 0.11, sand: '#ecd086' },
+    };
+
     for (const zone of ZONES) {
       const unlocked =
         zone.id === 'island'
           ? Boolean(snapshot.islandUnlocked)
           : isZoneUnlocked(zone.id, snapshot.cabinLevel);
-      const x = toX(zone.bounds.minX);
-      const y = toY(zone.bounds.minZ);
-      const zw = scaleW(zone.bounds.maxX - zone.bounds.minX);
-      const zh = scaleH(zone.bounds.maxZ - zone.bounds.minZ);
+      const b = zoneBlobs[zone.id];
+      const cx = toX((zone.bounds.minX + zone.bounds.maxX) / 2);
+      const cy = toY((zone.bounds.minZ + zone.bounds.maxZ) / 2);
 
-      ctx.fillStyle = unlocked ? zone.mapColor : zone.id === 'island' ? '#c8bfa4' : '#8e9996';
-      ctx.fillRect(x, y, zw, zh);
+      if (zone.id === 'island') {
+        drawOrganicZone(b.cx, b.cz, b.rx + 4.4, b.rz + 3.8, b.seed, b.lobes, 0.13, '#36c7d9');
+      }
+      drawOrganicZone(b.cx, b.cz, b.rx + 1.25, b.rz + 1.15, b.seed + 0.25, b.lobes, b.amp, unlocked ? b.sand : '#a9a28d');
+      drawOrganicZone(
+        b.cx,
+        b.cz,
+        b.rx,
+        b.rz,
+        b.seed,
+        b.lobes,
+        b.amp,
+        unlocked ? zone.mapColor : zone.id === 'island' ? '#c8bfa4' : '#8e9996'
+      );
+      if (zone.id === 'island' && unlocked) {
+        drawOrganicZone(94.5, 0, 12.8, 8.8, 1.4, 3, 0.12, '#6bc45b');
+      }
 
       // Bekken i Krystallskogen
       if (zone.id === 'forest') {
         ctx.fillStyle = unlocked ? '#52b6e6' : '#6c8591';
-        ctx.fillRect(toX(-14.6), y, scaleW(2.2), zh);
+        ctx.fillRect(toX(-14.6), toY(zone.bounds.minZ), scaleW(2.2), scaleH(zone.bounds.maxZ - zone.bounds.minZ));
       }
 
       if (!unlocked) {
-        ctx.fillStyle = 'rgba(30, 40, 38, 0.38)';
-        ctx.fillRect(x, y, zw, zh);
-
+        drawOrganicZone(b.cx, b.cz, b.rx, b.rz, b.seed, b.lobes, b.amp, 'rgba(30, 40, 38, 0.35)');
         ctx.fillStyle = '#ffffff';
         ctx.font = 'bold 14px system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(
           zone.id === 'island' ? 'Gulløya · Nv 8' : `Låst · Nv ${zone.requiredCabinLevel}`,
-          x + zw / 2,
-          y + zh / 2
+          cx,
+          cy
         );
       }
     }
@@ -243,7 +288,7 @@ export function createMinimap(canvas) {
       ctx.textBaseline = 'middle';
       ctx.fillText('R', rx, ry + 0.5);
 
-      // Byttemarkedet (tydelig grønn sirkel med M)
+      // Byttehandler (tydelig grønn sirkel med ⇄)
       const mx = toX(MARKET_SPOT.x);
       const my = toY(MARKET_SPOT.z);
       ctx.fillStyle = '#2f7d4d';
@@ -256,22 +301,22 @@ export function createMinimap(canvas) {
 
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 12px system-ui, sans-serif';
-      ctx.fillText('M', mx, my + 0.5);
+      ctx.fillText('⇄', mx, my + 0.5);
 
-      // Utstyrsbutikken (lilla sirkel med U)
+      // Kjøpesenteret (lilla sirkel med 🛍)
       const ux = toX(GEAR_SHOP_SPOT.x);
       const uy = toY(GEAR_SHOP_SPOT.z);
-      ctx.fillStyle = '#7b5ac2';
+      ctx.fillStyle = '#7c3aed';
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.arc(ux, uy, 8, 0, Math.PI * 2);
+      ctx.arc(ux, uy, 8.8, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 11px system-ui, sans-serif';
-      ctx.fillText('U', ux, uy + 0.5);
+      ctx.font = 'bold 10px system-ui, sans-serif';
+      ctx.fillText('🛍', ux, uy + 0.5);
 
       // Kasinoet (gyllen/rød sirkel med K)
       const kx = toX(CASINO_SPOT.x);

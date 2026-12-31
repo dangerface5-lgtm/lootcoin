@@ -9,7 +9,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./assets/images/icon.svg" type="image/svg+xml" />
     <title>LootCoin</title>
-    <link rel="stylesheet" href="./src/styles.css?v=25" />
+    <link rel="stylesheet" href="./src/styles.css?v=26" />
   </head>
   <body>
     <div class="game-shell">
@@ -364,27 +364,32 @@
         </div>
       </div>
 
-      <!-- Utstyrsbutikk-vindu (briller, skjerf, rulleskøyter, skateboard) -->
+      <!-- Kjøpesenteret (gå inn og velg mellom Jernvare, Klesbutikk, Dyrebutikk, Sport & Fritid og Gull-galleri!) -->
       <div id="gear-shop-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="gear-shop-title" hidden>
-        <div class="market-dialog">
+        <div class="market-dialog mall-dialog">
           <div class="market-header">
             <div>
-              <h2 id="gear-shop-title" data-i18n="gearShopTitle">Utstyrsbutikken</h2>
-              <p class="market-subtitle" data-i18n="gearShopSub">Kjøp briller, skjerf, rulleskøyter og skateboard for mynter</p>
+              <h2 id="gear-shop-title" data-i18n="gearShopTitle">🛍️ Kjøpesenteret</h2>
+              <p id="gear-shop-sub" class="market-subtitle" data-i18n="gearShopSub">Velg en butikk inni senteret for å handle</p>
             </div>
             <button id="close-gear-shop-btn" type="button" class="close-btn" data-i18n="close">Lukk</button>
           </div>
-          <div id="gear-shop-list" class="market-trades"></div>
-          <p class="market-hint" data-i18n="gearShopHint">Trykk Esc eller «Lukk» for å gå tilbake til torget.</p>
+          <div id="mall-breadcrumb" class="mall-breadcrumb" hidden>
+            <button id="mall-back-btn" type="button" class="close-btn">← Til senterhallen</button>
+            <span id="mall-shop-badge" class="mall-shop-badge">🔨 Jernvare</span>
+          </div>
+          <div id="mall-hall-grid" class="mall-hall-grid"></div>
+          <div id="gear-shop-list" class="market-trades" hidden></div>
+          <p class="market-hint" data-i18n="gearShopHint">Trykk Esc for å gå tilbake til torget.</p>
         </div>
       </div>
 
-      <!-- Byttemarked-vindu (åpnes på torget i Landsbyen) -->
+      <!-- Byttehandler-vindu (åpnes på torget i Landsbyen) -->
       <div id="market-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="market-title" hidden>
         <div class="market-dialog">
           <div class="market-header">
             <div>
-              <h2 id="market-title" data-i18n="marketTitle">Byttemarkedet</h2>
+              <h2 id="market-title" data-i18n="marketTitle">Byttehandler</h2>
               <p class="market-subtitle" data-i18n="marketSubtitle">Bytt tre og stein inn i kobber og sjeldne mineraler</p>
             </div>
             <button id="close-market-btn" type="button" class="close-btn" data-i18n="close">Lukk</button>
@@ -637,6 +642,6 @@
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=25"></script>
+    <script type="module" src="./src/main.js?v=26"></script>
   </body>
 </html>
