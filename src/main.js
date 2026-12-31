@@ -43,8 +43,8 @@ import {
   getEquippedSpeedMultiplier,
   getPetBonus,
 } from './game/shopConfig.js';
-import { createMinimap } from './game/minimap.js?v=30';
-import { getHolidayInfo } from './game/seasons.js?v=30';
+import { createMinimap } from './game/minimap.js?v=31';
+import { getHolidayInfo } from './game/seasons.js?v=31';
 import { createSlide3D } from './game/slide3d.js?v=23';
 import {
   createInitialState,
@@ -53,7 +53,7 @@ import {
   getUpgradeButtonLabel,
   getUpgradeCost,
 } from './game/state.js?v=23';
-import { createWorld3D } from './game/world3d.js?v=30';
+import { createWorld3D } from './game/world3d.js?v=31';
 import { GATES, ISLAND_UNLOCK, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=28';
 import { clearAdminLog, getAdminLog, recordAdminPlayerSeen } from './services/adminLog.js?v=24';
 import { createAudioEngine } from './services/audio.js?v=20';

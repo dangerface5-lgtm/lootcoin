@@ -1447,6 +1447,67 @@ export function createWorld3D(container) {
   // VIKTIG: Gulløya blir ALDRI vinter — den er alltid sol, varm strand og grønne palmer!
   const mainlandTopMats = {};
   const mainlandSandMats = [];
+  const mainlandRoadMats = [];
+
+  // Lager myk, realistisk snøtekstur (blåhvite bølger + subtile krystallglimt)
+  function createSnowGroundTexture() {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#edf3fa';
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Myke skygge- og lysskavl-flekker som gir ekte snødybde
+    for (let i = 0; i < 42; i += 1) {
+      const gx = Math.random() * 256;
+      const gy = Math.random() * 256;
+      const gr = 18 + Math.random() * 44;
+      const grad = ctx.createRadialGradient(gx, gy, 2, gx, gy, gr);
+      const isHighlight = i % 2 === 0;
+      grad.addColorStop(0, isHighlight ? 'rgba(255,255,255,0.65)' : 'rgba(182,204,228,0.28)');
+      grad.addColorStop(1, 'rgba(237,243,250,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(gx, gy, gr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Lette iskrystallglimt
+    for (let i = 0; i < 65; i += 1) {
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.92)' : 'rgba(206,225,244,0.6)';
+      ctx.beginPath();
+      ctx.arc(Math.random() * 256, Math.random() * 256, 1.0 + Math.random() * 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(0.08, 0.08);
+    return tex;
+  }
+
+  // Lager rund, luftig snøfnugg-tekstur (ingen skarpe firkantede piksler!)
+  function createSnowflakeTexture() {
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 64;
+    const ctx = c.getContext('2d');
+    const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 1.0)');
+    grad.addColorStop(0.38, 'rgba(244, 249, 255, 0.88)');
+    grad.addColorStop(0.75, 'rgba(220, 236, 252, 0.35)');
+    grad.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(32, 32, 30, 0, Math.PI * 2);
+    ctx.fill();
+    return new THREE.CanvasTexture(c);
+  }
+
+  const snowGroundTex = createSnowGroundTexture();
+  const snowflakeTex = createSnowflakeTexture();
 
   for (const zone of ZONES) {
     const cfg = zoneLandConfigs[zone.id];
@@ -1479,42 +1540,126 @@ export function createWorld3D(container) {
   plazaDisc.receiveShadow = true;
   overworldGroup.add(plazaDisc);
 
-  // Vinter-snøpartikler som BARE faller over fastlandet (x: -29 .. 66), aldri over Gulløya!
-  const SNOW_COUNT = 280;
-  const snowPositions = new Float32Array(SNOW_COUNT * 3);
-  const snowSpeeds = new Float32Array(SNOW_COUNT);
-  for (let i = 0; i < SNOW_COUNT; i += 1) {
-    snowPositions[i * 3] = -29 + Math.random() * 95; // stopper før havet & Gulløya!
-    snowPositions[i * 3 + 1] = 0.4 + Math.random() * 19;
-    snowPositions[i * 3 + 2] = -24 + Math.random() * 48;
-    snowSpeeds[i] = 1.6 + Math.random() * 1.9;
-  }
-  const snowGeo = new THREE.BufferGeometry();
-  snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPositions, 3));
-  const snowPoints = new THREE.Points(
-    snowGeo,
-    new THREE.PointsMaterial({
+  // To lag med myke, runde snøfnugg + naturlig vinddrift BARE over fastlandet (aldrig Gulløya!)
+  function makeSnowLayer(count, size, opacity, minSpeed, maxSpeed) {
+    const positions = new Float32Array(count * 3);
+    const speeds = new Float32Array(count);
+    const phases = new Float32Array(count);
+    const drifts = new Float32Array(count);
+    for (let i = 0; i < count; i += 1) {
+      positions[i * 3] = -30 + Math.random() * 94; // stopper før havet & Gulløya!
+      positions[i * 3 + 1] = 0.25 + Math.random() * 20;
+      positions[i * 3 + 2] = -25 + Math.random() * 50;
+      speeds[i] = minSpeed + Math.random() * (maxSpeed - minSpeed);
+      phases[i] = Math.random() * Math.PI * 2;
+      drifts[i] = 0.3 + Math.random() * 0.9;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const mat = new THREE.PointsMaterial({
+      map: snowflakeTex,
       color: 0xffffff,
-      size: 0.42,
+      size,
       transparent: true,
-      opacity: 0.9,
+      opacity,
       depthWrite: false,
-    })
-  );
-  snowPoints.visible = false;
-  overworldGroup.add(snowPoints);
+      alphaTest: 0.02,
+      sizeAttenuation: true,
+    });
+    const points = new THREE.Points(geo, mat);
+    points.visible = false;
+    overworldGroup.add(points);
+    return { count, geo, points, speeds, phases, drifts };
+  }
+
+  const snowLayerFar = makeSnowLayer(340, 0.34, 0.65, 1.0, 1.8);
+  const snowLayerNear = makeSnowLayer(210, 0.62, 0.88, 1.7, 2.9);
+
+  // 3D-vinterdetaljer på fastlandet: myke snøskavler & to koselige snømenn!
+  const winterDecorGroup = new THREE.Group();
+  winterDecorGroup.visible = false;
+  overworldGroup.add(winterDecorGroup);
+
+  const snowDriftMat = createSoftMaterial(0xf3f7fc, 0.96);
+  const snowShadowMat = createSoftMaterial(0xdbe8f5, 0.96);
+  for (const [dx, dz, sx, sy, sz] of [
+    [-7.8, -5.2, 2.2, 0.42, 1.4],
+    [7.2, -5.6, 2.0, 0.38, 1.3],
+    [-4.6, 5.4, 2.4, 0.32, 1.2],
+    [4.4, 6.2, 2.1, 0.3, 1.15],
+    [-16.4, -7.2, 2.6, 0.44, 1.6],
+    [-23.2, -2.5, 2.2, 0.4, 1.5],
+    [13.0, -13.0, 2.5, 0.42, 1.4],
+    [12.8, 10.6, 2.2, 0.36, 1.3],
+    [25.2, -13.5, 2.3, 0.36, 1.2],
+    [32.2, -13.5, 2.4, 0.38, 1.2],
+    [46.8, 13.8, 2.6, 0.38, 1.4],
+    [57.2, 13.4, 2.3, 0.35, 1.3],
+    [60.8, -8.5, 2.2, 0.4, 1.5],
+  ]) {
+    const mound = new THREE.Mesh(
+      new THREE.SphereGeometry(1.0, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+      sx > 2.3 ? snowDriftMat : snowShadowMat
+    );
+    mound.scale.set(sx, sy, sz);
+    mound.position.set(dx, 0.01, dz);
+    mound.receiveShadow = true;
+    winterDecorGroup.add(mound);
+  }
+
+  function addSnowman(sx, sz) {
+    const g = new THREE.Group();
+    const sMat = createSoftMaterial(0xf8fbff, 0.92);
+    const b1 = new THREE.Mesh(new THREE.SphereGeometry(0.55, 12, 10), sMat);
+    b1.position.y = 0.45;
+    b1.castShadow = true;
+    const b2 = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 10), sMat);
+    b2.position.y = 1.08;
+    b2.castShadow = true;
+    const b3 = new THREE.Mesh(new THREE.SphereGeometry(0.27, 10, 10), sMat);
+    b3.position.y = 1.56;
+    b3.castShadow = true;
+    const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.07, 6, 12), createSoftMaterial(0xdc2626));
+    scarf.rotation.x = Math.PI / 2;
+    scarf.position.y = 1.34;
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.28, 6), createSoftMaterial(0xf97316));
+    nose.rotation.x = Math.PI / 2;
+    nose.position.set(0, 1.56, 0.34);
+    const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.28, 10), createSoftMaterial(0x1e293b));
+    hat.position.y = 1.88;
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.05, 10), createSoftMaterial(0x1e293b));
+    brim.position.y = 1.76;
+    g.add(b1, b2, b3, scarf, nose, hat, brim);
+    g.position.set(sx, 0, sz);
+    winterDecorGroup.add(g);
+  }
+  addSnowman(-3.6, -2.0);
+  addSnowman(49.5, 4.2);
 
   let currentSeasonTheme = null;
   function setSeasonTheme(season) {
     if (!season) return;
     currentSeasonTheme = season;
-    if (mainlandTopMats.home) mainlandTopMats.home.color.setHex(season.homeTop);
-    if (mainlandTopMats.village) mainlandTopMats.village.color.setHex(season.villageTop);
-    if (mainlandTopMats.forest) mainlandTopMats.forest.color.setHex(season.forestTop);
+    const isSnow = Boolean(season.snow);
+    for (const key of ['home', 'village', 'forest']) {
+      const m = mainlandTopMats[key];
+      if (!m) continue;
+      m.color.setHex(season[`${key}Top`]);
+      m.map = isSnow ? snowGroundTex : null;
+      m.roughness = isSnow ? 0.96 : 0.9;
+      m.needsUpdate = true;
+    }
     for (const m of mainlandSandMats) m.color.setHex(season.sandEdge);
     plazaDisc.material.color.setHex(season.plazaColor);
-    propGround.material.color.setHex(season.snow ? 0xf2f7fc : season.homeTop);
-    snowPoints.visible = Boolean(season.snow);
+    propGround.material.color.setHex(isSnow ? 0xf2f7fc : season.homeTop);
+    propGround.material.map = isSnow ? snowGroundTex : null;
+    propGround.material.needsUpdate = true;
+    for (const rm of mainlandRoadMats) {
+      rm.color.setHex(isSnow ? rm.userData.winterColor : rm.userData.summerColor);
+    }
+    snowLayerFar.points.visible = isSnow;
+    snowLayerNear.points.visible = isSnow;
+    winterDecorGroup.visible = isSnow;
     if (!activeRealm) {
       scene.background = new THREE.Color(season.sky);
       scene.fog = new THREE.Fog(season.fog, 28, 72);
@@ -1550,26 +1695,38 @@ export function createWorld3D(container) {
   // Veier og gater fra worldConfig.js (brosteinsgater får lyse fortauskanter for god oversikt!)
   for (const road of ROADS) {
     if (road.style === 'cobble') {
+      const sidewalkMat = createSoftMaterial(0xe8e2d5, 0.94);
+      sidewalkMat.userData.summerColor = 0xe8e2d5;
+      sidewalkMat.userData.winterColor = 0xeef4fa;
+      mainlandRoadMats.push(sidewalkMat);
       const sidewalk = new THREE.Mesh(
         new THREE.BoxGeometry(road.width + 0.75, 0.04, road.depth + 0.75),
-        createSoftMaterial(0xe8e2d5, 0.94)
+        sidewalkMat
       );
       sidewalk.position.set(road.x, 0.02, road.z);
       sidewalk.receiveShadow = true;
       overworldGroup.add(sidewalk);
 
+      const asphaltMat = createSoftMaterial(0x8e9196, 0.9);
+      asphaltMat.userData.summerColor = 0x8e9196;
+      asphaltMat.userData.winterColor = 0xa7b3bf;
+      mainlandRoadMats.push(asphaltMat);
       const asphalt = new THREE.Mesh(
         new THREE.BoxGeometry(road.width, 0.06, road.depth),
-        createSoftMaterial(0x8e9196, 0.9)
+        asphaltMat
       );
       asphalt.position.set(road.x, 0.032, road.z);
       asphalt.receiveShadow = true;
       overworldGroup.add(asphalt);
     } else {
       const color = road.style === 'stone' ? 0xd6d0c4 : 0xc9a977;
+      const rMat = createSoftMaterial(color, 0.94);
+      rMat.userData.summerColor = color;
+      rMat.userData.winterColor = road.style === 'stone' ? 0xdfe7f0 : 0xc4b7a3;
+      mainlandRoadMats.push(rMat);
       const mesh = new THREE.Mesh(
         new THREE.BoxGeometry(road.width, 0.05, road.depth),
-        createSoftMaterial(color, 0.94)
+        rMat
       );
       mesh.position.set(road.x, 0.025, road.z);
       mesh.receiveShadow = true;
@@ -3915,18 +4072,21 @@ export function createWorld3D(container) {
         if (cloud.position.x > 52) cloud.position.x = -32;
       }
 
-      // Animer fallende vintersnø over fastlandet (aldrig over solfylte Gulløya!)
-      if (snowPoints.visible) {
-        const posAttr = snowGeo.attributes.position;
-        for (let i = 0; i < SNOW_COUNT; i += 1) {
-          let sy = posAttr.getY(i) - snowSpeeds[i] * dt;
-          let sx = posAttr.getX(i) + Math.sin(elapsed * 0.9 + i) * 0.35 * dt;
-          if (sy < 0.05) {
-            sy = 16 + Math.random() * 4;
-            sx = -29 + Math.random() * 95;
+      // Animer myk, realistisk vintersnø i to dybdelag med naturlig vinddrift (aldri over Gulløya!)
+      for (const layer of [snowLayerFar, snowLayerNear]) {
+        if (!layer.points.visible) continue;
+        const posAttr = layer.geo.attributes.position;
+        for (let i = 0; i < layer.count; i += 1) {
+          let sy = posAttr.getY(i) - layer.speeds[i] * dt;
+          let sx = posAttr.getX(i) + (0.45 + Math.sin(elapsed * 0.85 + layer.phases[i]) * layer.drifts[i]) * dt;
+          let sz = posAttr.getZ(i) + Math.cos(elapsed * 0.65 + layer.phases[i]) * 0.35 * dt;
+          if (sy < 0.08) {
+            sy = 17 + Math.random() * 4;
+            sx = -30 + Math.random() * 94;
+            sz = -25 + Math.random() * 50;
           }
-          if (sx > 66) sx = -29;
-          posAttr.setXY(i, sx, sy);
+          if (sx > 64) sx = -30;
+          posAttr.setXYZ(i, sx, sy, sz);
         }
         posAttr.needsUpdate = true;
       }
