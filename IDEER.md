@@ -1,0 +1,27 @@
+# LootCoin – Idéliste og plan fremover
+
+Denne filen kan du åpne og redigere rett fra **GitHub Mobile-appen** på mobilen.
+Endringer her lagres i skyen uten at du trenger PC.
+
+- Live spill: https://dangerface5-lgtm.github.io/lootcoin/
+- Ideer & oppgaver (Issues): https://github.com/dangerface5-lgtm/lootcoin/issues
+
+---
+
+## Ferdig bygget
+- [x] 3D-verden med **Hjemmeenga**, **Landsbyen**, **Markedstorget**, **Byparken** og **Krystallskogen**
+- [x] Boligoppgradering: `Telt` → `Hytte` → `Hus` → `Herregård` → `Slott` + egen tomtepynt
+- [x] **3D Loot-ekspedisjoner** med tilfeldige løkker, 3 fysiske portaler (`P` på kartet) og fangst-feiring
+- [x] **NPC-oppdrag** hos **Bakeren Mia**, **Smeden Tor** og **Gartneren Nora** med tydelige kartpiler
+- [x] **Byttemarkedet (`M`)**, **Utstyrsbutikken (`U`)** og **Gullkasinoet (`K`)**
+- [x] **Fiskeplass (`F`)** med hoppende 3D-fisk, vannringer og sjelden **1-av-50 bonus**
+- [x] **Kjæledyr**: 🐈 **Katt** (nivå 10, 200 mynter) og 🐕 **Hund** (nivå 20, 450 mynter) med kjøp-feiring og mat
+- [x] **3D-vannsklie** (bonusrunde med sveip på mobil og turbo/kombo)
+- [x] **Mobilversjon** med flytende 360° touch-joystick, `Handl`-knapp, `Chat`-knapp og app-ikon
+
+## Planlagt videre
+- [ ] **Supabase & innlogging:** lagre fremgang i skyen så PC og mobil deler samme konto
+- [ ] **Engelsk oversettelse:** oversette de nyeste NPC-, kasino-, kjæledyr- og feiringstekstene
+- [ ] **LootCoin (LT) & reklame (klargjøring):** egen tabell/balanse-skisse og reklameplass (uten ekte penger/krypto før senere)
+- [ ] **Multiplayer:** se andre spillere i byen og chatte i felles offentlig rom
+- [ ] *(Skriv nye ideer rett under her fra mobilen!)*
