@@ -2377,6 +2377,42 @@ export function createWorld3D(container) {
     }
   }
 
+  // Stor, tydelig 3D-veiviserpil rundt spilleren + hoppende pil over riktig portal/NPC!
+  let questTarget = null;
+  const questArrowGroup = new THREE.Group();
+  const questArrowMat = new THREE.MeshBasicMaterial({ color: 0xff5ee5 });
+  const arrowShaft = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.72), questArrowMat);
+  arrowShaft.position.set(0, 0, -0.2);
+  const arrowHead = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.65, 4), questArrowMat);
+  arrowHead.rotation.x = Math.PI / 2;
+  arrowHead.position.set(0, 0, 0.46);
+  questArrowGroup.add(arrowShaft, arrowHead);
+  questArrowGroup.visible = false;
+  overworldGroup.add(questArrowGroup);
+
+  const questBeaconGroup = new THREE.Group();
+  const questBeaconMat = new THREE.MeshBasicMaterial({ color: 0xff5ee5 });
+  const beaconCone = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.82, 4), questBeaconMat);
+  beaconCone.rotation.x = Math.PI;
+  const beaconStem = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.65, 6), questBeaconMat);
+  beaconStem.position.y = 0.65;
+  questBeaconGroup.add(beaconCone, beaconStem);
+  questBeaconGroup.visible = false;
+  overworldGroup.add(questBeaconGroup);
+
+  function setQuestTarget(target) {
+    if (!target || typeof target.x !== 'number' || typeof target.z !== 'number') {
+      questTarget = null;
+      questArrowGroup.visible = false;
+      questBeaconGroup.visible = false;
+      return;
+    }
+    questTarget = target;
+    const c = target.color ?? 0xff5ee5;
+    questArrowMat.color.setHex(c);
+    questBeaconMat.color.setHex(c);
+  }
+
   // Andre spillere i offentlige områder (multiplayer)
   const remoteAvatars = new Map();
 
@@ -2960,6 +2996,38 @@ export function createWorld3D(container) {
         player.bodyGroup.position.y = Math.sin(elapsed * 2.5) * 0.03;
       }
 
+      // Animer 3D-veiviserpilen mot aktiv portal eller leverings-NPC!
+      if (!activeRealm && questTarget) {
+        const dxQ = questTarget.x - player.root.position.x;
+        const dzQ = questTarget.z - player.root.position.z;
+        const distQ = Math.hypot(dxQ, dzQ);
+
+        questBeaconGroup.visible = true;
+        questBeaconGroup.position.set(
+          questTarget.x,
+          4.55 + Math.sin(elapsed * 5.2) * 0.28,
+          questTarget.z
+        );
+        questBeaconGroup.rotation.y += dt * 2.2;
+
+        if (distQ > 2.9) {
+          const angleQ = Math.atan2(dxQ, dzQ);
+          const orbit = 1.95 + Math.sin(elapsed * 5.0) * 0.14;
+          questArrowGroup.visible = true;
+          questArrowGroup.position.set(
+            player.root.position.x + Math.sin(angleQ) * orbit,
+            0.55 + Math.sin(elapsed * 4.5) * 0.08,
+            player.root.position.z + Math.cos(angleQ) * orbit
+          );
+          questArrowGroup.rotation.y = angleQ;
+        } else {
+          questArrowGroup.visible = false;
+        }
+      } else {
+        questArrowGroup.visible = false;
+        questBeaconGroup.visible = false;
+      }
+
       // Chatboble nedtelling og rolig utfading
       if (activeChatBubble) {
         chatBubbleTimer -= dt;
@@ -3255,6 +3323,7 @@ export function createWorld3D(container) {
     setCabinLevel,
     setPropertyDecor,
     setNpcStatuses,
+    setQuestTarget,
     setPlayerAppearance,
     setPlayerEquipped,
     setActivePet,

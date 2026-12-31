@@ -200,6 +200,12 @@ const fishModalSubEl = document.getElementById('fish-modal-sub');
 const fishModalRareEl = document.getElementById('fish-modal-rare');
 const fishModalGridEl = document.getElementById('fish-modal-grid');
 const fishModalCloseBtn = document.getElementById('fish-modal-close-btn');
+const questNoticeModalEl = document.getElementById('quest-notice-modal');
+const questNoticeIconEl = document.getElementById('quest-notice-icon');
+const questNoticeTitleEl = document.getElementById('quest-notice-title');
+const questNoticeTextEl = document.getElementById('quest-notice-text');
+const questNoticeRewardEl = document.getElementById('quest-notice-reward');
+const questNoticeBtn = document.getElementById('quest-notice-btn');
 const casinoModalEl = document.getElementById('casino-modal');
 const closeCasinoBtn = document.getElementById('close-casino-btn');
 const casinoCoinsEl = document.getElementById('casino-coins');
@@ -249,6 +255,7 @@ let roundQuestItems = [];
 let roundLeveledUp = false;
 let lootSummaryOpen = false;
 let fishModalOpen = false;
+let questNoticeOpen = false;
 let fishPopupTimer = null;
 let timerId = null;
 let cooldownLeft = 0;
@@ -557,8 +564,58 @@ function getActiveNpcObjective() {
   return null;
 }
 
+function openQuestNotice({ icon, title, text, reward, isComplete = false }) {
+  if (activeRealm) return;
+  questNoticeIconEl.textContent = icon;
+  questNoticeIconEl.classList.toggle('is-complete', isComplete);
+  questNoticeTitleEl.textContent = title;
+  questNoticeTextEl.textContent = text;
+  questNoticeRewardEl.textContent = reward;
+  questNoticeBtn.textContent = document.body.classList.contains('is-mobile')
+    ? isComplete ? 'Hurra!' : 'Den er grei!'
+    : isComplete ? 'Hurra! (Enter)' : 'Den er grei! (Enter)';
+
+  questNoticeOpen = true;
+  pressedKeys.clear();
+  updateMovement();
+  questNoticeModalEl.hidden = false;
+  focusFirstInModal(questNoticeModalEl, questNoticeBtn);
+}
+
+function closeQuestNotice() {
+  if (!questNoticeOpen) return;
+  questNoticeOpen = false;
+  questNoticeModalEl.hidden = true;
+  maybeShowPendingPetOffer();
+}
+
+function syncQuestArrow() {
+  const activeObj = getActiveNpcObjective();
+  if (!activeObj) {
+    world.setQuestTarget(null);
+    return;
+  }
+  if (activeObj.kind === 'ready') {
+    world.setQuestTarget({
+      x: activeObj.npc.x,
+      z: activeObj.npc.z,
+      color: 0x22c55e,
+      kind: 'npc',
+    });
+  } else {
+    const portal = getPortalByDistrict(activeObj.district.id);
+    world.setQuestTarget({
+      x: portal.x,
+      z: portal.z,
+      color: 0xff5ee5,
+      kind: 'portal',
+    });
+  }
+}
+
 function syncNpcMarkers() {
   world.setNpcStatuses(getNpcStatusMap());
+  syncQuestArrow();
 }
 
 function renderDistrictPicker() {
@@ -654,12 +711,23 @@ async function handleNpcAction() {
     bag[npcDef.questItemId] = Math.max(0, (bag[npcDef.questItemId] ?? 0) - npcDef.targetCount);
     npcMap[npcDef.id] = 'available';
     state.player.coins = (state.player.coins ?? 0) + npcDef.rewardCoins;
-    grantXp(npcDef.rewardXp);
+    const leveledUp = grantXp(npcDef.rewardXp, true);
+    world.celebrateLoot(true);
+    launchConfetti();
     audio.playSfx('upgrade');
+    setTimeout(() => audio.playSfx('chest'), 240);
     setStatus(`${npcDef.name}: ${npcDef.thanksText} (+${npcDef.rewardCoins} mynter, +${npcDef.rewardXp} XP)`);
     syncNpcMarkers();
     render();
     closeNpcModal();
+    const extraLevel = leveledUp ? ` · 🎉 Nivå ${state.player.level}!` : '';
+    openQuestNotice({
+      icon: '🏆',
+      title: `Oppdrag fullført!`,
+      text: `${npcDef.icon} ${npcDef.name}: «${npcDef.thanksText}»`,
+      reward: `+${npcDef.rewardCoins} mynter · +${npcDef.rewardXp} XP${extraLevel}`,
+      isComplete: true,
+    });
     await savePlayer(state.player);
     return;
   }
@@ -667,20 +735,30 @@ async function handleNpcAction() {
   if (status === 'active') {
     const portal = getPortalByDistrict(npcDef.districtId);
     selectedDistrictId = npcDef.districtId;
+    syncQuestArrow();
     closeNpcModal();
-    setStatus(`Gå til ${portal.icon} ${portal.name} (merket med P og stiplet linje på kartet) for å starte!`);
+    setStatus(`Følg pilen til ${portal.icon} ${portal.name} (merket med P på kartet)!`);
     return;
   }
 
   npcMap[npcDef.id] = 'active';
   selectedDistrictId = npcDef.districtId;
   const targetPortal = getPortalByDistrict(npcDef.districtId);
-  audio.playSfx('collect');
+  const qItem = QUEST_ITEMS[npcDef.questItemId];
+  world.celebrateLoot(false);
+  audio.playSfx('upgrade');
   setStatus(
-    `Nytt oppdrag fra ${npcDef.name}! Gå til ${targetPortal.icon} ${targetPortal.name} (merket med P på kartet) for å finne ${QUEST_ITEMS[npcDef.questItemId].icon} ${QUEST_ITEMS[npcDef.questItemId].name}.`
+    `Nytt oppdrag fra ${npcDef.name}! Følg pilen til ${targetPortal.icon} ${targetPortal.name} for å finne ${qItem.icon} ${qItem.name}.`
   );
   syncNpcMarkers();
   closeNpcModal();
+  openQuestNotice({
+    icon: '📜',
+    title: `Nytt oppdrag fra ${npcDef.name}!`,
+    text: `Følg den lysende pilen til ${targetPortal.icon} ${targetPortal.name}. Oppdraget kan bare gjøres i denne portalen – finn ${qItem.icon} ${t(`item_${qItem.id}`)} der!`,
+    reward: `Belønning: +${npcDef.rewardCoins} mynter · +${npcDef.rewardXp} XP`,
+    isComplete: false,
+  });
   await savePlayer(state.player);
 }
 
@@ -1540,7 +1618,7 @@ async function buyPet(pet) {
 }
 
 function maybeShowPendingPetOffer() {
-  if (activeRealm || petModalOpen || lootSummaryOpen || fishModalOpen || !pendingPetOfferId) return;
+  if (activeRealm || petModalOpen || lootSummaryOpen || fishModalOpen || questNoticeOpen || !pendingPetOfferId) return;
   const pet = PETS.find((p) => p.id === pendingPetOfferId);
   pendingPetOfferId = null;
   if (pet && !ownsPet(pet.id)) {
@@ -2185,7 +2263,10 @@ async function claimQuestReward(questIndex) {
   const activeIds = quests.map((item) => item.id);
   quests[questIndex] = pickReplacementQuest(activeIds);
 
-  audio.playSfx('chest');
+  world.celebrateLoot(true);
+  launchConfetti();
+  audio.playSfx('upgrade');
+  setTimeout(() => audio.playSfx('chest'), 200);
   if (!leveledUp) {
     setStatus(`Oppdrag fullført! +${def.rewardXp} XP og +${def.rewardCoins} mynter!`);
   }
@@ -2590,7 +2671,7 @@ function openChat() {
     setStatus('Chatten er bare åpen i byen og under looting.');
     return;
   }
-  if (marketOpen || gearShopOpen || casinoOpen || playersModalOpen || npcOpen || characterOpen || decorOpen || menuOpen || confirmSlideOpen || questsOpen || petModalOpen || lootSummaryOpen || fishModalOpen) return;
+  if (marketOpen || gearShopOpen || casinoOpen || playersModalOpen || npcOpen || characterOpen || decorOpen || menuOpen || confirmSlideOpen || questsOpen || petModalOpen || lootSummaryOpen || fishModalOpen || questNoticeOpen) return;
 
   chatOpen = true;
   pressedKeys.clear();
@@ -3163,11 +3244,19 @@ function openActivityConfirm(activity = 'loot', portalOverride = null) {
 
   if (activity === 'loot') {
     const activeDistrict = getDistrictById(selectedDistrictId);
+    const activeObj = getActiveNpcObjective();
+    const wrongPortal =
+      activeObj && activeObj.kind === 'active' && activeObj.district.id !== activeDistrict.id;
     confirmSlideTitleEl.textContent = t('portalConfirmTitle', {
       icon: activeDistrict.icon,
       name: t(`district_${activeDistrict.id}`),
     });
-    confirmSlideSubEl.textContent = activeDistrict.description;
+    if (wrongPortal) {
+      const qp = getPortalByDistrict(activeObj.district.id);
+      confirmSlideSubEl.textContent = `Obs: Oppdraget fra ${activeObj.npc.name} kan bare gjøres i ${qp.icon} ${qp.name}! (Følg pilen!)`;
+    } else {
+      confirmSlideSubEl.textContent = activeDistrict.description;
+    }
     districtPickerEl.hidden = true;
     districtPickerEl.innerHTML = '';
   } else {
@@ -3460,6 +3549,7 @@ function updateHudLoop() {
 }
 
 function getActiveModalEl() {
+  if (questNoticeOpen) return questNoticeModalEl;
   if (playersModalOpen) return playersModalEl;
   if (casinoOpen) return casinoModalEl;
   if (fishModalOpen) return fishModalEl;
@@ -3575,6 +3665,12 @@ window.addEventListener('keydown', (event) => {
       event.preventDefault();
       closeSlideConfirm();
     }
+    return;
+  }
+
+  if (event.code === 'Escape' && questNoticeOpen) {
+    event.preventDefault();
+    closeQuestNotice();
     return;
   }
 
@@ -3895,7 +3991,7 @@ slideDuckBtn.addEventListener('pointerdown', (event) => {
 
 // Klikk eller trykk direkte på 3D-ressurser, skattekister eller Byttemarkedet
 worldContainer.addEventListener('pointerdown', (event) => {
-  if (marketOpen || gearShopOpen || casinoOpen || playersModalOpen || npcOpen || characterOpen || decorOpen || menuOpen || confirmSlideOpen || questsOpen || petModalOpen || lootSummaryOpen || fishModalOpen) return;
+  if (marketOpen || gearShopOpen || casinoOpen || playersModalOpen || npcOpen || characterOpen || decorOpen || menuOpen || confirmSlideOpen || questsOpen || petModalOpen || lootSummaryOpen || fishModalOpen || questNoticeOpen) return;
   const result = world.handlePointerClick(event.clientX, event.clientY);
   if (!result) return;
 
@@ -3983,6 +4079,21 @@ npcModalEl.addEventListener('click', (event) => {
     closeNpcModal();
   }
 });
+
+if (questNoticeBtn) {
+  questNoticeBtn.addEventListener('click', () => {
+    questNoticeBtn.blur();
+    closeQuestNotice();
+  });
+}
+
+if (questNoticeModalEl) {
+  questNoticeModalEl.addEventListener('click', (event) => {
+    if (event.target === questNoticeModalEl) {
+      closeQuestNotice();
+    }
+  });
+}
 
 if (onlinePillBtn) {
   onlinePillBtn.addEventListener('click', () => {

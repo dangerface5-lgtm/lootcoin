@@ -764,6 +764,16 @@ button:disabled {
 }
 
 /* Loot-feiring når du er tilbake i byen */
+.quest-hero-icon {
+  background: radial-gradient(circle, #fff0fc 0%, #f783ac 65%, #e64980 100%);
+  box-shadow: 0 10px 28px rgba(230, 73, 128, 0.42);
+}
+
+.quest-hero-icon.is-complete {
+  background: radial-gradient(circle, #fff9d6 0%, #ffe066 60%, #22c55e 100%);
+  box-shadow: 0 10px 30px rgba(34, 197, 94, 0.48);
+}
+
 .fish-hero-icon {
   background: radial-gradient(circle, #e3f7ff 0%, #74c0fc 68%, #228be6 100%);
   box-shadow: 0 10px 28px rgba(34, 139, 230, 0.42);

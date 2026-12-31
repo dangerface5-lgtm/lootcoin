@@ -9,7 +9,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./assets/images/icon.svg" type="image/svg+xml" />
     <title>LootCoin</title>
-    <link rel="stylesheet" href="./src/styles.css?v=16" />
+    <link rel="stylesheet" href="./src/styles.css?v=17" />
   </head>
   <body>
     <div class="game-shell">
@@ -418,6 +418,19 @@
         </div>
       </div>
 
+      <!-- Oppmerksomhet og feiring ved oppdrag (startet & fullført!) -->
+      <div id="quest-notice-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="quest-notice-title" hidden>
+        <div class="market-dialog menu-dialog loot-summary-dialog">
+          <div id="quest-notice-icon" class="pet-hero-icon quest-hero-icon" aria-hidden="true">📜</div>
+          <h2 id="quest-notice-title">Nytt oppdrag!</h2>
+          <p id="quest-notice-text" class="pet-modal-text"></p>
+          <p id="quest-notice-reward" class="pet-modal-bonus"></p>
+          <div class="menu-actions pet-modal-actions">
+            <button id="quest-notice-btn" type="button">Den er grei!</button>
+          </div>
+        </div>
+      </div>
+
       <!-- Kjæledyr-opplåsing & feiring -->
       <div id="pet-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="pet-modal-title" hidden>
         <div class="market-dialog menu-dialog pet-dialog">
@@ -478,6 +491,6 @@
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=16"></script>
+    <script type="module" src="./src/main.js?v=17"></script>
   </body>
 </html>
