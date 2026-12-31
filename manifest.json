@@ -1,0 +1,18 @@
+{
+  "name": "LootCoin",
+  "short_name": "LootCoin",
+  "description": "3D eventyr- og loot-spill i nettleseren",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#bfe3f7",
+  "theme_color": "#2f7d4d",
+  "icons": [
+    {
+      "src": "./assets/images/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

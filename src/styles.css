@@ -1258,11 +1258,99 @@ button:disabled {
   background-color: #117bb0;
 }
 
-/* Tilpasning for mobilskjermer */
+/* Mobilkontroller (kun synlige på touch-enheter eller smale skjermer) */
+.mobile-controls {
+  display: none;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 72px;
+  padding: 0 12px;
+  justify-content: space-between;
+  align-items: flex-end;
+  pointer-events: none;
+  z-index: 45;
+}
+
+.mobile-dpad {
+  pointer-events: auto;
+  display: grid;
+  grid-template-columns: repeat(3, 42px);
+  grid-template-rows: repeat(3, 42px);
+  gap: 3px;
+  opacity: 0.78;
+}
+
+.dpad-btn {
+  padding: 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+  border-radius: 12px;
+  background: rgba(25, 45, 34, 0.72);
+  color: #ffffff;
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  touch-action: none;
+  user-select: none;
+}
+
+.dpad-btn:active,
+.dpad-btn.is-pressed {
+  background: rgba(47, 125, 77, 0.92);
+  transform: scale(0.95);
+}
+
+.dpad-up { grid-column: 2; grid-row: 1; }
+.dpad-left { grid-column: 1; grid-row: 2; }
+.dpad-right { grid-column: 3; grid-row: 2; }
+.dpad-down { grid-column: 2; grid-row: 3; }
+
+.mobile-action-btn {
+  pointer-events: auto;
+  width: 66px;
+  height: 66px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 0.8rem;
+  font-weight: 800;
+  background: rgba(242, 183, 5, 0.88);
+  color: #241900;
+  border: 2.5px solid rgba(255, 255, 255, 0.88);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28);
+  touch-action: none;
+  user-select: none;
+}
+
+.mobile-action-btn:active {
+  transform: scale(0.93);
+}
+
+/* Trykk på minikartet for å forstørre / forminske det */
+.minimap-card {
+  cursor: pointer;
+  transition: width 0.2s ease, transform 0.2s ease;
+}
+
+.minimap-card.is-expanded {
+  width: min(86vw, 380px) !important;
+  z-index: 35;
+}
+
+/* Tilpasning for mobilskjermer – alt mye nettere og mindre plasskrevende! */
+@media (max-width: 720px), (pointer: coarse) {
+  .mobile-controls {
+    display: flex;
+  }
+
+  .controls-hint {
+    display: none;
+  }
+}
+
 @media (max-width: 640px) {
   .hud-top,
   .hud-bottom {
-    padding: 10px;
+    padding: 6px;
+    gap: 5px;
   }
 
   .brand-card {
@@ -1271,25 +1359,222 @@ button:disabled {
 
   .hud-top {
     justify-content: center;
+    flex-direction: column;
+    align-items: center;
   }
 
   .hud-card {
-    padding: 8px 12px;
+    padding: 5px 8px;
+    border-radius: 12px;
+  }
+
+  .resource-card {
+    gap: 10px;
+    font-size: 0.78rem;
+    padding: 4px 10px;
+  }
+
+  .res-label {
+    display: none;
+  }
+
+  .resource-icon {
+    font-size: 0.95rem;
+  }
+
+  .resource-item {
+    gap: 3px;
   }
 
   .base-card {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+    max-width: 96vw;
+    padding: 5px 6px;
+  }
+
+  .base-header {
+    width: 100%;
+    flex-direction: row;
+    justify-content: center;
+    align-items: baseline;
+    gap: 6px;
+  }
+
+  .base-title {
+    font-size: 0.75rem;
+  }
+
+  .cost-text {
+    font-size: 0.66rem;
+  }
+
+  .base-card button {
+    padding: 5px 8px;
+    font-size: 0.72rem;
+    border-radius: 8px;
+  }
+
+  .action-card {
+    gap: 6px;
+    padding: 5px 8px;
+    width: auto;
+    max-width: 96vw;
+  }
+
+  .round-stats {
     gap: 8px;
+    font-size: 0.72rem;
+  }
+
+  .action-card button {
+    padding: 6px 10px;
+    font-size: 0.74rem;
+    border-radius: 9px;
+  }
+
+  .status-pill {
+    font-size: 0.7rem;
+    padding: 3px 9px;
+    max-width: 94vw;
   }
 
   .minimap-card {
-    right: 10px;
-    top: 112px;
+    right: 6px;
+    top: 96px;
     bottom: auto;
-    width: 168px;
-    padding: 6px;
+    width: 112px;
+    padding: 4px;
+    border-radius: 10px;
   }
 
-  .controls-hint {
+  .minimap-header {
+    font-size: 0.62rem;
+    margin-bottom: 2px;
+  }
+
+  .map-objective {
+    font-size: 0.6rem;
+    padding: 2px 4px;
+    margin-top: 3px;
+    border-radius: 6px;
+  }
+
+  .loot-map-card {
+    width: 104px;
+    right: 6px;
+    top: 52px;
+    bottom: auto;
+    padding: 4px;
+  }
+
+  .loot-shell {
+    width: 98vw;
+    gap: 5px;
+  }
+
+  .loot-stage {
+    height: min(68vh, 460px);
+    border-radius: 12px;
+  }
+
+  .slide-hud {
     font-size: 0.74rem;
+    padding: 5px 8px;
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .slide-hud button {
+    padding: 4px 8px;
+    font-size: 0.72rem;
+  }
+
+  .market-dialog,
+  .character-dialog,
+  .casino-dialog,
+  .loot-summary-dialog {
+    padding: 13px;
+    border-radius: 15px;
+    max-width: 94vw;
+    max-height: 82vh;
+  }
+
+  .market-header h2 {
+    font-size: 1.02rem;
+  }
+
+  .market-subtitle {
+    font-size: 0.74rem;
+  }
+
+  .trade-row {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .trade-title {
+    font-size: 0.82rem;
+  }
+
+  .trade-detail {
+    font-size: 0.72rem;
+  }
+
+  .trade-row button {
+    padding: 6px 9px;
+    font-size: 0.74rem;
+  }
+
+  .slot-reel {
+    width: 60px;
+    height: 60px;
+    font-size: 2rem;
+  }
+
+  .pet-hero-icon {
+    width: 62px;
+    height: 62px;
+    font-size: 2.2rem;
+  }
+
+  .loot-summary-grid {
+    grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+    gap: 6px;
+  }
+
+  .loot-chip {
+    padding: 6px 5px;
+  }
+
+  .loot-chip-icon {
+    font-size: 1.3rem;
+  }
+
+  .loot-chip-value {
+    font-size: 0.88rem;
+  }
+
+  .chat-bar {
+    bottom: 146px;
+    width: 94vw;
+  }
+
+  .mobile-controls {
+    bottom: 84px;
+    padding: 0 8px;
+  }
+
+  .mobile-dpad {
+    grid-template-columns: repeat(3, 38px);
+    grid-template-rows: repeat(3, 38px);
+  }
+
+  .mobile-action-btn {
+    width: 58px;
+    height: 58px;
+    font-size: 0.75rem;
   }
 }

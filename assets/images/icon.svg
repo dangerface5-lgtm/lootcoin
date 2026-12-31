@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
+  <rect width="192" height="192" rx="42" fill="#2f7d4d"/>
+  <circle cx="96" cy="96" r="66" fill="#ffd54f" stroke="#fff3bf" stroke-width="10"/>
+  <circle cx="96" cy="96" r="48" fill="#f59f00"/>
+  <text x="96" y="114" text-anchor="middle" font-family="system-ui, sans-serif" font-size="60" font-weight="900" fill="#2b1b00">LT</text>
+</svg>

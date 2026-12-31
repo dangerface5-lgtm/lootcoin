@@ -3808,6 +3808,85 @@ petModalEl.addEventListener('click', (event) => {
   }
 });
 
+// Berøringskontroller for mobil (D-pad + «Handl»-knapp + trykk på minikart for zoom)
+const minimapCardEl = minimapCanvas.closest('.minimap-card');
+if (minimapCardEl) {
+  minimapCardEl.addEventListener('click', () => {
+    minimapCardEl.classList.toggle('is-expanded');
+  });
+}
+
+const mobileControlsEl = document.getElementById('mobile-controls');
+const mobileActionBtn = document.getElementById('mobile-action-btn');
+const touchDirs = { up: false, down: false, left: false, right: false };
+
+function syncTouchMovement() {
+  const dx = (touchDirs.right ? 1 : 0) - (touchDirs.left ? 1 : 0);
+  const dz = (touchDirs.down ? 1 : 0) - (touchDirs.up ? 1 : 0);
+  if (activeRealm === 'loot') {
+    lootWorld.setMovement(dx, dz);
+  } else if (!activeRealm) {
+    world.setMovement(dx, dz);
+  }
+}
+
+if (mobileControlsEl) {
+  mobileControlsEl.querySelectorAll('.dpad-btn').forEach((btn) => {
+    const dir = btn.getAttribute('data-dir');
+    const setDir = (on) => {
+      touchDirs[dir] = on;
+      btn.classList.toggle('is-pressed', on);
+      syncTouchMovement();
+    };
+    btn.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      audio.unlock();
+      setDir(true);
+    });
+    btn.addEventListener('pointerup', (event) => {
+      event.preventDefault();
+      setDir(false);
+    });
+    btn.addEventListener('pointercancel', () => setDir(false));
+    btn.addEventListener('pointerleave', () => {
+      if (touchDirs[dir]) setDir(false);
+    });
+  });
+}
+
+if (mobileActionBtn) {
+  mobileActionBtn.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    audio.unlock();
+    if (activeRealm === 'loot') {
+      const got = lootWorld.collectNearest();
+      if (got) handleLootPickup(got);
+      return;
+    }
+    if (activeRealm === 'slide') {
+      slideGame.jump();
+      return;
+    }
+    if (!tryInteractNearby()) {
+      if (isOnProperty && !upgradeBtn.disabled) {
+        upgradeCabin();
+      } else {
+        openActivityConfirm('loot');
+      }
+    }
+  });
+}
+
+// Skjul mobilkontroller når et vindu eller vannsklien er oppe
+const origUpdateHudVisibility = () => {
+  if (mobileControlsEl) {
+    const anyModal = Boolean(getActiveModalEl() || confirmSlideOpen || chatOpen || activeRealm === 'slide');
+    mobileControlsEl.style.visibility = anyModal ? 'hidden' : 'visible';
+  }
+  requestAnimationFrame(origUpdateHudVisibility);
+};
+origUpdateHudVisibility();
+
 // Starter spillet, 3D-loopen og minikartet
 world.startLoop();
 loadGame();
