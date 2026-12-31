@@ -118,6 +118,7 @@ const lootObjectiveEl = document.getElementById('loot-objective');
 const lootTimerEl = document.getElementById('loot-timer');
 const lootScoreEl = document.getElementById('loot-score');
 const lootRemainingEl = document.getElementById('loot-remaining');
+const lootChatBtn = document.getElementById('loot-chat-btn');
 const exitLootBtn = document.getElementById('exit-loot-btn');
 const marketModalEl = document.getElementById('market-modal');
 const closeMarketBtn = document.getElementById('close-market-btn');
@@ -2577,12 +2578,12 @@ function renderCharacterOptions() {
 }
 
 function openChat() {
-  if (isOnProperty) {
+  if (isOnProperty && !activeRealm) {
     setStatus('Du er på din egen tomt – gå ut i det offentlige rommet for å chatte.');
     return;
   }
-  if (activeRealm) {
-    setStatus('Chatten er bare åpen i det offentlige rommet.');
+  if (activeRealm && activeRealm !== 'loot') {
+    setStatus('Chatten er bare åpen i byen og under looting.');
     return;
   }
   if (marketOpen || gearShopOpen || casinoOpen || playersModalOpen || npcOpen || characterOpen || decorOpen || menuOpen || confirmSlideOpen || questsOpen || petModalOpen || lootSummaryOpen || fishModalOpen) return;
@@ -2590,6 +2591,7 @@ function openChat() {
   chatOpen = true;
   pressedKeys.clear();
   updateMovement();
+  lootWorld.setMovement(0, 0);
   chatBarEl.hidden = false;
   chatInputEl.value = '';
   chatInputEl.focus();
@@ -2606,9 +2608,9 @@ async function submitChat() {
     playerId: sessionPlayerId,
     displayName: state.player.displayName || 'Gjest',
     text: chatInputEl.value,
-    zoneId: lastZoneId,
-    isOnProperty,
-    inMinigame: Boolean(activeRealm),
+    zoneId: activeRealm === 'loot' ? selectedDistrictId : lastZoneId,
+    isOnProperty: activeRealm === 'loot' ? false : isOnProperty,
+    inMinigame: activeRealm === 'slide',
   });
 
   closeChat();
@@ -3406,9 +3408,9 @@ function updateHudLoop() {
     }
   }
   if (mobileChatBtn) {
-    const hideChat = Boolean(activeRealm);
+    const hideChat = activeRealm === 'slide';
     if (mobileChatBtn.hidden !== hideChat) mobileChatBtn.hidden = hideChat;
-    mobileChatBtn.classList.toggle('is-dim', isOnProperty);
+    mobileChatBtn.classList.toggle('is-dim', !activeRealm && isOnProperty);
   }
 
   requestAnimationFrame(updateHudLoop);
@@ -3708,7 +3710,11 @@ window.addEventListener('keydown', (event) => {
     if ((event.code === 'Space' || isEnterKey(event)) && !event.repeat) {
       event.preventDefault();
       const got = lootWorld.collectNearest();
-      if (got) handleLootPickup(got);
+      if (got) {
+        handleLootPickup(got);
+      } else if (isEnterKey(event)) {
+        openChat();
+      }
       return;
     }
     return;
@@ -4150,6 +4156,14 @@ startLootBtn.addEventListener('click', () => {
   startLootBtn.blur();
   openActivityConfirm('loot');
 });
+
+if (lootChatBtn) {
+  lootChatBtn.addEventListener('click', () => {
+    lootChatBtn.blur();
+    audio.unlock();
+    openChat();
+  });
+}
 
 exitLootBtn.addEventListener('click', () => {
   exitLootBtn.blur();
