@@ -1,0 +1,3814 @@
+// Hovedfilen som kobler sammen 3D-verdenen, minikartet, tastatur/mus,
+// skjulte overraskelser, spillregler og db.js.
+
+import { CASINO_BETS, SLOT_SYMBOLS, flipCasinoCoin, spinSlotMachine } from './game/casino.js';
+import { createFishingController } from './game/fishing.js';
+import { DECOR_ITEMS, DEFAULT_DECOR, LT_PRESTIGE_PREVIEW } from './game/decorConfig.js';
+import {
+  CLOTHING_COLORS,
+  GENDERS,
+  HATS,
+  HAT_COLORS,
+  OUTFITS_BY_GENDER,
+  SKIN_TONES,
+  normalizeAppearance,
+} from './game/characterConfig.js';
+import {
+  MARKET_TRADES,
+  canAffordTrade,
+  formatResourceBundle,
+} from './game/marketConfig.js';
+import {
+  createDefaultQuests,
+  getPlayerTitle,
+  getQuestDefinition,
+  getXpForNextLevel,
+  pickReplacementQuest,
+} from './game/questsConfig.js';
+import {
+  LOOT_DISTRICTS,
+  QUEST_ITEMS,
+  TOWN_NPCS,
+  getDistrictById,
+} from './game/npcConfig.js';
+import { createLootWorld3D } from './game/lootWorld3d.js';
+import {
+  GEAR_ITEMS,
+  PETS,
+  PET_FOOD_ITEMS,
+  PET_HAPPY_THRESHOLD,
+  PET_HUNGER_DRAIN_PER_RUN,
+  getEquippedSpeedMultiplier,
+  getPetBonus,
+} from './game/shopConfig.js';
+import { createMinimap } from './game/minimap.js';
+import { createSlide3D } from './game/slide3d.js';
+import {
+  createInitialState,
+  formatUpgradeCost,
+  getBuildingName,
+  getUpgradeButtonLabel,
+  getUpgradeCost,
+} from './game/state.js';
+import { createWorld3D } from './game/world3d.js';
+import { GATES, LOOT_PORTALS, SURPRISE_SPOTS, getPortalByDistrict, getZoneById } from './game/worldConfig.js';
+import { createAudioEngine } from './services/audio.js';
+import { sendChatMessage, subscribeToChat } from './services/chat.js';
+import {
+  getLanguagePreference,
+  setLanguagePreference,
+  t,
+} from './services/i18n.js';
+import {
+  getBuildings,
+  getEntitlements,
+  getInventory,
+  getPlayer,
+  grantEntitlement,
+  recordMinigameScore,
+  saveBuilding,
+  savePlayer,
+  upsertInventoryItem,
+} from './services/db.js';
+
+const ROUND_SECONDS = 20;
+const LOOT_SECONDS = 55;
+const COOLDOWN_SECONDS = 30;
+const RESOURCES_ON_ISLAND = 5;
+
+// Henter HTML-elementene fra index.html
+const worldContainer = document.getElementById('world-container');
+const minimapCanvas = document.getElementById('minimap-canvas');
+const minimapObjectiveEl = document.getElementById('minimap-objective');
+const zoneNameEl = document.getElementById('zone-name');
+const woodCountEl = document.getElementById('wood-count');
+const stoneCountEl = document.getElementById('stone-count');
+const copperCountEl = document.getElementById('copper-count');
+const coinsCountEl = document.getElementById('coins-count');
+const playerTitleEl = document.getElementById('player-title');
+const playerLevelEl = document.getElementById('player-level');
+const playerXpTextEl = document.getElementById('player-xp-text');
+const xpBarFillEl = document.getElementById('xp-bar-fill');
+const questsBtn = document.getElementById('quests-btn');
+const questsBadgeEl = document.getElementById('quests-badge');
+const questsModalEl = document.getElementById('quests-modal');
+const closeQuestsBtn = document.getElementById('close-quests-btn');
+const questsListEl = document.getElementById('quests-list');
+const buildingNameEl = document.getElementById('building-name');
+const buildingLevelEl = document.getElementById('building-level');
+const upgradeCostEl = document.getElementById('upgrade-cost');
+const upgradeBtn = document.getElementById('upgrade-btn');
+const gameTimerEl = document.getElementById('game-timer');
+const roundScoreEl = document.getElementById('round-score');
+const startGameBtn = document.getElementById('start-game-btn');
+const startLootBtn = document.getElementById('start-loot-btn');
+const lootQuestBadgeEl = document.getElementById('loot-quest-badge');
+const statusMessageEl = document.getElementById('status-message');
+const lootOverlayEl = document.getElementById('loot-overlay');
+const lootStageEl = document.getElementById('loot-stage');
+const lootMapCanvasEl = document.getElementById('loot-map-canvas');
+const lootObjectiveEl = document.getElementById('loot-objective');
+const lootTimerEl = document.getElementById('loot-timer');
+const lootScoreEl = document.getElementById('loot-score');
+const lootRemainingEl = document.getElementById('loot-remaining');
+const exitLootBtn = document.getElementById('exit-loot-btn');
+const marketModalEl = document.getElementById('market-modal');
+const closeMarketBtn = document.getElementById('close-market-btn');
+const marketTradesEl = document.getElementById('market-trades');
+const gearShopModalEl = document.getElementById('gear-shop-modal');
+const closeGearShopBtn = document.getElementById('close-gear-shop-btn');
+const gearShopListEl = document.getElementById('gear-shop-list');
+const characterBtn = document.getElementById('character-btn');
+const characterModalEl = document.getElementById('character-modal');
+const closeCharacterBtn = document.getElementById('close-character-btn');
+const characterOptionsEl = document.getElementById('character-options');
+const decorBtn = document.getElementById('decor-btn');
+const decorModalEl = document.getElementById('decor-modal');
+const closeDecorBtn = document.getElementById('close-decor-btn');
+const decorListEl = document.getElementById('decor-list');
+const menuBtn = document.getElementById('menu-btn');
+const menuModalEl = document.getElementById('menu-modal');
+const closeMenuBtn = document.getElementById('close-menu-btn');
+const resumeGameBtn = document.getElementById('resume-game-btn');
+const menuCharacterBtn = document.getElementById('menu-character-btn');
+const musicToggleEl = document.getElementById('music-toggle');
+const languageSelectEl = document.getElementById('language-select');
+const sfxToggleEl = document.getElementById('sfx-toggle');
+const volumeSliderEl = document.getElementById('volume-slider');
+const volumeValueEl = document.getElementById('volume-value');
+const chatBarEl = document.getElementById('chat-bar');
+const chatInputEl = document.getElementById('chat-input');
+const slideOverlayEl = document.getElementById('slide-overlay');
+const slideStageEl = document.getElementById('slide-stage');
+const slideComboEl = document.getElementById('slide-combo');
+const slideTimerEl = document.getElementById('slide-timer');
+const slideScoreEl = document.getElementById('slide-score');
+const slideLeftBtn = document.getElementById('slide-left-btn');
+const slideJumpBtn = document.getElementById('slide-jump-btn');
+const slideDuckBtn = document.getElementById('slide-duck-btn');
+const slideRightBtn = document.getElementById('slide-right-btn');
+const confirmSlideModalEl = document.getElementById('confirm-slide-modal');
+const confirmSlideTitleEl = document.getElementById('confirm-slide-title');
+const confirmSlideSubEl = confirmSlideModalEl.querySelector('.market-subtitle');
+const districtPickerEl = document.getElementById('district-picker');
+const cancelSlideBtn = document.getElementById('cancel-slide-btn');
+const confirmSlideBtn = document.getElementById('confirm-slide-btn');
+const npcModalEl = document.getElementById('npc-modal');
+const npcNameEl = document.getElementById('npc-name');
+const npcRoleEl = document.getElementById('npc-role');
+const npcTextEl = document.getElementById('npc-text');
+const npcActionBtn = document.getElementById('npc-action-btn');
+const closeNpcBtn = document.getElementById('close-npc-btn');
+const petModalEl = document.getElementById('pet-modal');
+const petModalIconEl = document.getElementById('pet-modal-icon');
+const petModalTitleEl = document.getElementById('pet-modal-title');
+const petModalTextEl = document.getElementById('pet-modal-text');
+const petModalBonusEl = document.getElementById('pet-modal-bonus');
+const petPrimaryBtn = document.getElementById('pet-primary-btn');
+const petSecondaryBtn = document.getElementById('pet-secondary-btn');
+const confettiLayerEl = document.getElementById('confetti-layer');
+const lootSummaryModalEl = document.getElementById('loot-summary-modal');
+const lootSummaryIconEl = document.getElementById('loot-summary-icon');
+const lootSummaryTitleEl = document.getElementById('loot-summary-title');
+const lootSummaryDistrictEl = document.getElementById('loot-summary-district');
+const lootSummaryBonusEl = document.getElementById('loot-summary-bonus');
+const lootSummaryGridEl = document.getElementById('loot-summary-grid');
+const lootSummaryNextEl = document.getElementById('loot-summary-next');
+const lootSummaryCloseBtn = document.getElementById('loot-summary-close-btn');
+const fishModalEl = document.getElementById('fish-modal');
+const fishModalIconEl = document.getElementById('fish-modal-icon');
+const fishModalTitleEl = document.getElementById('fish-modal-title');
+const fishModalSubEl = document.getElementById('fish-modal-sub');
+const fishModalRareEl = document.getElementById('fish-modal-rare');
+const fishModalGridEl = document.getElementById('fish-modal-grid');
+const fishModalCloseBtn = document.getElementById('fish-modal-close-btn');
+const casinoModalEl = document.getElementById('casino-modal');
+const closeCasinoBtn = document.getElementById('close-casino-btn');
+const casinoCoinsEl = document.getElementById('casino-coins');
+const casinoHouseProfitEl = document.getElementById('casino-house-profit');
+const casinoTabSlotsBtn = document.getElementById('casino-tab-slots');
+const casinoTabCoinBtn = document.getElementById('casino-tab-coin');
+const casinoBetsEl = document.getElementById('casino-bets');
+const casinoSlotsViewEl = document.getElementById('casino-slots-view');
+const casinoCoinViewEl = document.getElementById('casino-coin-view');
+const slotReelEls = [
+  document.getElementById('slot-reel-0'),
+  document.getElementById('slot-reel-1'),
+  document.getElementById('slot-reel-2'),
+];
+const casinoCoinFaceEl = document.getElementById('casino-coin-face');
+const casinoPickHeadsBtn = document.getElementById('casino-pick-heads');
+const casinoPickTailsBtn = document.getElementById('casino-pick-tails');
+const casinoResultEl = document.getElementById('casino-result');
+const casinoPlayBtn = document.getElementById('casino-play-btn');
+
+// Starter 3D-scenen, minikartet og lydmotoren
+const world = createWorld3D(worldContainer);
+const minimap = createMinimap(minimapCanvas);
+const audio = createAudioEngine();
+
+// Start eventyrmusikken første gang spilleren trykker eller klikker
+const unlockAudioOnce = () => {
+  audio.unlock();
+  window.removeEventListener('pointerdown', unlockAudioOnce);
+  window.removeEventListener('keydown', unlockAudioOnce);
+};
+window.addEventListener('pointerdown', unlockAudioOnce);
+window.addEventListener('keydown', unlockAudioOnce);
+
+// Spilltilstand i minnet
+let state = createInitialState();
+let roundActive = false;
+let timeLeft = ROUND_SECONDS;
+let roundScore = 0;
+let roundWood = 0;
+let roundStone = 0;
+let roundCopper = 0;
+let roundCoins = 0;
+let roundChests = 0;
+let roundXp = 0;
+let roundQuestItems = [];
+let roundLeveledUp = false;
+let lootSummaryOpen = false;
+let fishModalOpen = false;
+let fishPopupTimer = null;
+let timerId = null;
+let cooldownLeft = 0;
+let cooldownTimerId = null;
+let lastZoneId = 'home';
+let isOnProperty = true;
+let nearMarket = false;
+let nearGearShop = false;
+let nearCasino = false;
+let nearFishing = false;
+let nearPortal = null;
+let nearNpc = null;
+let marketOpen = false;
+let gearShopOpen = false;
+let casinoOpen = false;
+let casinoTab = 'slots'; // 'slots' | 'coin'
+let casinoBet = 10;
+let casinoGuess = 'heads';
+let casinoSpinning = false;
+let npcOpen = false;
+let currentNpc = null;
+let selectedDistrictId = 'solenga';
+let questsOpen = false;
+let characterOpen = false;
+let decorOpen = false;
+let menuOpen = false;
+let confirmSlideOpen = false;
+let petModalOpen = false;
+let petModalMode = 'unlock';
+let petModalPet = null;
+let pendingPetOfferId = null;
+let pendingActivity = 'loot'; // 'loot' eller 'slide'
+let chatOpen = false;
+let activeRealm = null;
+const lootMapCtx = lootMapCanvasEl.getContext('2d');
+
+// Holder styr på hvilke taster som holdes inne akkurat nå
+const pressedKeys = new Set();
+
+// Starter 3D Loot-ekspedisjonen (hovedaktivitet med 5x større ruter – velg én sti!)
+const lootWorld = createLootWorld3D(lootStageEl, {
+  onPathCleared: () => {
+    if (activeRealm !== 'loot') return;
+    endLootExpedition(true);
+  },
+});
+const revealedLootNodes = new Set();
+const LOOT_REVEAL_RADIUS = 10.5;
+
+function drawLootMap() {
+  if (!lootMapCtx) return;
+  const snap = lootWorld.getSnapshot();
+  const nodes = snap.nodes || [];
+  const cw = lootMapCanvasEl.width;
+  const ch = lootMapCanvasEl.height;
+
+  // Avslør stien rundt deg etter hvert som du utforsker (Fog of War)
+  for (let i = 0; i < nodes.length; i += 1) {
+    const n = nodes[i];
+    if (Math.hypot(snap.playerX - n.x, snap.playerZ - n.z) <= LOOT_REVEAL_RADIUS + n.r * 0.4) {
+      revealedLootNodes.add(i);
+    }
+  }
+
+  lootMapCtx.clearRect(0, 0, cw, ch);
+  lootMapCtx.fillStyle = '#76b576';
+  lootMapCtx.fillRect(0, 0, cw, ch);
+
+  // Zoomet kart som følger spilleren gjennom den svære skogen!
+  const viewRadiusX = 30;
+  const viewRadiusZ = 25;
+  const toX = (x) => ((x - snap.playerX + viewRadiusX) / (viewRadiusX * 2)) * cw;
+  const toY = (z) => ((z - snap.playerZ + viewRadiusZ) / (viewRadiusZ * 2)) * ch;
+  const sr = (r) => (r / (viewRadiusX * 2)) * cw;
+
+  // Tegn bare de delene av de tilfeldige stiene du faktisk har oppdaget
+  for (const idx of revealedLootNodes) {
+    const n = nodes[idx];
+    if (!n) continue;
+    lootMapCtx.fillStyle =
+      n.theme === 'forest'
+        ? '#b4e686'
+        : n.theme === 'crystal'
+          ? '#a6e1ee'
+          : n.theme === 'mine'
+            ? '#ebd0a2'
+            : '#f5e2b5';
+    lootMapCtx.beginPath();
+    lootMapCtx.arc(toX(n.x), toY(n.z), sr(n.r), 0, Math.PI * 2);
+    lootMapCtx.fill();
+  }
+
+  // Lys solring rundt spilleren
+  lootMapCtx.fillStyle = 'rgba(255, 249, 196, 0.34)';
+  lootMapCtx.beginPath();
+  lootMapCtx.arc(toX(snap.playerX), toY(snap.playerZ), sr(LOOT_REVEAL_RADIUS), 0, Math.PI * 2);
+  lootMapCtx.fill();
+
+  // Vis vanlige skatter som er oppdaget i tåken
+  const questItemsOnMap = [];
+  for (const item of snap.items) {
+    if (QUEST_ITEMS[item.type]) {
+      questItemsOnMap.push(item);
+      continue;
+    }
+
+    const nearNow =
+      Math.hypot(snap.playerX - item.x, snap.playerZ - item.z) <= LOOT_REVEAL_RADIUS;
+    let inRevealed = nearNow;
+    if (!inRevealed) {
+      for (const idx of revealedLootNodes) {
+        const n = nodes[idx];
+        if (n && Math.hypot(item.x - n.x, item.z - n.z) <= n.r + 1.2) {
+          inRevealed = true;
+          break;
+        }
+      }
+    }
+    if (!inRevealed) continue;
+
+    lootMapCtx.fillStyle =
+      item.type === 'chest'
+        ? '#ffd54f'
+        : item.type === 'copper'
+          ? '#ff9447'
+          : item.type === 'coin'
+            ? '#ffe45e'
+            : item.type === 'wood'
+              ? '#c98a4b'
+              : '#8be2ff';
+    lootMapCtx.beginPath();
+    lootMapCtx.arc(toX(item.x), toY(item.z), item.type === 'chest' ? 4.8 : 3.4, 0, Math.PI * 2);
+    lootMapCtx.fill();
+  }
+
+  // Oppdragsgjenstander vises ALLTID tydelig gjennom tåken med pulserende ring eller pil på kanten!
+  const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.007);
+  const cx = cw / 2;
+  const cy = ch / 2;
+  const edgePad = 16;
+
+  for (const item of questItemsOnMap) {
+    const qMeta = QUEST_ITEMS[item.type];
+    const ix = toX(item.x);
+    const iy = toY(item.z);
+    const inside =
+      ix >= edgePad && ix <= cw - edgePad && iy >= edgePad && iy <= ch - edgePad;
+
+    if (inside) {
+      // Pulserende målring rett på kartet
+      lootMapCtx.fillStyle = `rgba(255, 94, 229, ${0.24 + pulse * 0.28})`;
+      lootMapCtx.beginPath();
+      lootMapCtx.arc(ix, iy, 12 + pulse * 7, 0, Math.PI * 2);
+      lootMapCtx.fill();
+
+      lootMapCtx.strokeStyle = '#ffe066';
+      lootMapCtx.lineWidth = 2.5;
+      lootMapCtx.beginPath();
+      lootMapCtx.arc(ix, iy, 8 + pulse * 2.5, 0, Math.PI * 2);
+      lootMapCtx.stroke();
+
+      lootMapCtx.fillStyle = '#ff5ee5';
+      lootMapCtx.strokeStyle = '#ffffff';
+      lootMapCtx.lineWidth = 2;
+      lootMapCtx.beginPath();
+      lootMapCtx.arc(ix, iy, 6.2, 0, Math.PI * 2);
+      lootMapCtx.fill();
+      lootMapCtx.stroke();
+
+      if (qMeta?.icon) {
+        lootMapCtx.font = '14px system-ui, sans-serif';
+        lootMapCtx.textAlign = 'center';
+        lootMapCtx.textBaseline = 'middle';
+        lootMapCtx.fillText(qMeta.icon, ix, iy - 16);
+      }
+    } else {
+      // Utenfor kartkanten: tegn pulserende retningspil langs kanten som peker mot målet!
+      const angle = Math.atan2(iy - cy, ix - cx);
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const halfW = cx - edgePad;
+      const halfH = cy - edgePad;
+      const scale = Math.min(
+        cos !== 0 ? Math.abs(halfW / cos) : Infinity,
+        sin !== 0 ? Math.abs(halfH / sin) : Infinity
+      );
+      const ax = cx + cos * scale;
+      const ay = cy + sin * scale;
+
+      lootMapCtx.save();
+      lootMapCtx.translate(ax, ay);
+      lootMapCtx.rotate(angle);
+      lootMapCtx.fillStyle = '#ff5ee5';
+      lootMapCtx.strokeStyle = '#ffe066';
+      lootMapCtx.lineWidth = 2.2;
+      const tip = 10 + pulse * 3;
+      lootMapCtx.beginPath();
+      lootMapCtx.moveTo(tip, 0);
+      lootMapCtx.lineTo(-7, -7);
+      lootMapCtx.lineTo(-4, 0);
+      lootMapCtx.lineTo(-7, 7);
+      lootMapCtx.closePath();
+      lootMapCtx.fill();
+      lootMapCtx.stroke();
+      lootMapCtx.restore();
+
+      if (qMeta?.icon) {
+        const iconX = ax - cos * 18;
+        const iconY = ay - sin * 18;
+        lootMapCtx.font = '13px system-ui, sans-serif';
+        lootMapCtx.textAlign = 'center';
+        lootMapCtx.textBaseline = 'middle';
+        lootMapCtx.fillText(qMeta.icon, iconX, iconY);
+      }
+    }
+  }
+
+  // Spilleren i midten av kartet
+  lootMapCtx.fillStyle = '#2563eb';
+  lootMapCtx.strokeStyle = '#ffffff';
+  lootMapCtx.lineWidth = 2.5;
+  lootMapCtx.beginPath();
+  lootMapCtx.arc(toX(snap.playerX), toY(snap.playerZ), 5.5, 0, Math.PI * 2);
+  lootMapCtx.fill();
+  lootMapCtx.stroke();
+}
+
+function getNpcQuestMap() {
+  if (!state.player.npcQuests || typeof state.player.npcQuests !== 'object') {
+    state.player.npcQuests = {};
+  }
+  return state.player.npcQuests;
+}
+
+function getQuestItemBag() {
+  if (!state.player.questItems || typeof state.player.questItems !== 'object') {
+    state.player.questItems = {};
+  }
+  return state.player.questItems;
+}
+
+function getActiveQuestItemIds() {
+  const npcMap = getNpcQuestMap();
+  const bag = getQuestItemBag();
+  return TOWN_NPCS.filter(
+    (npc) => npcMap[npc.id] === 'active' && (bag[npc.questItemId] ?? 0) < npc.targetCount
+  ).map((npc) => npc.questItemId);
+}
+
+function getNpcStatusMap() {
+  const npcMap = getNpcQuestMap();
+  const bag = getQuestItemBag();
+  const statusMap = {};
+  for (const npc of TOWN_NPCS) {
+    const hasItem = (bag[npc.questItemId] ?? 0) >= npc.targetCount;
+    if (npcMap[npc.id] === 'active' && hasItem) {
+      statusMap[npc.id] = 'ready';
+    } else if (npcMap[npc.id] === 'active') {
+      statusMap[npc.id] = 'active';
+    } else {
+      statusMap[npc.id] = 'available';
+    }
+  }
+  return statusMap;
+}
+
+function getActiveNpcObjective() {
+  const statusMap = getNpcStatusMap();
+  const readyNpc = TOWN_NPCS.find((npc) => statusMap[npc.id] === 'ready');
+  if (readyNpc) {
+    const item = QUEST_ITEMS[readyNpc.questItemId];
+    return {
+      kind: 'ready',
+      npc: readyNpc,
+      item,
+      district: getDistrictById(readyNpc.districtId),
+      text: `Lever ${item.icon} til ${readyNpc.name}`,
+    };
+  }
+  const activeNpc = TOWN_NPCS.find((npc) => statusMap[npc.id] === 'active');
+  if (activeNpc) {
+    const item = QUEST_ITEMS[activeNpc.questItemId];
+    const district = getDistrictById(activeNpc.districtId);
+    return {
+      kind: 'active',
+      npc: activeNpc,
+      item,
+      district,
+      text: `Mål: ${item.icon} ${item.name} i ${district.name}`,
+    };
+  }
+  return null;
+}
+
+function syncNpcMarkers() {
+  world.setNpcStatuses(getNpcStatusMap());
+}
+
+function renderDistrictPicker() {
+  districtPickerEl.innerHTML = '';
+  const activeItems = getActiveQuestItemIds();
+
+  for (const district of LOOT_DISTRICTS) {
+    const hasQuestHere = activeItems.includes(district.questItemId);
+    const classes = ['choice-btn'];
+    if (district.id === selectedDistrictId) classes.push('is-active');
+    if (hasQuestHere) classes.push('is-quest-target');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = classes.join(' ');
+    btn.textContent = hasQuestHere
+      ? `${district.icon} ${district.name} · Oppdrag!`
+      : `${district.icon} ${district.name}`;
+    btn.title = district.description;
+    btn.addEventListener('click', () => {
+      selectedDistrictId = district.id;
+      confirmSlideSubEl.textContent = district.description;
+      renderDistrictPicker();
+    });
+    districtPickerEl.appendChild(btn);
+  }
+}
+
+function openNpcModal(npcDef) {
+  if (!npcDef || activeRealm) return;
+  if (menuOpen) closeMenuModal();
+  if (questsOpen) closeQuestsModal();
+  if (characterOpen) closeCharacterModal();
+  if (decorOpen) closeDecorModal();
+  if (marketOpen) closeMarket();
+  if (gearShopOpen) closeGearShop();
+  if (chatOpen) closeChat();
+
+  currentNpc = npcDef;
+  npcOpen = true;
+  pressedKeys.clear();
+  updateMovement();
+
+  const npcMap = getNpcQuestMap();
+  const bag = getQuestItemBag();
+  const status = npcMap[npcDef.id] || 'available';
+  const hasItem = (bag[npcDef.questItemId] ?? 0) >= npcDef.targetCount;
+  const district = getDistrictById(npcDef.districtId);
+
+  npcNameEl.textContent = `${npcDef.icon} ${npcDef.name}`;
+  npcRoleEl.textContent = `${npcDef.role} · +${npcDef.rewardCoins} mynter, +${npcDef.rewardXp} XP`;
+
+  if (status === 'active' && hasItem) {
+    npcTextEl.textContent = npcDef.readyText;
+    npcActionBtn.textContent = `Lever ${QUEST_ITEMS[npcDef.questItemId].icon} ${QUEST_ITEMS[npcDef.questItemId].name}`;
+    npcActionBtn.disabled = false;
+  } else if (status === 'active') {
+    const portal = getPortalByDistrict(npcDef.districtId);
+    npcTextEl.textContent = npcDef.waitingText;
+    npcActionBtn.textContent = `Vis ${portal.icon} ${portal.shortName}-portalen`;
+    npcActionBtn.disabled = false;
+  } else {
+    npcTextEl.textContent = npcDef.introText;
+    npcActionBtn.textContent = 'Ta imot oppdrag';
+    npcActionBtn.disabled = false;
+  }
+
+  npcModalEl.hidden = false;
+  audio.playSfx('click');
+  focusFirstInModal(npcModalEl, npcActionBtn);
+}
+
+function closeNpcModal() {
+  npcOpen = false;
+  currentNpc = null;
+  npcModalEl.hidden = true;
+}
+
+async function handleNpcAction() {
+  if (!currentNpc) return;
+  const npcDef = currentNpc;
+  const npcMap = getNpcQuestMap();
+  const bag = getQuestItemBag();
+  const status = npcMap[npcDef.id] || 'available';
+  const hasItem = (bag[npcDef.questItemId] ?? 0) >= npcDef.targetCount;
+
+  if (status === 'active' && hasItem) {
+    bag[npcDef.questItemId] = Math.max(0, (bag[npcDef.questItemId] ?? 0) - npcDef.targetCount);
+    npcMap[npcDef.id] = 'available';
+    state.player.coins = (state.player.coins ?? 0) + npcDef.rewardCoins;
+    grantXp(npcDef.rewardXp);
+    audio.playSfx('upgrade');
+    setStatus(`${npcDef.name}: ${npcDef.thanksText} (+${npcDef.rewardCoins} mynter, +${npcDef.rewardXp} XP)`);
+    syncNpcMarkers();
+    render();
+    closeNpcModal();
+    await savePlayer(state.player);
+    return;
+  }
+
+  if (status === 'active') {
+    const portal = getPortalByDistrict(npcDef.districtId);
+    selectedDistrictId = npcDef.districtId;
+    closeNpcModal();
+    setStatus(`Gå til ${portal.icon} ${portal.name} (merket med P og stiplet linje på kartet) for å starte!`);
+    return;
+  }
+
+  npcMap[npcDef.id] = 'active';
+  selectedDistrictId = npcDef.districtId;
+  const targetPortal = getPortalByDistrict(npcDef.districtId);
+  audio.playSfx('collect');
+  setStatus(
+    `Nytt oppdrag fra ${npcDef.name}! Gå til ${targetPortal.icon} ${targetPortal.name} (merket med P på kartet) for å finne ${QUEST_ITEMS[npcDef.questItemId].icon} ${QUEST_ITEMS[npcDef.questItemId].name}.`
+  );
+  syncNpcMarkers();
+  closeNpcModal();
+  await savePlayer(state.player);
+}
+
+async function handleLootPickup(result) {
+  if (!result) return;
+  const type = result.type;
+
+  // Sjelden oppdragsgjenstand som skal leveres til en person i byen!
+  if (QUEST_ITEMS[type]) {
+    const bag = getQuestItemBag();
+    bag[type] = (bag[type] ?? 0) + 1;
+    roundScore += 5;
+    roundQuestItems.push(type);
+    if (grantXp(22)) roundLeveledUp = true;
+    roundXp += 22;
+    audio.playSfx('chest');
+    const owner = TOWN_NPCS.find((n) => n.questItemId === type);
+    const ownerName = owner ? `${owner.name} (${owner.role})` : 'byen';
+    setStatus(`Du fant ${QUEST_ITEMS[type].icon} ${QUEST_ITEMS[type].name}! Lever den til ${ownerName}!`);
+    syncNpcMarkers();
+    render();
+    await savePlayer(state.player);
+    return;
+  }
+
+  if (type === 'chest') {
+    state.inventory.wood += 3;
+    state.inventory.stone += 3;
+    state.inventory.copper = (state.inventory.copper ?? 0) + 2;
+    state.player.coins = (state.player.coins ?? 0) + 15;
+    roundWood += 3;
+    roundStone += 3;
+    roundCopper += 2;
+    roundCoins += 15;
+    roundChests += 1;
+    roundScore += 5;
+    if (grantXp(20)) roundLeveledUp = true;
+    roundXp += 20;
+    trackQuestEvent('wood', 3);
+    trackQuestEvent('chest', 1);
+    audio.playSfx('chest');
+    setStatus('Skattekiste! +3 tre, +3 stein, +2 kobber og +15 mynter!');
+    render();
+    await upsertInventoryItem('wood', state.inventory.wood);
+    await upsertInventoryItem('stone', state.inventory.stone);
+    await upsertInventoryItem('copper', state.inventory.copper);
+    await savePlayer(state.player);
+    return;
+  }
+
+  if (type === 'coin') {
+    state.player.coins = (state.player.coins ?? 0) + 6;
+    roundCoins += 6;
+    roundScore += 1;
+    if (grantXp(4)) roundLeveledUp = true;
+    roundXp += 4;
+    audio.playSfx('coin');
+    setStatus('+6 mynter!');
+    render();
+    await savePlayer(state.player);
+    return;
+  }
+
+  // Ekspedisjonen gir DOBBEL fangst av mineraler og tre sammenlignet med vannsklien!
+  const petBonus = getActivePetBonus();
+  const extraFromPet =
+    petBonus.active && Math.random() < petBonus.bonusFindChance ? 1 : 0;
+  const gain = 2 + extraFromPet;
+
+  state.inventory[type] = (state.inventory[type] ?? 0) + gain;
+  roundScore += gain;
+  const petTag = extraFromPet > 0 ? ' (kjæledyr-bonus!)' : '';
+  if (type === 'wood') {
+    roundWood += gain;
+    trackQuestEvent('wood', gain);
+    if (grantXp(4)) roundLeveledUp = true;
+    roundXp += 4;
+    setStatus(`+${gain} tre!${petTag}`);
+  } else if (type === 'copper') {
+    roundCopper += gain;
+    if (grantXp(8)) roundLeveledUp = true;
+    roundXp += 8;
+    setStatus(`+${gain} kobber!${petTag}`);
+  } else {
+    roundStone += gain;
+    if (grantXp(4)) roundLeveledUp = true;
+    roundXp += 4;
+    setStatus(`+${gain} stein!${petTag}`);
+  }
+
+  audio.playSfx('collect');
+  render();
+  await upsertInventoryItem(type, state.inventory[type]);
+}
+
+function startLootExpedition() {
+  if (roundActive) return;
+
+  if (cooldownLeft > 0) {
+    setStatus(`Liten pause – neste runde er klar om ${cooldownLeft} sek.`);
+    return;
+  }
+
+  audio.unlock();
+  if (menuOpen) closeMenuModal();
+  if (questsOpen) closeQuestsModal();
+  if (characterOpen) closeCharacterModal();
+  if (marketOpen) closeMarket();
+  if (chatOpen) closeChat();
+  fishing.cancel();
+
+  pressedKeys.clear();
+  updateMovement();
+  lootWorld.setMovement(0, 0);
+
+  roundActive = true;
+  activeRealm = 'loot';
+  timeLeft = LOOT_SECONDS;
+  roundScore = 0;
+  roundWood = 0;
+  roundStone = 0;
+  roundCopper = 0;
+  roundCoins = 0;
+  roundChests = 0;
+  roundXp = 0;
+  roundQuestItems = [];
+  roundLeveledUp = false;
+
+  lootOverlayEl.hidden = false;
+  revealedLootNodes.clear();
+  audio.setMusicMode('action');
+  const equipped = getEquipped();
+  const activePet = getCurrentActivePet();
+  const petBonus = getActivePetBonus();
+  lootWorld.start({
+    appearance: state.player.appearance,
+    equipped,
+    speedMultiplier: getEquippedSpeedMultiplier(equipped.feet),
+    activePet: activePet ? activePet.id : 'none',
+    pickupBoost: petBonus.pickupBoost,
+    sniffRange: petBonus.sniffRange,
+    districtId: selectedDistrictId,
+    activeQuestItems: getActiveQuestItemIds(),
+  });
+
+  setStatus('Utforsk stiene! ← ↑ → ↓ for å gå, Space eller klikk for å loote!');
+  render();
+
+  timerId = setInterval(() => {
+    timeLeft -= 1;
+    render();
+    if (timeLeft <= 0) {
+      endLootExpedition();
+    }
+  }, 1000);
+}
+
+async function endLootExpedition(clearedAll = false) {
+  if (!roundActive || activeRealm !== 'loot') return;
+  roundActive = false;
+  activeRealm = null;
+  clearInterval(timerId);
+  timerId = null;
+
+  lootWorld.stop();
+  lootOverlayEl.hidden = true;
+  audio.setMusicMode('adventure');
+
+  state.player.nextMinigameAt = Date.now() + COOLDOWN_SECONDS * 1000;
+  startCooldown(COOLDOWN_SECONDS);
+
+  if (clearedAll) {
+    state.player.coins = (state.player.coins ?? 0) + 10;
+    roundCoins += 10;
+    if (grantXp(35, true)) roundLeveledUp = true;
+    roundXp += 35;
+  } else {
+    if (grantXp(20, true)) roundLeveledUp = true;
+    roundXp += 20;
+  }
+
+  const parts = [];
+  if (roundWood > 0) parts.push(`${roundWood} tre`);
+  if (roundStone > 0) parts.push(`${roundStone} stein`);
+  if (roundCopper > 0) parts.push(`${roundCopper} kobber`);
+  if (roundCoins > 0) parts.push(`${roundCoins} mynter`);
+  const summary = parts.length > 0 ? parts.join(', ') : 'ingen ting denne gangen';
+
+  // Senk metthet litt for kjæledyret etter fullført loot-tur (aldri mens spillet er lukket)
+  const activePet = getCurrentActivePet();
+  if (activePet) {
+    state.player.petHunger = Math.max(0, getPetHunger() - PET_HUNGER_DRAIN_PER_RUN);
+  }
+
+  if (clearedAll) {
+    setStatus(t('msgLootCleared', { summary }));
+  } else {
+    setStatus(t('msgLootBack', { summary, sec: COOLDOWN_SECONDS }));
+  }
+  render();
+
+  await savePlayer(state.player);
+  await recordMinigameScore('loot_expedition_3d', roundScore, LOOT_SECONDS * 1000);
+
+  openLootSummaryModal({ clearedAll });
+}
+
+function openLootSummaryModal({ clearedAll }) {
+  const district = getDistrictById(selectedDistrictId);
+  const gotAny =
+    roundWood > 0 ||
+    roundStone > 0 ||
+    roundCopper > 0 ||
+    roundCoins > 0 ||
+    roundQuestItems.length > 0;
+
+  lootSummaryIconEl.textContent = clearedAll
+    ? '🏆'
+    : roundQuestItems.length > 0 || roundChests > 0
+      ? '✨'
+      : '🎒';
+  lootSummaryTitleEl.textContent = clearedAll
+    ? 'ALT FUNNET! Råbra! 🎉'
+    : gotAny
+      ? 'Flott loot-tur! ✨'
+      : 'Tilbake i byen!';
+  lootSummaryDistrictEl.textContent = `${district.icon} ${district.name}`;
+
+  if (clearedAll) {
+    lootSummaryBonusEl.hidden = false;
+    lootSummaryBonusEl.textContent = '★ Rute-bonus: +10 mynter og +35 XP!';
+  } else if (roundXp > 0) {
+    lootSummaryBonusEl.hidden = false;
+    lootSummaryBonusEl.textContent = '★ Ekspedisjonsbonus: +20 XP!';
+  } else {
+    lootSummaryBonusEl.hidden = true;
+  }
+
+  // Bygg animerte fangst-kort som spretter fram ett etter ett
+  lootSummaryGridEl.innerHTML = '';
+  const chips = [];
+  for (const qId of roundQuestItems) {
+    const q = QUEST_ITEMS[qId];
+    if (q) chips.push({ icon: q.icon, value: 'Funnet!', label: q.name, style: 'is-quest' });
+  }
+  if (roundChests > 0) {
+    chips.push({ icon: '📦', value: `+${roundChests}`, label: roundChests === 1 ? 'Skattekiste' : 'Skattekister', style: 'is-rare' });
+  }
+  if (roundCoins > 0) chips.push({ icon: '🪙', value: `+${roundCoins}`, label: 'Mynter', style: 'is-rare' });
+  if (roundCopper > 0) chips.push({ icon: '🔶', value: `+${roundCopper}`, label: 'Kobber', style: 'is-rare' });
+  if (roundWood > 0) chips.push({ icon: '🪵', value: `+${roundWood}`, label: 'Tre', style: '' });
+  if (roundStone > 0) chips.push({ icon: '🪨', value: `+${roundStone}`, label: 'Stein', style: '' });
+  if (roundXp > 0) chips.push({ icon: '⭐', value: `+${roundXp}`, label: 'XP totalt', style: 'is-rare' });
+
+  chips.forEach((chip, idx) => {
+    const el = document.createElement('div');
+    el.className = chip.style ? `loot-chip ${chip.style}` : 'loot-chip';
+    el.style.animationDelay = `${idx * 65}ms`;
+    el.innerHTML = `<span class="loot-chip-icon">${chip.icon}</span><strong class="loot-chip-value">${chip.value}</strong><span class="loot-chip-label">${chip.label}</span>`;
+    lootSummaryGridEl.appendChild(el);
+  });
+
+  // Vis tydelig neste høydepunkt (oppdragslevering eller nivå opp)
+  const readyNpc = TOWN_NPCS.find(
+    (npc) => getNpcQuestMap()[npc.id] === 'active' && (getQuestItemBag()[npc.questItemId] ?? 0) >= npc.targetCount
+  );
+  if (readyNpc && roundQuestItems.includes(readyNpc.questItemId)) {
+    const q = QUEST_ITEMS[readyNpc.questItemId];
+    lootSummaryNextEl.hidden = false;
+    lootSummaryNextEl.textContent = `✓ Lever ${q.icon} ${q.name} til ${readyNpc.name} (${readyNpc.role})!`;
+  } else if (roundLeveledUp) {
+    const title = getTranslatedPlayerTitle(state.player.level ?? 1);
+    lootSummaryNextEl.hidden = false;
+    lootSummaryNextEl.textContent = `🎉 Nivå opp! Du er nå ${title} (Nivå ${state.player.level})!`;
+  } else {
+    lootSummaryNextEl.hidden = true;
+  }
+
+  // Feiring i 3D-verdenen, konfetti og glad lyd!
+  world.celebrateLoot(clearedAll);
+  if (clearedAll || roundQuestItems.length > 0 || roundChests > 0) {
+    launchConfetti();
+  }
+  if (clearedAll) {
+    audio.playSfx('upgrade');
+    setTimeout(() => audio.playSfx('chest'), 240);
+  } else if (gotAny) {
+    audio.playSfx('chest');
+    setTimeout(() => audio.playSfx('coin'), 200);
+  }
+
+  lootSummaryOpen = true;
+  pressedKeys.clear();
+  updateMovement();
+  lootSummaryModalEl.hidden = false;
+  focusFirstInModal(lootSummaryModalEl, lootSummaryCloseBtn);
+}
+
+function closeLootSummaryModal() {
+  if (!lootSummaryOpen) return;
+  lootSummaryOpen = false;
+  lootSummaryModalEl.hidden = true;
+  maybeShowPendingPetOffer();
+}
+
+// Starter 3D-vannsklie-minigamet (morsom bonusaktivitet)
+const slideGame = createSlide3D(slideStageEl, {
+  onCollect: async (type, multiplier) => {
+    const gain = multiplier || 1;
+    roundScore += gain;
+    slideComboEl.textContent = `${gain}×`;
+
+    if (type === 'coin') {
+      roundCoins += gain;
+      state.player.coins = (state.player.coins ?? 0) + gain;
+      audio.playSfx('coin');
+      render();
+      await savePlayer(state.player);
+      return;
+    }
+
+    state.inventory[type] = (state.inventory[type] ?? 0) + gain;
+    if (type === 'wood') {
+      roundWood += gain;
+      trackQuestEvent('wood', gain);
+    } else if (type === 'copper') {
+      roundCopper += gain;
+    } else {
+      roundStone += gain;
+    }
+
+    audio.playSfx('collect');
+    render();
+    await upsertInventoryItem(type, state.inventory[type]);
+  },
+  onSplash: () => {
+    slideComboEl.textContent = '1×';
+    audio.playSfx('splash');
+  },
+  onBoost: () => {
+    audio.playSfx('upgrade');
+  },
+  onJump: () => audio.playSfx('jump'),
+  onDuck: () => audio.playSfx('duck'),
+});
+
+// Avslappende fisking i dammen i Byparken
+const fishing = createFishingController({
+  onStateChange: (mode) => {
+    world.setFishingVisual(mode);
+  },
+  onCast: () => {
+    audio.playSfx('splash');
+    setStatus('Snøret er ute... Følg med på vannringene og duppen!');
+  },
+  onNibble: () => {
+    world.triggerFishingRipple(false);
+    audio.playSfx('click');
+    setStatus('Plopp! Noe snuser på kroken... Gjør deg klar!');
+  },
+  onBite: () => {
+    audio.playSfx('coin');
+    setStatus('NAPP! Trykk Space eller Enter NÅ!');
+  },
+  onMiss: () => {
+    setStatus('Fisken glapp unna – prøv igjen med Space / Enter!');
+  },
+  onTooEarly: () => {
+    setStatus('Litt tidlig – vent til du ser NAPP!');
+  },
+  onCatch: async (item, rareBonus = null) => {
+    const totalCoins = item.coins + (rareBonus ? rareBonus.coins : 0);
+    const totalCopper = item.copper + (rareBonus ? rareBonus.copper : 0);
+    const totalXp = item.xp + (rareBonus ? rareBonus.xp : 0);
+
+    state.player.coins = (state.player.coins ?? 0) + totalCoins;
+    if (totalCopper > 0) {
+      state.inventory.copper = (state.inventory.copper ?? 0) + totalCopper;
+    }
+    const leveledUp = grantXp(totalXp, true);
+    trackQuestEvent('fish', 1);
+
+    // Vis 3D-fisken som spretter høyt opp av dammen med vannsprut!
+    world.showCaughtFish(item.color || 0x4ea8de, Boolean(rareBonus));
+
+    if (rareBonus) {
+      audio.playSfx('upgrade');
+      setTimeout(() => audio.playSfx('chest'), 200);
+      setTimeout(() => audio.playSfx('coin'), 420);
+      setStatus(`SJELDEN 1-AV-50 BONUS! ${rareBonus.icon} ${rareBonus.name} + ${item.icon} ${item.name}!`);
+    } else {
+      audio.playSfx(item.copper > 0 || item.id === 'myntpose' ? 'chest' : 'collect');
+      const extra = item.copper > 0 ? ` og +${item.copper} kobber` : '';
+      setStatus(`Fangst! ${item.icon} ${item.name} (+${item.coins} mynter, +${item.xp} XP${extra})`);
+    }
+
+    render();
+    await savePlayer(state.player);
+    if (totalCopper > 0) {
+      await upsertInventoryItem('copper', state.inventory.copper);
+    }
+
+    // La spilleren se 3D-fisken hoppe ut av dammen før fangst-feiringen popper opp!
+    if (fishPopupTimer) clearTimeout(fishPopupTimer);
+    fishPopupTimer = setTimeout(() => {
+      fishPopupTimer = null;
+      openFishModal(item, rareBonus, { totalCoins, totalCopper, totalXp, leveledUp });
+    }, 420);
+  },
+});
+
+function openFishModal(item, rareBonus, totals) {
+  if (activeRealm) return;
+  const isJackpot = Boolean(rareBonus);
+  fishModalIconEl.textContent = isJackpot ? rareBonus.icon : item.icon;
+  fishModalIconEl.classList.toggle('is-jackpot', isJackpot);
+  fishModalTitleEl.textContent = isJackpot
+    ? `UTROLIG! ${rareBonus.name}! 🎉`
+    : `Du fikk ${item.name}!`;
+  fishModalSubEl.textContent = isJackpot
+    ? `Du dro opp ${item.icon} ${item.name} — og en sjelden skatt fulgte med!`
+    : 'Fin fangst fra dammen i Byparken!';
+
+  if (isJackpot) {
+    fishModalRareEl.hidden = false;
+    fishModalRareEl.textContent = `★ Sjelden bonus (1 av 50 kast): ${rareBonus.icon} ${rareBonus.name}!`;
+    launchConfetti();
+  } else {
+    fishModalRareEl.hidden = true;
+  }
+
+  fishModalGridEl.innerHTML = '';
+  const chips = [
+    { icon: item.icon, value: '1×', label: item.name, style: item.copper > 0 || item.id === 'myntpose' ? 'is-rare' : '' },
+    { icon: '🪙', value: `+${totals.totalCoins}`, label: 'Mynter', style: 'is-rare' },
+    { icon: '⭐', value: `+${totals.totalXp}`, label: 'XP', style: 'is-rare' },
+  ];
+  if (totals.totalCopper > 0) {
+    chips.push({ icon: '🔶', value: `+${totals.totalCopper}`, label: 'Kobber', style: 'is-rare' });
+  }
+  if (isJackpot) {
+    chips.unshift({ icon: rareBonus.icon, value: 'BONUS!', label: rareBonus.name, style: 'is-quest' });
+  }
+  if (totals.leveledUp) {
+    chips.push({
+      icon: '🎉',
+      value: `Nivå ${state.player.level}`,
+      label: getTranslatedPlayerTitle(state.player.level ?? 1),
+      style: 'is-quest',
+    });
+  }
+
+  chips.forEach((chip, idx) => {
+    const el = document.createElement('div');
+    el.className = chip.style ? `loot-chip ${chip.style}` : 'loot-chip';
+    el.style.animationDelay = `${idx * 65}ms`;
+    el.innerHTML = `<span class="loot-chip-icon">${chip.icon}</span><strong class="loot-chip-value">${chip.value}</strong><span class="loot-chip-label">${chip.label}</span>`;
+    fishModalGridEl.appendChild(el);
+  });
+
+  fishModalOpen = true;
+  pressedKeys.clear();
+  updateMovement();
+  fishModalEl.hidden = false;
+  focusFirstInModal(fishModalEl, fishModalCloseBtn);
+}
+
+function closeFishModal() {
+  if (!fishModalOpen) return;
+  fishModalOpen = false;
+  fishModalEl.hidden = true;
+  maybeShowPendingPetOffer();
+}
+
+function getCabin() {
+  return state.buildings[0];
+}
+
+function getOpenedChests() {
+  if (!Array.isArray(state.player.openedChests)) {
+    state.player.openedChests = [];
+  }
+  return state.player.openedChests;
+}
+
+function setStatus(text) {
+  statusMessageEl.textContent = text;
+}
+
+function applyStaticTranslations() {
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    const key = el.getAttribute('data-i18n');
+    el.textContent = t(key);
+  });
+  chatInputEl.placeholder = t('chatPlaceholder');
+  languageSelectEl.value = getLanguagePreference();
+}
+
+function getZoneDisplayName(zoneId, fallback = '') {
+  if (zoneId === 'home') return t('zoneHome');
+  if (zoneId === 'village') return t('zoneVillage');
+  if (zoneId === 'forest') return t('zoneForest');
+  return fallback;
+}
+
+function formatCostText(cost) {
+  const parts = [
+    `${cost.wood} ${t('wood').toLowerCase()}`,
+    `${cost.stone} ${t('stone').toLowerCase()}`,
+  ];
+  if (cost.copper > 0) {
+    parts.push(`${cost.copper} ${t('copper').toLowerCase()}`);
+  }
+  return parts.join(', ');
+}
+
+function getTranslatedBuildingName(level) {
+  if (level >= 5) return t('building_5');
+  if (level === 4) return t('building_4');
+  if (level === 3) return t('building_3');
+  if (level === 2) return t('building_2');
+  return t('building_1');
+}
+
+function getTranslatedUpgradeLabel(level) {
+  const current = getTranslatedBuildingName(level).toLowerCase();
+  const next = getTranslatedBuildingName(level + 1).toLowerCase();
+  if (current === next) return t('upgradeSame', { name: current });
+  return t('upgradeTo', { name: next });
+}
+
+function getTranslatedPlayerTitle(level) {
+  const clamped = Math.max(1, Math.min(8, level || 1));
+  return t(`title_${clamped}`);
+}
+
+// Oppdaterer tallene og knappene på skjermen
+function render() {
+  const cabin = getCabin();
+  const cost = getUpgradeCost(cabin.level);
+  const canAfford =
+    state.inventory.wood >= cost.wood &&
+    state.inventory.stone >= cost.stone &&
+    (state.inventory.copper ?? 0) >= cost.copper;
+  const costText = formatCostText(cost);
+
+  woodCountEl.textContent = state.inventory.wood;
+  stoneCountEl.textContent = state.inventory.stone;
+  copperCountEl.textContent = state.inventory.copper ?? 0;
+  coinsCountEl.textContent = state.player.coins ?? 0;
+
+  // Oppdater XP-bar og nivå
+  const level = state.player.level ?? 1;
+  const xp = state.player.xp ?? 0;
+  const needed = getXpForNextLevel(level);
+  playerTitleEl.textContent = getTranslatedPlayerTitle(level);
+  playerLevelEl.textContent = level;
+  playerXpTextEl.textContent = `${xp} / ${needed} XP`;
+  xpBarFillEl.style.width = `${Math.min(100, Math.round((xp / needed) * 100))}%`;
+
+  // Vis lite merke på Oppdrag-knappen hvis noe er klart til å hentes
+  const quests = Array.isArray(state.player.quests) ? state.player.quests : [];
+  const readyCount = quests.filter((q) => {
+    const def = getQuestDefinition(q.id);
+    return def && q.progress >= def.target;
+  }).length;
+  questsBadgeEl.hidden = readyCount === 0;
+  questsBadgeEl.textContent = String(readyCount);
+
+  if (questsOpen) {
+    renderQuestsList();
+  }
+
+  buildingNameEl.textContent = getTranslatedBuildingName(cabin.level);
+  buildingLevelEl.textContent = cabin.level;
+  if (canAfford && (!isOnProperty || activeRealm)) {
+    upgradeCostEl.textContent = t('readyGoHome', { cost: costText });
+  } else {
+    upgradeCostEl.textContent = costText;
+  }
+  upgradeBtn.textContent = getTranslatedUpgradeLabel(cabin.level);
+  upgradeBtn.disabled = !canAfford || !isOnProperty || Boolean(activeRealm);
+
+  gameTimerEl.textContent = timeLeft;
+  roundScoreEl.textContent = roundScore;
+  slideTimerEl.textContent = timeLeft;
+  slideScoreEl.textContent = roundScore;
+  lootTimerEl.textContent = timeLeft;
+  lootScoreEl.textContent = roundScore;
+  startLootBtn.disabled = roundActive || cooldownLeft > 0;
+  startLootBtn.textContent =
+    cooldownLeft > 0 ? t('cooldownBtn', { sec: cooldownLeft }) : t('startLootBtn');
+  startGameBtn.disabled = roundActive || cooldownLeft > 0;
+  startGameBtn.textContent =
+    cooldownLeft > 0 ? t('cooldownBtn', { sec: cooldownLeft }) : t('bonusSlideBtn');
+
+  if (gearShopOpen) {
+    renderGearShop();
+  }
+  if (casinoOpen) {
+    renderCasinoUI();
+  }
+
+  if (marketOpen) {
+    renderMarketTrades();
+  }
+  if (characterOpen) {
+    renderCharacterOptions();
+  }
+  if (decorOpen) {
+    renderDecorOptions();
+  }
+}
+
+// Tegner alle byttehandler inni Byttemarked-vinduet
+function ownsGear(gearId) {
+  return state.entitlements.some(
+    (entry) => entry.entitlementKey === gearId && entry.isActive !== false
+  );
+}
+
+function getEquipped() {
+  if (!state.player.equippedGear || typeof state.player.equippedGear !== 'object') {
+    state.player.equippedGear = {};
+  }
+  return state.player.equippedGear;
+}
+
+function getPetHunger() {
+  if (typeof state.player.petHunger !== 'number') {
+    state.player.petHunger = 100;
+  }
+  return Math.max(0, Math.min(100, state.player.petHunger));
+}
+
+function ownsPet(petId) {
+  if (!petId || petId === 'none') return true;
+  return ownsGear(`pet_${petId}`);
+}
+
+function getPetNoticeSeen() {
+  if (!Array.isArray(state.player.petNoticeSeen)) {
+    state.player.petNoticeSeen = [];
+  }
+  return state.player.petNoticeSeen;
+}
+
+function launchConfetti() {
+  if (!confettiLayerEl) return;
+  const colors = ['#ffd54f', '#ff5ee5', '#4ade80', '#38bdf8', '#fb7185', '#a78bfa', '#fb923c'];
+  const count = 36;
+
+  for (let i = 0; i < count; i += 1) {
+    const piece = document.createElement('span');
+    piece.className = 'confetti-piece';
+    piece.style.left = `${Math.random() * 100}%`;
+    piece.style.backgroundColor = colors[i % colors.length];
+    piece.style.setProperty('--drift-x', `${(Math.random() - 0.5) * 180}px`);
+    piece.style.animationDuration = `${1.8 + Math.random() * 1.2}s`;
+    piece.style.animationDelay = `${Math.random() * 0.35}s`;
+    confettiLayerEl.appendChild(piece);
+    setTimeout(() => piece.remove(), 3400);
+  }
+}
+
+function openPetUnlockModal(pet) {
+  if (!pet || pet.id === 'none' || ownsPet(pet.id)) return;
+  if (menuOpen) closeMenuModal();
+  if (questsOpen) closeQuestsModal();
+  if (characterOpen) closeCharacterModal();
+  if (decorOpen) closeDecorModal();
+  if (marketOpen) closeMarket();
+  if (gearShopOpen) closeGearShop();
+  if (npcOpen) closeNpcModal();
+  if (chatOpen) closeChat();
+
+  const coins = state.player.coins ?? 0;
+  const price = pet.priceCoins ?? 200;
+  const canAfford = coins >= price;
+  const petName = t(`pet_${pet.id}`);
+
+  petModalMode = 'unlock';
+  petModalPet = pet;
+  petModalOpen = true;
+  pressedKeys.clear();
+  updateMovement();
+
+  petModalIconEl.textContent = pet.icon;
+  petModalTitleEl.textContent = `Ny venn låst opp: ${petName}!`;
+  petModalTextEl.textContent = canAfford
+    ? `Gratulerer med nivå ${pet.requiredLevel}! Vil du kjøpe ${pet.icon} ${petName} for ${price} mynter?`
+    : `Gratulerer med nivå ${pet.requiredLevel}! ${pet.icon} ${petName} koster ${price} mynter (du mangler ${price - coins} mynter).`;
+  petModalBonusEl.textContent = `Bonus når mett: ${pet.bonusSummary}`;
+
+  petPrimaryBtn.textContent = `Kjøp nå (${price} mynter)`;
+  petPrimaryBtn.disabled = !canAfford;
+  petSecondaryBtn.hidden = false;
+  petSecondaryBtn.textContent = 'Kanskje senere';
+
+  petModalEl.hidden = false;
+  audio.playSfx('upgrade');
+  focusFirstInModal(petModalEl, canAfford ? petPrimaryBtn : petSecondaryBtn);
+}
+
+function openPetCelebrationModal(pet) {
+  if (gearShopOpen) closeGearShop();
+  if (characterOpen) closeCharacterModal();
+  if (menuOpen) closeMenuModal();
+  if (questsOpen) closeQuestsModal();
+  if (decorOpen) closeDecorModal();
+  if (marketOpen) closeMarket();
+  if (npcOpen) closeNpcModal();
+  if (chatOpen) closeChat();
+
+  const petName = t(`pet_${pet.id}`);
+
+  petModalMode = 'celebrate';
+  petModalPet = pet;
+  petModalOpen = true;
+  pressedKeys.clear();
+  updateMovement();
+
+  petModalIconEl.textContent = pet.icon;
+  petModalTitleEl.textContent = `Hurra! Du fikk en ${petName.toLowerCase()}! 🎉`;
+  petModalTextEl.textContent = `${pet.icon} ${petName} er nå med deg både i byen og på loot-turer! Husk å gi den mat i Utstyrsbutikken (U) for å holde den mett og glad.`;
+  petModalBonusEl.textContent = `Aktiv bonus: ${pet.bonusSummary}`;
+
+  petPrimaryBtn.textContent = 'Hurra! (Enter)';
+  petPrimaryBtn.disabled = false;
+  petSecondaryBtn.hidden = true;
+
+  petModalEl.hidden = false;
+  launchConfetti();
+  world.celebratePet();
+  audio.playSfx('upgrade');
+  setTimeout(() => audio.playSfx('chest'), 260);
+  focusFirstInModal(petModalEl, petPrimaryBtn);
+}
+
+async function closePetModal(dismissed = false) {
+  const pet = petModalPet;
+  const mode = petModalMode;
+  petModalOpen = false;
+  petModalEl.hidden = true;
+  petModalPet = null;
+
+  if (dismissed && mode === 'unlock' && pet) {
+    const seen = getPetNoticeSeen();
+    if (!seen.includes(pet.id)) {
+      seen.push(pet.id);
+      await savePlayer(state.player);
+    }
+    setStatus(`Du kan kjøpe ${pet.icon} ${t(`pet_${pet.id}`)} når du vil i Utstyrsbutikken (U)!`);
+  }
+}
+
+async function buyPet(pet) {
+  if (!pet || pet.id === 'none' || ownsPet(pet.id)) return;
+  const level = state.player.level ?? 1;
+  const coins = state.player.coins ?? 0;
+  const price = pet.priceCoins ?? 200;
+
+  if (level < pet.requiredLevel) {
+    setStatus(`Du låser opp ${pet.icon} ${t(`pet_${pet.id}`)} ved nivå ${pet.requiredLevel}.`);
+    return;
+  }
+  if (coins < price) {
+    setStatus(`Du trenger ${price - coins} mynter til for å kjøpe ${pet.icon} ${t(`pet_${pet.id}`)}.`);
+    return;
+  }
+
+  state.player.coins = coins - price;
+  state.entitlements = await grantEntitlement(`pet_${pet.id}`, 'shop');
+  state.player.activePet = pet.id;
+  state.player.petHunger = 100;
+
+  const seen = getPetNoticeSeen();
+  if (!seen.includes(pet.id)) seen.push(pet.id);
+  if (pendingPetOfferId === pet.id) pendingPetOfferId = null;
+
+  syncGearAndPet();
+  setStatus(`Hurra! Du kjøpte ${pet.icon} ${t(`pet_${pet.id}`)}!`);
+  render();
+  await savePlayer(state.player);
+  openPetCelebrationModal(pet);
+}
+
+function maybeShowPendingPetOffer() {
+  if (activeRealm || petModalOpen || lootSummaryOpen || fishModalOpen || !pendingPetOfferId) return;
+  const pet = PETS.find((p) => p.id === pendingPetOfferId);
+  pendingPetOfferId = null;
+  if (pet && !ownsPet(pet.id)) {
+    openPetUnlockModal(pet);
+  }
+}
+
+function getCurrentActivePet() {
+  const level = state.player.level ?? 1;
+  const chosenPetId = state.player.activePet || 'none';
+  const pet = PETS.find((p) => p.id === chosenPetId);
+  if (pet && pet.id !== 'none' && level >= pet.requiredLevel && ownsPet(pet.id)) {
+    return pet;
+  }
+  return null;
+}
+
+function getActivePetBonus() {
+  const pet = getCurrentActivePet();
+  return getPetBonus(pet ? pet.id : 'none', getPetHunger());
+}
+
+function syncGearAndPet() {
+  const equipped = getEquipped();
+  world.setPlayerEquipped(equipped, getEquippedSpeedMultiplier(equipped.feet));
+
+  const pet = getCurrentActivePet();
+  world.setActivePet(pet ? pet.id : 'none');
+}
+
+async function buyPetFood(food) {
+  const pet = getCurrentActivePet();
+  if (!pet) {
+    setStatus('Du må låse opp og velge et kjæledyr først (Katt Nv 10 / Hund Nv 20).');
+    return;
+  }
+  const coins = state.player.coins ?? 0;
+  if (coins < food.priceCoins) {
+    setStatus('Du trenger litt flere mynter til kjæledyrmat.');
+    return;
+  }
+
+  state.player.coins = coins - food.priceCoins;
+  state.player.petHunger = Math.min(100, getPetHunger() + food.restoreHunger);
+  audio.playSfx('collect');
+  setStatus(
+    t('msgFedPet', {
+      pet: `${pet.icon} ${t(`pet_${pet.id}`)}`,
+      food: t(`food_${food.id}`),
+      hunger: Math.round(state.player.petHunger),
+    })
+  );
+  render();
+  renderGearShop();
+  await savePlayer(state.player);
+}
+
+function renderGearShop() {
+  gearShopListEl.innerHTML = '';
+  const equipped = getEquipped();
+  const coins = state.player.coins ?? 0;
+
+  const playerLevel = state.player.level ?? 1;
+
+  for (const item of GEAR_ITEMS) {
+    const owned = ownsGear(item.id);
+    const isEquipped = equipped[item.slot] === item.id;
+    const reqLevel = item.requiredLevel || 1;
+    const levelLocked = !owned && playerLevel < reqLevel;
+    const itemName = t(`gear_${item.id}`);
+
+    const row = document.createElement('div');
+    row.className = levelLocked ? 'trade-row is-future' : 'trade-row';
+
+    const info = document.createElement('div');
+    info.className = 'trade-info';
+
+    const title = document.createElement('div');
+    title.className = 'trade-title';
+    title.textContent = `${item.icon} ${itemName}`;
+
+    const detail = document.createElement('div');
+    detail.className = 'trade-detail';
+    detail.textContent = owned
+      ? t('ownedTag')
+      : levelLocked
+        ? `🔒 Nv ${reqLevel} · ${t('priceTag', { price: item.priceCoins })}`
+        : t('priceTag', { price: item.priceCoins });
+
+    info.append(title, detail);
+    row.appendChild(info);
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    if (owned) {
+      btn.textContent = isEquipped ? t('unequipBtn') : t('equipBtn');
+      btn.className = isEquipped ? 'close-btn' : '';
+      btn.addEventListener('click', () => toggleEquipGear(item));
+    } else if (levelLocked) {
+      btn.textContent = `🔒 Nv ${reqLevel}`;
+      btn.disabled = true;
+    } else {
+      btn.textContent = t('buyBtn', { price: item.priceCoins });
+      btn.disabled = coins < item.priceCoins;
+      btn.addEventListener('click', () => buyGearItem(item));
+    }
+    row.appendChild(btn);
+
+    gearShopListEl.appendChild(row);
+  }
+
+  // Kjæledyr-seksjon i Utstyrsbutikken (velg selv om du vil kjøpe Katt / Hund!)
+  const petShopHeading = document.createElement('div');
+  petShopHeading.className = 'option-label';
+  petShopHeading.style.marginTop = '8px';
+  petShopHeading.textContent = t('petsLabel');
+  gearShopListEl.appendChild(petShopHeading);
+
+  const chosenPetId = state.player.activePet || 'none';
+  for (const pet of PETS) {
+    if (pet.id === 'none') continue;
+    const unlocked = playerLevel >= pet.requiredLevel;
+    const owned = ownsPet(pet.id);
+    const isActive = owned && chosenPetId === pet.id;
+    const petName = t(`pet_${pet.id}`);
+
+    const row = document.createElement('div');
+    row.className = unlocked || owned ? 'trade-row' : 'trade-row is-future';
+
+    const info = document.createElement('div');
+    info.className = 'trade-info';
+
+    const title = document.createElement('div');
+    title.className = 'trade-title';
+    title.textContent = `${pet.icon} ${petName}`;
+
+    const detail = document.createElement('div');
+    detail.className = 'trade-detail';
+    detail.textContent = owned
+      ? `${t('ownedTag')} · ${pet.bonusSummary}`
+      : unlocked
+        ? `${t('priceTag', { price: pet.priceCoins })} · ${pet.bonusSummary}`
+        : `🔒 Nv ${pet.requiredLevel} · ${t('priceTag', { price: pet.priceCoins })}`;
+
+    info.append(title, detail);
+    row.appendChild(info);
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    if (owned) {
+      btn.textContent = isActive ? 'Aktiv' : 'Ta med';
+      btn.className = isActive ? 'close-btn' : '';
+      btn.addEventListener('click', async () => {
+        state.player.activePet = isActive ? 'none' : pet.id;
+        syncGearAndPet();
+        renderGearShop();
+        await savePlayer(state.player);
+      });
+    } else if (!unlocked) {
+      btn.textContent = `🔒 Nv ${pet.requiredLevel}`;
+      btn.disabled = true;
+    } else {
+      btn.textContent = t('buyBtn', { price: pet.priceCoins });
+      btn.disabled = coins < pet.priceCoins;
+      btn.addEventListener('click', () => buyPet(pet));
+    }
+    row.appendChild(btn);
+
+    gearShopListEl.appendChild(row);
+  }
+
+  // Kjæledyrmat-seksjon i Utstyrsbutikken
+  const activePet = getCurrentActivePet();
+  const hunger = getPetHunger();
+  const foodHeading = document.createElement('div');
+  foodHeading.className = 'option-label';
+  foodHeading.style.marginTop = '8px';
+  foodHeading.textContent = activePet
+    ? t('petFoodTitle', {
+        pet: `${activePet.icon} ${t(`pet_${activePet.id}`)}`,
+        hunger: Math.round(hunger),
+      })
+    : t('petFoodLocked');
+  gearShopListEl.appendChild(foodHeading);
+
+  for (const food of PET_FOOD_ITEMS) {
+    const foodName = t(`food_${food.id}`);
+    const row = document.createElement('div');
+    row.className = activePet ? 'trade-row' : 'trade-row is-future';
+
+    const info = document.createElement('div');
+    info.className = 'trade-info';
+
+    const title = document.createElement('div');
+    title.className = 'trade-title';
+    title.textContent = `${food.icon} ${foodName}`;
+
+    const detail = document.createElement('div');
+    detail.className = 'trade-detail';
+    detail.textContent = `+${food.restoreHunger}% · ${t('priceTag', { price: food.priceCoins })}`;
+
+    info.append(title, detail);
+    row.appendChild(info);
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = t('feedBtn', { price: food.priceCoins });
+    btn.disabled = !activePet || coins < food.priceCoins || hunger >= 100;
+    btn.addEventListener('click', () => buyPetFood(food));
+    row.appendChild(btn);
+
+    gearShopListEl.appendChild(row);
+  }
+
+  // Tomtepynt & møbler som kan kjøpes for mynter i Utstyrsbutikken
+  const isNo = document.documentElement.lang === 'no';
+  const decorHeading = document.createElement('div');
+  decorHeading.className = 'option-label';
+  decorHeading.style.marginTop = '10px';
+  decorHeading.textContent = isNo ? 'Pynt til din tomt' : 'Decor for your plot';
+  gearShopListEl.appendChild(decorHeading);
+
+  const placedList = getPropertyDecor();
+  for (const dItem of DECOR_ITEMS) {
+    if (dItem.free) continue;
+    const owned = ownsDecor(dItem.id);
+    const placed = placedList.includes(dItem.id);
+    const reqLevel = dItem.requiredLevel || 1;
+    const levelLocked = !owned && playerLevel < reqLevel;
+    const dName = `${dItem.icon} ${isNo ? dItem.nameNo : dItem.nameEn}`;
+
+    const row = document.createElement('div');
+    row.className = levelLocked ? 'trade-row is-future' : 'trade-row';
+
+    const info = document.createElement('div');
+    info.className = 'trade-info';
+
+    const title = document.createElement('div');
+    title.className = 'trade-title';
+    title.textContent = dName;
+
+    const detail = document.createElement('div');
+    detail.className = 'trade-detail';
+    detail.textContent = owned
+      ? t('ownedTag')
+      : levelLocked
+        ? `🔒 Nv ${reqLevel} · ${t('priceTag', { price: dItem.priceCoins })}`
+        : t('priceTag', { price: dItem.priceCoins });
+
+    info.append(title, detail);
+    row.appendChild(info);
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    if (owned) {
+      btn.textContent = placed ? t('decorOn') : t('decorOff');
+      btn.className = placed ? 'close-btn' : '';
+      btn.addEventListener('click', () => toggleDecorItem(dItem));
+    } else if (levelLocked) {
+      btn.textContent = `🔒 Nv ${reqLevel}`;
+      btn.disabled = true;
+    } else {
+      btn.textContent = t('buyBtn', { price: dItem.priceCoins });
+      btn.disabled = coins < dItem.priceCoins;
+      btn.addEventListener('click', () => buyDecorItem(dItem));
+    }
+    row.appendChild(btn);
+
+    gearShopListEl.appendChild(row);
+  }
+
+  // Fremtidig LT-prestisje (kun forhåndsvisning – ingen betaling koblet på ennå)
+  const ltHeading = document.createElement('div');
+  ltHeading.className = 'option-label';
+  ltHeading.style.marginTop = '10px';
+  ltHeading.textContent = isNo
+    ? 'Eksklusivt med LootCoin (LT) – kommer senere'
+    : 'LootCoin (LT) Exclusives – coming later';
+  gearShopListEl.appendChild(ltHeading);
+
+  for (const ltItem of LT_PRESTIGE_PREVIEW) {
+    const row = document.createElement('div');
+    row.className = 'trade-row is-future';
+
+    const info = document.createElement('div');
+    info.className = 'trade-info';
+
+    const title = document.createElement('div');
+    title.className = 'trade-title';
+    title.textContent = `${ltItem.icon} ${isNo ? ltItem.nameNo : ltItem.nameEn}`;
+
+    const detail = document.createElement('div');
+    detail.className = 'trade-detail';
+    detail.textContent = isNo ? 'Kun kosmetisk · Kommer med LT' : 'Cosmetic only · Coming with LT';
+
+    info.append(title, detail);
+    row.appendChild(info);
+
+    const badge = document.createElement('span');
+    badge.className = 'trade-badge';
+    badge.textContent = 'LT';
+    row.appendChild(badge);
+
+    gearShopListEl.appendChild(row);
+  }
+}
+
+async function buyGearItem(item) {
+  const coins = state.player.coins ?? 0;
+  const playerLevel = state.player.level ?? 1;
+  if (ownsGear(item.id) || coins < item.priceCoins || playerLevel < (item.requiredLevel || 1)) {
+    setStatus(t('msgNeedResources'));
+    return;
+  }
+
+  state.player.coins = coins - item.priceCoins;
+  state.entitlements = await grantEntitlement(item.id, 'shop');
+  getEquipped()[item.slot] = item.id;
+
+  syncGearAndPet();
+  audio.playSfx('upgrade');
+  setStatus(t('msgBoughtGear', { item: `${item.icon} ${t(`gear_${item.id}`)}` }));
+  render();
+  renderGearShop();
+  await savePlayer(state.player);
+}
+
+async function toggleEquipGear(item) {
+  const equipped = getEquipped();
+  if (equipped[item.slot] === item.id) {
+    delete equipped[item.slot];
+    setStatus(t('msgUnequippedGear', { item: t(`gear_${item.id}`) }));
+  } else {
+    equipped[item.slot] = item.id;
+    setStatus(t('msgEquippedGear', { item: `${item.icon} ${t(`gear_${item.id}`)}` }));
+  }
+  syncGearAndPet();
+  renderGearShop();
+  await savePlayer(state.player);
+}
+
+function openGearShop() {
+  if (activeRealm) return;
+  if (menuOpen) closeMenuModal();
+  if (questsOpen) closeQuestsModal();
+  if (characterOpen) closeCharacterModal();
+  if (marketOpen) closeMarket();
+  if (chatOpen) closeChat();
+  gearShopOpen = true;
+  pressedKeys.clear();
+  updateMovement();
+  gearShopModalEl.hidden = false;
+  renderGearShop();
+  audio.playSfx('click');
+  focusFirstInModal(gearShopModalEl);
+}
+
+function closeGearShop() {
+  gearShopOpen = false;
+  gearShopModalEl.hidden = true;
+}
+
+function getHouseProfit() {
+  return Math.round(state.player.casinoHouseProfit ?? 0);
+}
+
+function renderCasinoUI() {
+  const coins = state.player.coins ?? 0;
+  casinoCoinsEl.textContent = coins;
+  const profit = getHouseProfit();
+  casinoHouseProfitEl.textContent = profit >= 0 ? `+${profit}` : String(profit);
+
+  casinoTabSlotsBtn.classList.toggle('is-active', casinoTab === 'slots');
+  casinoTabCoinBtn.classList.toggle('is-active', casinoTab === 'coin');
+  casinoSlotsViewEl.hidden = casinoTab !== 'slots';
+  casinoCoinViewEl.hidden = casinoTab !== 'coin';
+
+  casinoPickHeadsBtn.classList.toggle('is-active', casinoGuess === 'heads');
+  casinoPickTailsBtn.classList.toggle('is-active', casinoGuess === 'tails');
+
+  casinoBetsEl.innerHTML = '';
+  for (const amount of CASINO_BETS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = amount === casinoBet ? 'choice-btn is-active' : 'choice-btn';
+    btn.textContent = `${amount}`;
+    btn.disabled = casinoSpinning;
+    btn.addEventListener('click', () => {
+      casinoBet = amount;
+      renderCasinoUI();
+    });
+    casinoBetsEl.appendChild(btn);
+  }
+
+  casinoPlayBtn.textContent =
+    casinoTab === 'slots' ? `Spinn (${casinoBet} mynter)` : `Kast mynt (${casinoBet} mynter)`;
+  casinoPlayBtn.disabled = casinoSpinning || coins < casinoBet;
+}
+
+function openCasino() {
+  if (activeRealm) return;
+  if (menuOpen) closeMenuModal();
+  if (questsOpen) closeQuestsModal();
+  if (characterOpen) closeCharacterModal();
+  if (decorOpen) closeDecorModal();
+  if (marketOpen) closeMarket();
+  if (gearShopOpen) closeGearShop();
+  if (npcOpen) closeNpcModal();
+  if (chatOpen) closeChat();
+
+  casinoOpen = true;
+  pressedKeys.clear();
+  updateMovement();
+  casinoResultEl.className = 'casino-result';
+  casinoResultEl.textContent = 'Velg innsats og trykk Enter for å prøve lykken!';
+  casinoModalEl.hidden = false;
+  renderCasinoUI();
+  audio.playSfx('click');
+  focusFirstInModal(casinoModalEl, casinoPlayBtn);
+}
+
+function closeCasino() {
+  if (casinoSpinning) return;
+  casinoOpen = false;
+  casinoModalEl.hidden = true;
+}
+
+async function playCasinoRound() {
+  if (casinoSpinning) return;
+  const coins = state.player.coins ?? 0;
+  if (coins < casinoBet) {
+    casinoResultEl.className = 'casino-result is-loss';
+    casinoResultEl.textContent = 'Du har ikke nok mynter til denne innsatsen! Dra på loot-tur først.';
+    return;
+  }
+
+  casinoSpinning = true;
+  state.player.coins = coins - casinoBet;
+  casinoResultEl.className = 'casino-result';
+  casinoResultEl.textContent = casinoTab === 'slots' ? 'Hjulene snurrer...' : 'Mynten er i lufta...';
+  audio.playSfx('click');
+  render();
+
+  if (casinoTab === 'slots') {
+    const outcome = spinSlotMachine(casinoBet);
+    slotReelEls.forEach((el) => el.classList.add('is-spinning'));
+    const spinTimer = setInterval(() => {
+      slotReelEls.forEach((el) => {
+        if (el.classList.contains('is-spinning')) {
+          el.textContent = SLOT_SYMBOLS[Math.floor(Math.random() * SLOT_SYMBOLS.length)];
+        }
+      });
+    }, 75);
+
+    const stopAt = [480, 800, 1120];
+    stopAt.forEach((delay, idx) => {
+      setTimeout(() => {
+        slotReelEls[idx].classList.remove('is-spinning');
+        slotReelEls[idx].textContent = outcome.reels[idx];
+        audio.playSfx('click');
+      }, delay);
+    });
+
+    setTimeout(async () => {
+      clearInterval(spinTimer);
+      state.player.coins = (state.player.coins ?? 0) + outcome.payout;
+      state.player.casinoHouseProfit = getHouseProfit() - outcome.net;
+      casinoSpinning = false;
+
+      if (outcome.tier === 'mega' || outcome.tier === 'big') {
+        casinoResultEl.className = 'casino-result is-win';
+        casinoResultEl.textContent = `${outcome.message} (+${outcome.payout} mynter)`;
+        launchConfetti();
+        audio.playSfx('upgrade');
+        setTimeout(() => audio.playSfx('chest'), 220);
+      } else if (outcome.tier === 'win' || outcome.tier === 'push') {
+        casinoResultEl.className = 'casino-result is-win';
+        casinoResultEl.textContent = `${outcome.message} (+${outcome.payout} mynter)`;
+        audio.playSfx('coin');
+      } else {
+        casinoResultEl.className = 'casino-result is-loss';
+        casinoResultEl.textContent = `${outcome.message} (-${outcome.bet} mynter)`;
+      }
+
+      render();
+      focusFirstInModal(casinoModalEl, casinoPlayBtn);
+      await savePlayer(state.player);
+    }, 1220);
+    return;
+  }
+
+  // Myntkast (Krone / Mynt)
+  const outcome = flipCasinoCoin(casinoBet, casinoGuess);
+  casinoCoinFaceEl.classList.add('is-spinning');
+  setTimeout(async () => {
+    casinoCoinFaceEl.classList.remove('is-spinning');
+    casinoCoinFaceEl.textContent = outcome.resultSide === 'heads' ? '👑' : '🪙';
+    state.player.coins = (state.player.coins ?? 0) + outcome.payout;
+    state.player.casinoHouseProfit = getHouseProfit() - outcome.net;
+    casinoSpinning = false;
+
+    if (outcome.won) {
+      casinoResultEl.className = 'casino-result is-win';
+      casinoResultEl.textContent = outcome.message;
+      audio.playSfx('coin');
+    } else {
+      casinoResultEl.className = 'casino-result is-loss';
+      casinoResultEl.textContent = `${outcome.message} (-${outcome.bet} mynter)`;
+    }
+
+    render();
+    focusFirstInModal(casinoModalEl, casinoPlayBtn);
+    await savePlayer(state.player);
+  }, 760);
+}
+
+function renderMarketTrades() {
+  marketTradesEl.innerHTML = '';
+
+  for (const trade of MARKET_TRADES) {
+    const row = document.createElement('div');
+    row.className = trade.available ? 'trade-row' : 'trade-row is-future';
+
+    const info = document.createElement('div');
+    info.className = 'trade-info';
+
+    const title = document.createElement('div');
+    title.className = 'trade-title';
+    title.textContent = trade.title;
+
+    const detail = document.createElement('div');
+    detail.className = 'trade-detail';
+    detail.textContent = `${t('giveLabel')} ${formatResourceBundle(trade.give)} → ${t('getLabel')} ${formatResourceBundle(trade.receive)}`;
+
+    info.append(title, detail);
+    row.appendChild(info);
+
+    if (trade.available) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = t('tradeBtn');
+      btn.disabled = !canAffordTrade(trade, state.inventory);
+      btn.addEventListener('click', () => executeTrade(trade));
+      row.appendChild(btn);
+    } else {
+      const badge = document.createElement('span');
+      badge.className = 'trade-badge';
+      badge.textContent = t('comingSoon');
+      row.appendChild(badge);
+    }
+
+    marketTradesEl.appendChild(row);
+  }
+}
+
+function openMarket() {
+  if (activeRealm) return;
+  marketOpen = true;
+  pressedKeys.clear();
+  updateMovement();
+  marketModalEl.hidden = false;
+  renderMarketTrades();
+  focusFirstInModal(marketModalEl);
+}
+
+function closeMarket() {
+  marketOpen = false;
+  marketModalEl.hidden = true;
+}
+
+function ensureQuests() {
+  if (!Array.isArray(state.player.quests) || state.player.quests.length === 0) {
+    state.player.quests = createDefaultQuests();
+  }
+  return state.player.quests;
+}
+
+function grantXp(amount, deferPetOffer = false) {
+  if (!amount || amount <= 0) return false;
+  const petBonus = getActivePetBonus();
+  const adjusted = Math.round(amount * petBonus.xpMultiplier);
+  state.player.level = state.player.level ?? 1;
+  state.player.xp = (state.player.xp ?? 0) + adjusted;
+
+  let leveledUp = false;
+  while (state.player.xp >= getXpForNextLevel(state.player.level)) {
+    state.player.xp -= getXpForNextLevel(state.player.level);
+    state.player.level += 1;
+    leveledUp = true;
+  }
+
+  if (leveledUp) {
+    const title = getTranslatedPlayerTitle(state.player.level);
+    audio.playSfx('upgrade');
+    const newlyUnlockedPet = PETS.find(
+      (p) => p.id !== 'none' && p.requiredLevel === state.player.level && !ownsPet(p.id)
+    );
+    if (newlyUnlockedPet) {
+      pendingPetOfferId = newlyUnlockedPet.id;
+      setStatus(
+        `Nivå ${state.player.level} (${title})! ${newlyUnlockedPet.icon} ${newlyUnlockedPet.name} er nå tilgjengelig – du kan kjøpe den for ${newlyUnlockedPet.priceCoins} mynter!`
+      );
+      if (!activeRealm && !deferPetOffer) {
+        maybeShowPendingPetOffer();
+      }
+    } else {
+      setStatus(t('msgLevelUp', { title, level: state.player.level }));
+    }
+  }
+  return leveledUp;
+}
+
+function trackQuestEvent(eventType, amount = 1) {
+  const quests = ensureQuests();
+  let changed = false;
+
+  for (const q of quests) {
+    const def = getQuestDefinition(q.id);
+    if (!def || def.eventType !== eventType) continue;
+    if (q.progress < def.target) {
+      q.progress = Math.min(def.target, q.progress + amount);
+      changed = true;
+    }
+  }
+
+  if (changed) {
+    render();
+  }
+}
+
+async function claimQuestReward(questIndex) {
+  const quests = ensureQuests();
+  const q = quests[questIndex];
+  const def = q ? getQuestDefinition(q.id) : null;
+  if (!q || !def || q.progress < def.target) return;
+
+  state.player.coins = (state.player.coins ?? 0) + def.rewardCoins;
+  const leveledUp = grantXp(def.rewardXp);
+
+  const activeIds = quests.map((item) => item.id);
+  quests[questIndex] = pickReplacementQuest(activeIds);
+
+  audio.playSfx('chest');
+  if (!leveledUp) {
+    setStatus(`Oppdrag fullført! +${def.rewardXp} XP og +${def.rewardCoins} mynter!`);
+  }
+  render();
+  await savePlayer(state.player);
+}
+
+function renderQuestsList() {
+  const quests = ensureQuests();
+  questsListEl.innerHTML = '';
+
+  quests.forEach((q, index) => {
+    const def = getQuestDefinition(q.id);
+    if (!def) return;
+
+    const done = q.progress >= def.target;
+    const pct = Math.min(100, Math.round((q.progress / def.target) * 100));
+
+    const row = document.createElement('div');
+    row.className = 'trade-row';
+
+    const info = document.createElement('div');
+    info.className = 'trade-info';
+    info.style.flex = '1';
+
+    const title = document.createElement('div');
+    title.className = 'trade-title';
+    title.textContent = t(`quest_${def.id}`);
+
+    const detail = document.createElement('div');
+    detail.className = 'trade-detail';
+    detail.textContent = `${q.progress} / ${def.target} · ${t('rewardPrefix')} +${def.rewardXp} XP, +${def.rewardCoins} ${t('coins').toLowerCase()}`;
+
+    const barWrap = document.createElement('div');
+    barWrap.className = 'quest-progress-wrap';
+    const barFill = document.createElement('div');
+    barFill.className = 'quest-progress-fill';
+    barFill.style.width = `${pct}%`;
+    barWrap.appendChild(barFill);
+
+    info.append(title, detail, barWrap);
+    row.appendChild(info);
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = done ? t('claimBtn') : t('inProgressBtn');
+    btn.disabled = !done;
+    btn.addEventListener('click', () => claimQuestReward(index));
+    row.appendChild(btn);
+
+    questsListEl.appendChild(row);
+  });
+}
+
+function openQuestsModal() {
+  if (menuOpen) closeMenuModal();
+  if (characterOpen) closeCharacterModal();
+  if (marketOpen) closeMarket();
+  if (chatOpen) closeChat();
+  questsOpen = true;
+  pressedKeys.clear();
+  updateMovement();
+  questsModalEl.hidden = false;
+  renderQuestsList();
+  audio.playSfx('click');
+  focusFirstInModal(questsModalEl);
+}
+
+function closeQuestsModal() {
+  questsOpen = false;
+  questsModalEl.hidden = true;
+}
+
+function getPropertyDecor() {
+  if (!Array.isArray(state.player.propertyDecor)) {
+    state.player.propertyDecor = [...DEFAULT_DECOR];
+  }
+  return state.player.propertyDecor;
+}
+
+function openDecorModal() {
+  if (menuOpen) closeMenuModal();
+  if (questsOpen) closeQuestsModal();
+  if (characterOpen) closeCharacterModal();
+  if (marketOpen) closeMarket();
+  if (gearShopOpen) closeGearShop();
+  if (chatOpen) closeChat();
+  decorOpen = true;
+  pressedKeys.clear();
+  updateMovement();
+  decorModalEl.hidden = false;
+  renderDecorOptions();
+  audio.playSfx('click');
+  focusFirstInModal(decorModalEl);
+}
+
+function closeDecorModal() {
+  decorOpen = false;
+  decorModalEl.hidden = true;
+}
+
+function ownsDecor(decorId) {
+  const def = DECOR_ITEMS.find((d) => d.id === decorId);
+  if (!def) return false;
+  if (def.free) return true;
+  return ownsGear(`decor_${decorId}`);
+}
+
+async function buyDecorItem(item) {
+  const coins = state.player.coins ?? 0;
+  const playerLevel = state.player.level ?? 1;
+  if (ownsDecor(item.id) || coins < item.priceCoins || playerLevel < (item.requiredLevel || 1)) {
+    setStatus(t('msgNeedResources'));
+    return;
+  }
+
+  state.player.coins = coins - item.priceCoins;
+  state.entitlements = await grantEntitlement(`decor_${item.id}`, 'shop');
+
+  const list = getPropertyDecor();
+  if (!list.includes(item.id)) {
+    list.push(item.id);
+  }
+  world.setPropertyDecor(list);
+
+  const isNo = document.documentElement.lang === 'no';
+  const itemName = `${item.icon} ${isNo ? item.nameNo : item.nameEn}`;
+  audio.playSfx('upgrade');
+  setStatus(t('msgBoughtGear', { item: itemName }));
+  render();
+  renderGearShop();
+  await savePlayer(state.player);
+}
+
+async function toggleDecorItem(item) {
+  if (!ownsDecor(item.id)) return;
+  const list = getPropertyDecor();
+  const isNo = document.documentElement.lang === 'no';
+  const itemName = `${item.icon} ${isNo ? item.nameNo : item.nameEn}`;
+  const idx = list.indexOf(item.id);
+  if (idx >= 0) {
+    list.splice(idx, 1);
+    setStatus(t('decorRemovedMsg', { item: itemName }));
+  } else {
+    list.push(item.id);
+    setStatus(t('decorPlacedMsg', { item: itemName }));
+    audio.playSfx('collect');
+  }
+  world.setPropertyDecor(list);
+  renderDecorOptions();
+  if (gearShopOpen) renderGearShop();
+  await savePlayer(state.player);
+}
+
+function renderDecorOptions() {
+  const active = getPropertyDecor();
+  const isNo = document.documentElement.lang === 'no';
+  decorListEl.innerHTML = '';
+
+  for (const item of DECOR_ITEMS) {
+    const owned = ownsDecor(item.id);
+    const placed = active.includes(item.id);
+    const row = document.createElement('div');
+    row.className = owned ? 'trade-row' : 'trade-row is-future';
+
+    const info = document.createElement('div');
+    info.className = 'trade-info';
+
+    const title = document.createElement('div');
+    title.className = 'trade-title';
+    title.textContent = `${item.icon} ${isNo ? item.nameNo : item.nameEn}`;
+
+    const detail = document.createElement('div');
+    detail.className = 'trade-detail';
+    detail.textContent = owned
+      ? item.free
+        ? t('decorFree')
+        : t('ownedTag')
+      : `${t('priceTag', { price: item.priceCoins })}`;
+
+    info.append(title, detail);
+    row.appendChild(info);
+
+    if (owned) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = placed ? t('decorOn') : t('decorOff');
+      btn.className = placed ? 'close-btn' : '';
+      btn.addEventListener('click', () => toggleDecorItem(item));
+      row.appendChild(btn);
+    } else {
+      const badge = document.createElement('span');
+      badge.className = 'trade-badge';
+      badge.textContent = isNo ? 'Kjøp i Utstyr (U)' : 'Buy at Gear (U)';
+      row.appendChild(badge);
+    }
+
+    decorListEl.appendChild(row);
+  }
+}
+
+function openMenuModal() {
+  if (decorOpen) closeDecorModal();
+  if (questsOpen) closeQuestsModal();
+  if (marketOpen) closeMarket();
+  if (characterOpen) closeCharacterModal();
+  if (chatOpen) closeChat();
+  menuOpen = true;
+  pressedKeys.clear();
+  updateMovement();
+  menuModalEl.hidden = false;
+  syncSettingsUI();
+  audio.playSfx('click');
+  focusFirstInModal(menuModalEl, resumeGameBtn);
+}
+
+function closeMenuModal() {
+  menuOpen = false;
+  menuModalEl.hidden = true;
+}
+
+function syncSettingsUI() {
+  const s = audio.getSettings();
+  musicToggleEl.checked = s.musicEnabled;
+  sfxToggleEl.checked = s.sfxEnabled;
+  const pct = Math.round(s.volume * 100);
+  volumeSliderEl.value = String(pct);
+  volumeValueEl.textContent = `${pct} %`;
+}
+
+async function saveAudioSettings(patch) {
+  audio.unlock();
+  audio.setSettings(patch);
+  state.player.settings = audio.getSettings();
+  syncSettingsUI();
+  await savePlayer(state.player);
+}
+
+function openCharacterModal() {
+  if (menuOpen) closeMenuModal();
+  if (marketOpen) closeMarket();
+  if (chatOpen) closeChat();
+  characterOpen = true;
+  pressedKeys.clear();
+  updateMovement();
+  characterModalEl.hidden = false;
+  renderCharacterOptions();
+  focusFirstInModal(characterModalEl);
+}
+
+function closeCharacterModal() {
+  characterOpen = false;
+  characterModalEl.hidden = true;
+}
+
+async function updateAppearance(patch) {
+  state.player.appearance = normalizeAppearance({
+    ...state.player.appearance,
+    ...patch,
+  });
+  world.setPlayerAppearance(state.player.appearance);
+  renderCharacterOptions();
+  await savePlayer(state.player);
+}
+
+function renderCharacterOptions() {
+  const current = normalizeAppearance(state.player.appearance);
+  characterOptionsEl.innerHTML = '';
+
+  const addSwatchGroup = (label, items, selectedId, key) => {
+    const group = document.createElement('div');
+    group.className = 'option-group';
+
+    const title = document.createElement('div');
+    title.className = 'option-label';
+    title.textContent = label;
+
+    const row = document.createElement('div');
+    row.className = 'choice-row';
+
+    for (const item of items) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = item.id === selectedId ? 'swatch-btn is-active' : 'swatch-btn';
+      btn.style.backgroundColor = item.hex;
+      btn.title = item.name;
+      btn.setAttribute('aria-label', `${label}: ${item.name}`);
+      btn.addEventListener('click', () => updateAppearance({ [key]: item.id }));
+      row.appendChild(btn);
+    }
+
+    group.append(title, row);
+    characterOptionsEl.appendChild(group);
+  };
+
+  const addChoiceGroup = (label, items, selectedId, key) => {
+    const group = document.createElement('div');
+    group.className = 'option-group';
+
+    const title = document.createElement('div');
+    title.className = 'option-label';
+    title.textContent = label;
+
+    const row = document.createElement('div');
+    row.className = 'choice-row';
+
+    for (const item of items) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = item.id === selectedId ? 'choice-btn is-active' : 'choice-btn';
+      btn.textContent = item.name;
+      btn.addEventListener('click', () => updateAppearance({ [key]: item.id }));
+      row.appendChild(btn);
+    }
+
+    group.append(title, row);
+    characterOptionsEl.appendChild(group);
+  };
+
+  addSwatchGroup(t('skinTone'), SKIN_TONES, current.skinTone, 'skinTone');
+  addChoiceGroup(t('gender'), GENDERS.map((g) => ({ ...g, name: t(g.id) })), current.gender, 'gender');
+  addChoiceGroup(t('outfit'), OUTFITS_BY_GENDER[current.gender], current.outfit, 'outfit');
+  addSwatchGroup(t('clothingColor'), CLOTHING_COLORS, current.clothingColor, 'clothingColor');
+  addChoiceGroup(t('hat'), HATS, current.hat, 'hat');
+
+  if (current.hat !== 'none') {
+    addSwatchGroup(t('hatColor'), HAT_COLORS, current.hatColor, 'hatColor');
+  }
+
+  // Kjæledyr (Katt ved nivå 10, Hund ved nivå 20)
+  const petGroup = document.createElement('div');
+  petGroup.className = 'option-group';
+  const petTitle = document.createElement('div');
+  petTitle.className = 'option-label';
+  petTitle.textContent = t('petsLabel');
+  const petRow = document.createElement('div');
+  petRow.className = 'choice-row';
+  const playerLevel = state.player.level ?? 1;
+  const activePetId = state.player.activePet || 'none';
+
+  for (const pet of PETS) {
+    const unlocked = playerLevel >= pet.requiredLevel;
+    const owned = ownsPet(pet.id);
+    const petName = t(`pet_${pet.id}`);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = owned && pet.id === activePetId ? 'choice-btn is-active' : 'choice-btn';
+
+    if (pet.id === 'none' || owned) {
+      btn.textContent = `${pet.icon} ${petName}`;
+      btn.addEventListener('click', async () => {
+        state.player.activePet = pet.id;
+        syncGearAndPet();
+        renderCharacterOptions();
+        await savePlayer(state.player);
+      });
+    } else if (!unlocked) {
+      btn.disabled = true;
+      btn.textContent = `🔒 ${petName} (Nv ${pet.requiredLevel})`;
+    } else {
+      const canAfford = (state.player.coins ?? 0) >= (pet.priceCoins ?? 200);
+      btn.disabled = !canAfford;
+      btn.textContent = `🛒 ${pet.icon} ${petName} (${pet.priceCoins})`;
+      btn.addEventListener('click', () => buyPet(pet));
+    }
+    petRow.appendChild(btn);
+  }
+  petGroup.append(petTitle, petRow);
+
+  // Vis metthet-linje når spilleren har et aktivt kjæledyr
+  const activePet = getCurrentActivePet();
+  if (activePet) {
+    const hunger = Math.round(getPetHunger());
+    const statusText =
+      hunger >= PET_HAPPY_THRESHOLD
+        ? t('hungerHappy', { icon: activePet.icon, hunger })
+        : t('hungerLow', { icon: activePet.icon, hunger });
+    const detail = document.createElement('div');
+    detail.className = 'trade-detail';
+    detail.textContent = statusText;
+
+    const barWrap = document.createElement('div');
+    barWrap.className = 'quest-progress-wrap';
+    const barFill = document.createElement('div');
+    barFill.className = 'quest-progress-fill';
+    barFill.style.width = `${hunger}%`;
+    barFill.style.background = hunger >= PET_HAPPY_THRESHOLD ? '#2f7d4d' : '#d9534f';
+    barWrap.appendChild(barFill);
+
+    petGroup.append(detail, barWrap);
+  }
+
+  characterOptionsEl.appendChild(petGroup);
+}
+
+function openChat() {
+  if (isOnProperty) {
+    setStatus('Du er på din egen tomt – gå ut i det offentlige rommet for å chatte.');
+    return;
+  }
+  if (activeRealm) {
+    setStatus('Chatten er bare åpen i det offentlige rommet.');
+    return;
+  }
+  if (marketOpen || gearShopOpen || casinoOpen || npcOpen || characterOpen || decorOpen || menuOpen || confirmSlideOpen || questsOpen || petModalOpen || lootSummaryOpen || fishModalOpen) return;
+
+  chatOpen = true;
+  pressedKeys.clear();
+  updateMovement();
+  chatBarEl.hidden = false;
+  chatInputEl.value = '';
+  chatInputEl.focus();
+}
+
+function closeChat() {
+  chatOpen = false;
+  chatBarEl.hidden = true;
+  chatInputEl.blur();
+}
+
+async function submitChat() {
+  const result = await sendChatMessage({
+    playerId: state.player.id,
+    displayName: state.player.displayName || 'Gjest',
+    text: chatInputEl.value,
+    zoneId: lastZoneId,
+    isOnProperty,
+    inMinigame: Boolean(activeRealm),
+  });
+
+  closeChat();
+
+  if (!result.ok && !result.empty && result.reason) {
+    setStatus(result.reason);
+  }
+}
+
+// Tegn chatboble når en melding sendes gjennom chat-tjenesten
+subscribeToChat((message) => {
+  world.showChatBubble(message.text, 6);
+});
+
+// Utfører en byttehandel og lagrer de oppdaterte ressursene i db.js
+async function executeTrade(trade) {
+  if (!canAffordTrade(trade, state.inventory)) {
+    setStatus('Du trenger litt flere ressurser for å gjøre dette byttet.');
+    return;
+  }
+
+  for (const [key, amount] of Object.entries(trade.give)) {
+    state.inventory[key] = (state.inventory[key] ?? 0) - amount;
+  }
+  for (const [key, amount] of Object.entries(trade.receive)) {
+    state.inventory[key] = (state.inventory[key] ?? 0) + amount;
+  }
+
+  setStatus(`Bytte fullført! Du fikk ${formatResourceBundle(trade.receive)}.`);
+  if (trade.receive.copper) {
+    trackQuestEvent('trade_copper', trade.receive.copper);
+  }
+  grantXp(10);
+  render();
+
+  await savePlayer(state.player);
+  for (const key of Object.keys({ ...trade.give, ...trade.receive })) {
+    await upsertInventoryItem(key, state.inventory[key]);
+  }
+}
+
+// Tegner de skattekistene spilleren ikke har åpnet ennå
+function syncSurprises() {
+  const opened = getOpenedChests();
+  const remaining = SURPRISE_SPOTS.filter((spot) => !opened.includes(spot.id));
+  world.setSurprises(remaining);
+}
+
+// Regner ut gangretning ut fra piltastene (og WASD hvis man vil)
+function updateMovement() {
+  let dx = 0;
+  let dz = 0;
+
+  if (pressedKeys.has('ArrowLeft') || pressedKeys.has('KeyA')) dx -= 1;
+  if (pressedKeys.has('ArrowRight') || pressedKeys.has('KeyD')) dx += 1;
+  if (pressedKeys.has('ArrowUp') || pressedKeys.has('KeyW')) dz -= 1;
+  if (pressedKeys.has('ArrowDown') || pressedKeys.has('KeyS')) dz += 1;
+
+  world.setMovement(dx, dz);
+}
+
+// Håndterer funn av en skjult skattekiste
+async function handleSurpriseFound(surprise) {
+  if (!surprise) return;
+
+  const opened = getOpenedChests();
+  if (opened.includes(surprise.id)) return;
+
+  opened.push(surprise.id);
+  const reward = surprise.reward;
+
+  state.inventory.wood += reward.wood;
+  state.inventory.stone += reward.stone;
+  state.player.coins = (state.player.coins ?? 0) + reward.coins;
+
+  setStatus(
+    `Skattekiste! +${reward.wood} tre, +${reward.stone} stein og +${reward.coins} mynter!`
+  );
+  trackQuestEvent('chest', 1);
+  grantXp(20);
+  audio.playSfx('chest');
+  render();
+
+  await upsertInventoryItem('wood', state.inventory.wood);
+  await upsertInventoryItem('stone', state.inventory.stone);
+  await savePlayer(state.player);
+}
+
+// Håndterer oppsamling av én ressurs
+async function handleCollected(result) {
+  if (!result) return;
+
+  if (result.surprise) {
+    await handleSurpriseFound(result.surprise);
+    return;
+  }
+
+  const type = result.type;
+  state.inventory[type] = (state.inventory[type] ?? 0) + 1;
+  roundScore += 1;
+
+  if (type === 'wood') {
+    roundWood += 1;
+    setStatus('+1 tre samlet!');
+  } else if (type === 'copper') {
+    roundCopper += 1;
+    setStatus('+1 kobber samlet!');
+  } else {
+    roundStone += 1;
+    setStatus('+1 stein samlet!');
+  }
+
+  audio.playSfx('collect');
+  render();
+
+  if (roundActive) {
+    spawnRandomResource();
+  }
+
+  await upsertInventoryItem(type, state.inventory[type]);
+}
+
+function spawnRandomResource() {
+  const roll = Math.random();
+  let type = 'stone';
+
+  if (activeRealm === 'quarry') {
+    // I Gruvedalen finner du masse stein og sjeldnere kobber
+    if (roll < 0.32) type = 'copper';
+    else if (roll < 0.85) type = 'stone';
+    else type = 'wood';
+  } else {
+    type = roll < 0.75 ? 'wood' : 'stone';
+  }
+
+  world.spawnResource(type);
+}
+
+// Starter eller gjenopptar nedtellingen på 30 sekunder mellom runder
+function startCooldown(seconds = COOLDOWN_SECONDS) {
+  if (cooldownTimerId) {
+    clearInterval(cooldownTimerId);
+    cooldownTimerId = null;
+  }
+
+  cooldownLeft = Math.max(0, Math.ceil(seconds));
+  render();
+
+  if (cooldownLeft <= 0) return;
+
+  cooldownTimerId = setInterval(() => {
+    cooldownLeft = Math.max(0, cooldownLeft - 1);
+    render();
+
+    if (cooldownLeft <= 0) {
+      clearInterval(cooldownTimerId);
+      cooldownTimerId = null;
+      if (!roundActive) {
+        setStatus('Klar for en ny reise! Trykk Space eller Start.');
+      }
+    }
+  }, 1000);
+}
+
+// Laster lagret fremgang fra db.js (eller lager en ny gjestespiller)
+async function loadGame() {
+  const defaults = createInitialState();
+
+  const savedPlayer = await getPlayer();
+  const savedInventory = await getInventory();
+  const savedBuildings = await getBuildings();
+  const savedEntitlements = await getEntitlements();
+
+  state = {
+    player: savedPlayer || defaults.player,
+    inventory: {
+      wood: savedInventory.wood ?? defaults.inventory.wood,
+      stone: savedInventory.stone ?? defaults.inventory.stone,
+      copper: savedInventory.copper ?? defaults.inventory.copper,
+    },
+    buildings: savedBuildings.length > 0 ? savedBuildings : defaults.buildings,
+    entitlements: savedEntitlements,
+  };
+
+  state.player.appearance = normalizeAppearance(state.player.appearance);
+  ensureQuests();
+
+  setLanguagePreference(state.player.language || 'auto');
+  applyStaticTranslations();
+
+  if (state.player.settings) {
+    audio.setSettings(state.player.settings);
+  }
+  syncSettingsUI();
+  audio.setMusicMode('adventure');
+
+  if (!savedPlayer) {
+    await savePlayer(state.player);
+    await upsertInventoryItem('wood', state.inventory.wood);
+    await upsertInventoryItem('stone', state.inventory.stone);
+    await upsertInventoryItem('copper', state.inventory.copper);
+    await saveBuilding(getCabin());
+  }
+
+  // Gjenoppta eventuell pause-nedtelling etter sidelasting
+  const remainingCooldown = state.player.nextMinigameAt
+    ? (state.player.nextMinigameAt - Date.now()) / 1000
+    : 0;
+  if (remainingCooldown > 0) {
+    startCooldown(remainingCooldown);
+  }
+
+  world.setPlayerAppearance(state.player.appearance);
+  syncGearAndPet();
+  syncNpcMarkers();
+  world.setCabinLevel(getCabin().level, false);
+  world.setPropertyDecor(getPropertyDecor());
+  syncSurprises();
+  render();
+
+  // Gi tydelig beskjed hvis spilleren allerede har låst opp et kjæledyr som ikke er kjøpt ennå
+  const seenNotices = getPetNoticeSeen();
+  const levelNow = state.player.level ?? 1;
+  const offerPet = PETS.find(
+    (p) => p.id !== 'none' && levelNow >= p.requiredLevel && !ownsPet(p.id) && !seenNotices.includes(p.id)
+  );
+  if (offerPet) {
+    openPetUnlockModal(offerPet);
+  }
+}
+
+// Oppgraderer boligen og låser opp nye områder når du når riktig nivå
+async function upgradeCabin() {
+  const cabin = getCabin();
+  const cost = getUpgradeCost(cabin.level);
+
+  if (
+    state.inventory.wood < cost.wood ||
+    state.inventory.stone < cost.stone ||
+    (state.inventory.copper ?? 0) < cost.copper
+  ) {
+    setStatus('Du trenger litt flere ressurser først.');
+    return;
+  }
+
+  if (!isOnProperty) {
+    setStatus('Gå tilbake til eiendommen din for å oppgradere!');
+    return;
+  }
+
+  const oldLevel = cabin.level;
+  state.inventory.wood -= cost.wood;
+  state.inventory.stone -= cost.stone;
+  state.inventory.copper = (state.inventory.copper ?? 0) - cost.copper;
+  cabin.level += 1;
+
+  world.setCabinLevel(cabin.level, true);
+  audio.playSfx('upgrade');
+
+  const newlyUnlocked = GATES.find(
+    (gate) => gate.requiredCabinLevel > oldLevel && gate.requiredCabinLevel <= cabin.level
+  );
+
+  const newName = getBuildingName(cabin.level).toLowerCase();
+
+  if (newlyUnlocked) {
+    const zoneName = getZoneById(newlyUnlocked.zoneId).name;
+    setStatus(`Hurra! Du har nå ${newName} (nivå ${cabin.level}) – porten til ${zoneName} er åpen!`);
+  } else {
+    setStatus(`Hurra! Du har nå ${newName} på nivå ${cabin.level}!`);
+  }
+
+  trackQuestEvent('upgrade', 1);
+  grantXp(35);
+  render();
+
+  await savePlayer(state.player);
+  await upsertInventoryItem('wood', state.inventory.wood);
+  await upsertInventoryItem('stone', state.inventory.stone);
+  await upsertInventoryItem('copper', state.inventory.copper);
+  await saveBuilding(cabin);
+}
+
+// Avslutter 2D-vannsklien, bytter tilbake til eventyrmusikk og starter 30 sek pause
+async function endMinigame() {
+  roundActive = false;
+  activeRealm = null;
+  clearInterval(timerId);
+  timerId = null;
+
+  slideGame.stop();
+  slideOverlayEl.hidden = true;
+  audio.setMusicMode('adventure');
+
+  state.player.nextMinigameAt = Date.now() + COOLDOWN_SECONDS * 1000;
+  startCooldown(COOLDOWN_SECONDS);
+
+  const parts = [];
+  if (roundWood > 0) parts.push(`${roundWood} tre`);
+  if (roundStone > 0) parts.push(`${roundStone} stein`);
+  if (roundCopper > 0) parts.push(`${roundCopper} kobber`);
+  if (roundCoins > 0) parts.push(`${roundCoins} mynter`);
+  const summary = parts.length > 0 ? parts.join(', ') : 'ingen ting denne gangen';
+
+  setStatus(`Ferdig i vannsklien! Du fikk ${summary}. Neste tur om ${COOLDOWN_SECONDS} sek.`);
+  trackQuestEvent('slide', 1);
+  grantXp(12);
+  render();
+
+  await savePlayer(state.player);
+  await recordMinigameScore('waterslide_3d', roundScore, ROUND_SECONDS * 1000);
+  maybeShowPendingPetOffer();
+}
+
+function openActivityConfirm(activity = 'loot', portalOverride = null) {
+  if (roundActive || confirmSlideOpen) return;
+
+  if (activity === 'loot') {
+    const portal = portalOverride || nearPortal;
+    if (!portal) {
+      const activeObj = getActiveNpcObjective();
+      if (activeObj && activeObj.kind === 'active') {
+        const qp = getPortalByDistrict(activeObj.district.id);
+        setStatus(`Gå bort til ${qp.icon} ${qp.name} (merket med P og stiplet linje på kartet) for å starte lootingen!`);
+      } else {
+        setStatus('Gå bort til en fysisk loot-portal (merket med P på kartet): Solenga, Gruvedalen eller Krystallskogen!');
+      }
+      audio.playSfx('click');
+      return;
+    }
+    selectedDistrictId = portal.districtId;
+  }
+
+  if (cooldownLeft > 0) {
+    setStatus(`Liten pause – neste runde er klar om ${cooldownLeft} sek.`);
+    return;
+  }
+
+  audio.unlock();
+  if (menuOpen) closeMenuModal();
+  if (questsOpen) closeQuestsModal();
+  if (characterOpen) closeCharacterModal();
+  if (marketOpen) closeMarket();
+  if (chatOpen) closeChat();
+  fishing.cancel();
+
+  pressedKeys.clear();
+  updateMovement();
+  pendingActivity = activity;
+
+  if (activity === 'loot') {
+    const activeDistrict = getDistrictById(selectedDistrictId);
+    confirmSlideTitleEl.textContent = `Gå inn i ${activeDistrict.icon} ${activeDistrict.name}?`;
+    confirmSlideSubEl.textContent = activeDistrict.description;
+    districtPickerEl.hidden = true;
+  } else {
+    confirmSlideTitleEl.textContent = t('confirmSlideTitle');
+    confirmSlideSubEl.textContent = t('confirmSlideSubShort');
+    districtPickerEl.hidden = true;
+  }
+
+  confirmSlideOpen = true;
+  confirmSlideModalEl.hidden = false;
+  audio.playSfx('click');
+}
+
+function closeSlideConfirm() {
+  confirmSlideOpen = false;
+  confirmSlideModalEl.hidden = true;
+}
+
+function confirmAndStartSlide() {
+  const chosen = pendingActivity;
+  closeSlideConfirm();
+  if (chosen === 'loot') {
+    startLootExpedition();
+  } else {
+    startMinigame();
+  }
+}
+
+// Starter en ny 20-sekunders runde i 3D-vannsklien med action-musikk
+function startMinigame() {
+  if (roundActive) return;
+
+  if (cooldownLeft > 0) {
+    setStatus(`Liten pause – neste runde er klar om ${cooldownLeft} sek.`);
+    return;
+  }
+
+  audio.unlock();
+  if (menuOpen) closeMenuModal();
+  if (characterOpen) closeCharacterModal();
+  if (marketOpen) closeMarket();
+  if (chatOpen) closeChat();
+  fishing.cancel();
+
+  pressedKeys.clear();
+  updateMovement();
+
+  roundActive = true;
+  activeRealm = 'slide';
+  timeLeft = ROUND_SECONDS;
+  roundScore = 0;
+  roundWood = 0;
+  roundStone = 0;
+  roundCopper = 0;
+  roundCoins = 0;
+  roundChests = 0;
+  roundXp = 0;
+  roundQuestItems = [];
+  roundLeveledUp = false;
+
+  slideOverlayEl.hidden = false;
+  slideComboEl.textContent = '1×';
+  audio.setMusicMode('action');
+  slideGame.start({ appearance: state.player.appearance });
+
+  setStatus('3D-vannsklie! ← → bytt bane · ↑ / Space hopp · ↓ dukk!');
+  render();
+
+  timerId = setInterval(() => {
+    timeLeft -= 1;
+    render();
+
+    if (timeLeft <= 0) {
+      endMinigame();
+    }
+  }, 1000);
+}
+
+// Oppdaterer minikartet og hvilket område du står i
+function updateHudLoop() {
+  const snapshot = world.getWorldSnapshot();
+  const npcStatuses = getNpcStatusMap();
+  const activeObjective = getActiveNpcObjective();
+  const targetPortalDistrictId =
+    !activeRealm && activeObjective && activeObjective.kind === 'active'
+      ? activeObjective.district.id
+      : null;
+  minimap.draw({ ...snapshot, npcStatuses, targetPortalDistrictId });
+
+  const activeLootQuestCount = getActiveQuestItemIds().length;
+  if (lootQuestBadgeEl) {
+    lootQuestBadgeEl.hidden = activeLootQuestCount === 0;
+    lootQuestBadgeEl.textContent = String(activeLootQuestCount);
+  }
+  if (minimapObjectiveEl) {
+    if (!activeRealm && activeObjective) {
+      minimapObjectiveEl.hidden = false;
+      minimapObjectiveEl.textContent = activeObjective.text;
+      minimapObjectiveEl.classList.toggle('is-ready', activeObjective.kind === 'ready');
+    } else {
+      minimapObjectiveEl.hidden = true;
+    }
+  }
+
+  const propertyChanged = snapshot.isOnProperty !== isOnProperty;
+  const marketChanged = snapshot.nearMarket !== nearMarket;
+  const gearChanged = snapshot.nearGearShop !== nearGearShop;
+  const casinoChanged = snapshot.nearCasino !== nearCasino;
+  const fishingChanged = snapshot.nearFishing !== nearFishing;
+  const prevPortalId = nearPortal ? nearPortal.id : null;
+  const nextPortalId = snapshot.nearPortal ? snapshot.nearPortal.id : null;
+  const prevNpcId = nearNpc ? nearNpc.id : null;
+  const nextNpcId = snapshot.nearNpc ? snapshot.nearNpc.id : null;
+  isOnProperty = snapshot.isOnProperty;
+  nearMarket = snapshot.nearMarket;
+  nearGearShop = snapshot.nearGearShop;
+  nearCasino = snapshot.nearCasino;
+  nearFishing = snapshot.nearFishing;
+  nearPortal = snapshot.nearPortal;
+  nearNpc = snapshot.nearNpc;
+
+  if (!nearFishing && fishing.getState() !== 'idle') {
+    fishing.cancel();
+  }
+
+  if (isOnProperty && chatOpen) {
+    closeChat();
+  }
+
+  if (activeRealm === 'loot') {
+    zoneNameEl.textContent = getDistrictById(selectedDistrictId).name;
+    const snap = lootWorld.getSnapshot();
+    if (lootRemainingEl) {
+      lootRemainingEl.textContent = snap.remainingCount;
+    }
+    if (lootObjectiveEl) {
+      const questItemOnMap = snap.items.find((it) => QUEST_ITEMS[it.type]);
+      if (questItemOnMap) {
+        const meta = QUEST_ITEMS[questItemOnMap.type];
+        lootObjectiveEl.hidden = false;
+        lootObjectiveEl.textContent = `Følg pilen: ${meta.icon} ${meta.name}`;
+      } else if (activeObjective && activeObjective.kind === 'ready') {
+        lootObjectiveEl.hidden = false;
+        lootObjectiveEl.textContent = `✓ Lever til ${activeObjective.npc.name}!`;
+      } else {
+        lootObjectiveEl.hidden = true;
+      }
+    }
+    drawLootMap();
+  } else if (activeRealm) {
+    zoneNameEl.textContent = t('slideName');
+  } else {
+    const currentPlaceName = snapshot.nearNpc
+      ? snapshot.nearNpc.name
+      : snapshot.nearPortal
+        ? snapshot.nearPortal.name
+        : snapshot.nearMarket
+          ? t('marketName')
+          : snapshot.nearGearShop
+            ? t('gearShopTitle')
+            : snapshot.nearCasino
+              ? 'Gullkasinoet'
+              : snapshot.nearFishing
+              ? t('fishingSpot')
+              : snapshot.isOnProperty
+                ? t('myProperty')
+                : getZoneDisplayName(snapshot.zone.id, snapshot.zone.name);
+    zoneNameEl.textContent = currentPlaceName;
+
+    if (nextNpcId && nextNpcId !== prevNpcId && !npcOpen && !roundActive) {
+      setStatus(`${nearNpc.icon} ${nearNpc.name}! Trykk Enter eller Space for å prate.`);
+    } else if (nextPortalId && nextPortalId !== prevPortalId && !confirmSlideOpen && !roundActive) {
+      setStatus(`${nearPortal.icon} ${nearPortal.name}! Trykk Enter eller Space for å starte lootingen!`);
+    } else if (marketChanged && nearMarket && !marketOpen && !roundActive) {
+      setStatus(t('msgMarketNear'));
+    } else if (gearChanged && nearGearShop && !gearShopOpen && !roundActive) {
+      setStatus(t('msgGearNear'));
+    } else if (casinoChanged && nearCasino && !casinoOpen && !roundActive) {
+      setStatus('🎰 Gullkasinoet! Trykk Enter eller Space (huset vinner alltid!).');
+    } else if (fishingChanged && nearFishing && !roundActive && fishing.getState() === 'idle') {
+      setStatus(t('msgFishingNear'));
+    } else if (snapshot.zone.id !== lastZoneId) {
+      lastZoneId = snapshot.zone.id;
+      if (!roundActive) {
+        setStatus(t('msgWelcomeZone', { zone: getZoneDisplayName(snapshot.zone.id, snapshot.zone.name) }));
+      }
+    }
+  }
+
+  if (propertyChanged) {
+    render();
+  }
+
+  requestAnimationFrame(updateHudLoop);
+}
+
+function getActiveModalEl() {
+  if (casinoOpen) return casinoModalEl;
+  if (fishModalOpen) return fishModalEl;
+  if (lootSummaryOpen) return lootSummaryModalEl;
+  if (petModalOpen) return petModalEl;
+  if (npcOpen) return npcModalEl;
+  if (marketOpen) return marketModalEl;
+  if (gearShopOpen) return gearShopModalEl;
+  if (questsOpen) return questsModalEl;
+  if (decorOpen) return decorModalEl;
+  if (characterOpen) return characterModalEl;
+  if (menuOpen) return menuModalEl;
+  return null;
+}
+
+function getModalFocusable(modalEl) {
+  if (!modalEl) return [];
+  return Array.from(
+    modalEl.querySelectorAll('button:not(:disabled), select:not(:disabled), input:not(:disabled)')
+  );
+}
+
+function focusFirstInModal(modalEl, preferredEl = null) {
+  requestAnimationFrame(() => {
+    if (!modalEl || modalEl.hidden) return;
+    if (preferredEl && !preferredEl.disabled) {
+      preferredEl.focus();
+      return;
+    }
+    const items = getModalFocusable(modalEl);
+    const primary = items.find((el) => !el.classList.contains('close-btn')) || items[0];
+    if (primary) primary.focus();
+  });
+}
+
+function moveFocusInModal(modalEl, step) {
+  const items = getModalFocusable(modalEl);
+  if (items.length === 0) return;
+  const currentIdx = items.indexOf(document.activeElement);
+  const nextIdx =
+    currentIdx === -1
+      ? step > 0
+        ? 0
+        : items.length - 1
+      : (currentIdx + step + items.length) % items.length;
+  items[nextIdx].focus();
+}
+
+function tryInteractNearby() {
+  // Sjekk først om du står rett ved en hemmelig skattekiste
+  const surprise = world.collectNearestSurprise();
+  if (surprise) {
+    handleSurpriseFound(surprise);
+    return true;
+  }
+
+  // Sjekk om du står ved en person i byen for å prate/levere oppdrag
+  if (!roundActive && nearNpc) {
+    openNpcModal(nearNpc);
+    return true;
+  }
+
+  // Sjekk om du står ved Byttemarkedet eller Utstyrsbutikken på torget
+  if (!roundActive && nearMarket) {
+    openMarket();
+    return true;
+  }
+
+  if (!roundActive && nearGearShop) {
+    openGearShop();
+    return true;
+  }
+
+  if (!roundActive && nearCasino) {
+    openCasino();
+    return true;
+  }
+
+  if (!roundActive && nearPortal) {
+    openActivityConfirm('loot', nearPortal);
+    return true;
+  }
+
+  // Sjekk om du står på bryggen i Byparken for å fiske
+  if (!roundActive && nearFishing) {
+    audio.unlock();
+    fishing.interact();
+    return true;
+  }
+
+  return false;
+}
+
+// Tastaturstyring (piltaster + WASD + Space + Enter for handling/menyer/chat + Escape)
+window.addEventListener('keydown', (event) => {
+  if (chatOpen) {
+    if (event.code === 'Escape') {
+      event.preventDefault();
+      closeChat();
+    }
+    return;
+  }
+
+  if (confirmSlideOpen) {
+    if (event.code === 'Enter' && !event.repeat) {
+      event.preventDefault();
+      confirmAndStartSlide();
+    } else if (
+      pendingActivity === 'loot' &&
+      (event.code === 'ArrowLeft' || event.code === 'ArrowRight' || event.code === 'KeyA' || event.code === 'KeyD')
+    ) {
+      event.preventDefault();
+      const idx = LOOT_DISTRICTS.findIndex((d) => d.id === selectedDistrictId);
+      const step = event.code === 'ArrowLeft' || event.code === 'KeyA' ? -1 : 1;
+      const nextIdx = (idx + step + LOOT_DISTRICTS.length) % LOOT_DISTRICTS.length;
+      const nextDistrict = LOOT_DISTRICTS[nextIdx];
+      selectedDistrictId = nextDistrict.id;
+      confirmSlideSubEl.textContent = nextDistrict.description;
+      renderDistrictPicker();
+    } else if (event.code === 'Escape') {
+      event.preventDefault();
+      closeSlideConfirm();
+    }
+    return;
+  }
+
+  if (event.code === 'Escape' && casinoOpen) {
+    event.preventDefault();
+    closeCasino();
+    return;
+  }
+
+  if (event.code === 'Escape' && fishModalOpen) {
+    event.preventDefault();
+    closeFishModal();
+    return;
+  }
+
+  if (event.code === 'Escape' && lootSummaryOpen) {
+    event.preventDefault();
+    closeLootSummaryModal();
+    return;
+  }
+
+  if (event.code === 'Escape' && petModalOpen) {
+    event.preventDefault();
+    closePetModal(petModalMode === 'unlock');
+    return;
+  }
+
+  if (event.code === 'Escape' && questsOpen) {
+    event.preventDefault();
+    closeQuestsModal();
+    return;
+  }
+
+  if (event.code === 'Escape' && menuOpen) {
+    event.preventDefault();
+    closeMenuModal();
+    return;
+  }
+
+  if (event.code === 'Escape' && npcOpen) {
+    event.preventDefault();
+    closeNpcModal();
+    return;
+  }
+
+  if (event.code === 'Escape' && decorOpen) {
+    event.preventDefault();
+    closeDecorModal();
+    return;
+  }
+
+  if (event.code === 'Escape' && characterOpen) {
+    event.preventDefault();
+    closeCharacterModal();
+    return;
+  }
+
+  if (event.code === 'Escape' && gearShopOpen) {
+    event.preventDefault();
+    closeGearShop();
+    return;
+  }
+
+  if (event.code === 'Escape' && marketOpen) {
+    event.preventDefault();
+    closeMarket();
+    return;
+  }
+
+  const activeModal = getActiveModalEl();
+  if (activeModal) {
+    const activeEl = document.activeElement;
+    const inSelect = activeEl && activeEl.tagName === 'SELECT';
+    const inRange = activeEl && activeEl.tagName === 'INPUT' && activeEl.type === 'range';
+
+    if (!inSelect && !inRange) {
+      if (event.code === 'ArrowDown' || event.code === 'ArrowRight') {
+        event.preventDefault();
+        moveFocusInModal(activeModal, 1);
+        return;
+      }
+      if (event.code === 'ArrowUp' || event.code === 'ArrowLeft') {
+        event.preventDefault();
+        moveFocusInModal(activeModal, -1);
+        return;
+      }
+    }
+
+    if (event.code === 'Space' && !event.repeat && fishModalOpen) {
+      event.preventDefault();
+      closeFishModal();
+      return;
+    }
+
+    if (event.code === 'Enter' && !event.repeat) {
+      if (npcOpen) {
+        event.preventDefault();
+        if (activeEl === closeNpcBtn) {
+          closeNpcModal();
+        } else if (!npcActionBtn.disabled) {
+          handleNpcAction();
+        } else {
+          closeNpcModal();
+        }
+        return;
+      }
+
+      if (activeEl && activeModal.contains(activeEl) && activeEl.tagName === 'BUTTON' && !activeEl.disabled) {
+        event.preventDefault();
+        activeEl.click();
+        return;
+      }
+
+      if (activeEl && activeModal.contains(activeEl) && activeEl.tagName === 'INPUT' && activeEl.type === 'checkbox') {
+        event.preventDefault();
+        activeEl.click();
+        return;
+      }
+
+      if (questsOpen) {
+        event.preventDefault();
+        const quests = ensureQuests();
+        const readyIdx = quests.findIndex((q) => {
+          const def = getQuestDefinition(q.id);
+          return def && q.progress >= def.target;
+        });
+        if (readyIdx >= 0) {
+          claimQuestReward(readyIdx);
+        } else {
+          closeQuestsModal();
+        }
+        return;
+      }
+
+      if (menuOpen) {
+        event.preventDefault();
+        closeMenuModal();
+        return;
+      }
+
+      event.preventDefault();
+      focusFirstInModal(activeModal);
+    }
+    return;
+  }
+
+  // Egne kontroller mens du er ute i Loot-ekspedisjonen eller 3D-vannsklien
+  if (roundActive && activeRealm === 'loot') {
+    const isMove =
+      event.code === 'ArrowUp' ||
+      event.code === 'ArrowDown' ||
+      event.code === 'ArrowLeft' ||
+      event.code === 'ArrowRight' ||
+      event.code === 'KeyW' ||
+      event.code === 'KeyA' ||
+      event.code === 'KeyS' ||
+      event.code === 'KeyD';
+    if (isMove) {
+      event.preventDefault();
+      pressedKeys.add(event.code);
+      let dx = 0;
+      let dz = 0;
+      if (pressedKeys.has('ArrowLeft') || pressedKeys.has('KeyA')) dx -= 1;
+      if (pressedKeys.has('ArrowRight') || pressedKeys.has('KeyD')) dx += 1;
+      if (pressedKeys.has('ArrowUp') || pressedKeys.has('KeyW')) dz -= 1;
+      if (pressedKeys.has('ArrowDown') || pressedKeys.has('KeyS')) dz += 1;
+      lootWorld.setMovement(dx, dz);
+      return;
+    }
+    if ((event.code === 'Space' || event.code === 'Enter') && !event.repeat) {
+      event.preventDefault();
+      const got = lootWorld.collectNearest();
+      if (got) handleLootPickup(got);
+      return;
+    }
+    return;
+  }
+
+  if (roundActive) {
+    if (event.repeat) return;
+    if (event.code === 'ArrowLeft' || event.code === 'KeyA') {
+      event.preventDefault();
+      slideGame.moveLeft();
+    } else if (event.code === 'ArrowRight' || event.code === 'KeyD') {
+      event.preventDefault();
+      slideGame.moveRight();
+    } else if (
+      event.code === 'ArrowUp' ||
+      event.code === 'KeyW' ||
+      event.code === 'Space' ||
+      event.code === 'Enter'
+    ) {
+      event.preventDefault();
+      slideGame.jump();
+    } else if (event.code === 'ArrowDown' || event.code === 'KeyS') {
+      event.preventDefault();
+      slideGame.duck();
+    }
+    return;
+  }
+
+  const isMoveKey =
+    event.code === 'ArrowUp' ||
+    event.code === 'ArrowDown' ||
+    event.code === 'ArrowLeft' ||
+    event.code === 'ArrowRight' ||
+    event.code === 'KeyW' ||
+    event.code === 'KeyA' ||
+    event.code === 'KeyS' ||
+    event.code === 'KeyD';
+
+  if (isMoveKey) {
+    event.preventDefault();
+    pressedKeys.add(event.code);
+    updateMovement();
+    return;
+  }
+
+  if (event.code === 'Enter') {
+    if (event.repeat) return;
+    event.preventDefault();
+
+    if (document.activeElement === upgradeBtn && !upgradeBtn.disabled) {
+      upgradeCabin();
+      return;
+    }
+
+    if (tryInteractNearby()) {
+      return;
+    }
+
+    if (isOnProperty && !upgradeBtn.disabled) {
+      upgradeCabin();
+      return;
+    }
+
+    openChat();
+    return;
+  }
+
+  if (event.code === 'Space') {
+    if (event.repeat) return;
+
+    if (document.activeElement === upgradeBtn && !upgradeBtn.disabled) {
+      event.preventDefault();
+      upgradeCabin();
+      return;
+    }
+
+    event.preventDefault();
+
+    if (tryInteractNearby()) {
+      return;
+    }
+
+    if (roundActive) {
+      const collected = world.collectNearestResource();
+      if (collected) {
+        handleCollected(collected);
+      } else {
+        setStatus('Gå litt nærmere et tre, en stein eller en skattekiste først.');
+      }
+    } else {
+      openActivityConfirm('loot');
+    }
+  }
+});
+
+window.addEventListener('keyup', (event) => {
+  if (pressedKeys.delete(event.code)) {
+    updateMovement();
+    if (activeRealm === 'loot') {
+      let dx = 0;
+      let dz = 0;
+      if (pressedKeys.has('ArrowLeft') || pressedKeys.has('KeyA')) dx -= 1;
+      if (pressedKeys.has('ArrowRight') || pressedKeys.has('KeyD')) dx += 1;
+      if (pressedKeys.has('ArrowUp') || pressedKeys.has('KeyW')) dz -= 1;
+      if (pressedKeys.has('ArrowDown') || pressedKeys.has('KeyS')) dz += 1;
+      lootWorld.setMovement(dx, dz);
+    }
+  }
+});
+
+window.addEventListener('blur', () => {
+  pressedKeys.clear();
+  updateMovement();
+  lootWorld.setMovement(0, 0);
+});
+
+// Touch- og museknapper for 2D-vannsklien
+slideLeftBtn.addEventListener('pointerdown', (event) => {
+  event.preventDefault();
+  slideGame.moveLeft();
+});
+slideRightBtn.addEventListener('pointerdown', (event) => {
+  event.preventDefault();
+  slideGame.moveRight();
+});
+slideJumpBtn.addEventListener('pointerdown', (event) => {
+  event.preventDefault();
+  slideGame.jump();
+});
+slideDuckBtn.addEventListener('pointerdown', (event) => {
+  event.preventDefault();
+  slideGame.duck();
+});
+
+// Klikk eller trykk direkte på 3D-ressurser, skattekister eller Byttemarkedet
+worldContainer.addEventListener('pointerdown', (event) => {
+  if (marketOpen || gearShopOpen || casinoOpen || npcOpen || characterOpen || decorOpen || menuOpen || confirmSlideOpen || questsOpen || petModalOpen || lootSummaryOpen || fishModalOpen) return;
+  const result = world.handlePointerClick(event.clientX, event.clientY);
+  if (!result) return;
+
+  if (result.npc) {
+    if (nearNpc && nearNpc.id === result.npc.id) {
+      openNpcModal(result.npc);
+    } else {
+      setStatus(`Gå bort til ${result.npc.name} (${result.npc.role}) for å prate!`);
+    }
+    return;
+  }
+
+  if (result.market) {
+    if (nearMarket) {
+      openMarket();
+    } else {
+      setStatus('Gå bort til Marked-boden på torget for å handle!');
+    }
+    return;
+  }
+
+  if (result.gearShop) {
+    if (nearGearShop) {
+      openGearShop();
+    } else {
+      setStatus('Gå bort til Utstyr-boden på torget for å handle!');
+    }
+    return;
+  }
+
+  if (result.casino) {
+    if (nearCasino) {
+      openCasino();
+    } else {
+      setStatus('Gå bort til Gullkasinoet nordvest for torget for å spille!');
+    }
+    return;
+  }
+
+  if (result.portal) {
+    if (nearPortal && nearPortal.id === result.portal.id) {
+      openActivityConfirm('loot', result.portal);
+    } else {
+      setStatus(`Gå bort til ${result.portal.icon} ${result.portal.name} (merket med P på kartet) for å gå inn!`);
+    }
+    return;
+  }
+
+  if (result.fishing) {
+    if (nearFishing) {
+      audio.unlock();
+      fishing.interact();
+    } else {
+      setStatus('Gå ut på bryggen i Byparken for å fiske!');
+    }
+    return;
+  }
+
+  handleCollected(result);
+});
+
+// Knapper og skjemaer på skjermen
+chatBarEl.addEventListener('submit', (event) => {
+  event.preventDefault();
+  submitChat();
+});
+
+closeMarketBtn.addEventListener('click', () => {
+  closeMarketBtn.blur();
+  closeMarket();
+});
+
+closeNpcBtn.addEventListener('click', () => {
+  closeNpcBtn.blur();
+  closeNpcModal();
+});
+
+npcActionBtn.addEventListener('click', () => {
+  npcActionBtn.blur();
+  handleNpcAction();
+});
+
+npcModalEl.addEventListener('click', (event) => {
+  if (event.target === npcModalEl) {
+    closeNpcModal();
+  }
+});
+
+closeCasinoBtn.addEventListener('click', () => {
+  closeCasinoBtn.blur();
+  closeCasino();
+});
+
+casinoModalEl.addEventListener('click', (event) => {
+  if (event.target === casinoModalEl) {
+    closeCasino();
+  }
+});
+
+casinoTabSlotsBtn.addEventListener('click', () => {
+  if (casinoSpinning) return;
+  casinoTab = 'slots';
+  casinoResultEl.className = 'casino-result';
+  casinoResultEl.textContent = 'Velg innsats og trykk Enter for å spinne!';
+  renderCasinoUI();
+});
+
+casinoTabCoinBtn.addEventListener('click', () => {
+  if (casinoSpinning) return;
+  casinoTab = 'coin';
+  casinoResultEl.className = 'casino-result';
+  casinoResultEl.textContent = 'Velg Krone eller Mynt og trykk Enter!';
+  renderCasinoUI();
+});
+
+casinoPickHeadsBtn.addEventListener('click', () => {
+  if (casinoSpinning) return;
+  casinoGuess = 'heads';
+  renderCasinoUI();
+});
+
+casinoPickTailsBtn.addEventListener('click', () => {
+  if (casinoSpinning) return;
+  casinoGuess = 'tails';
+  renderCasinoUI();
+});
+
+casinoPlayBtn.addEventListener('click', () => {
+  casinoPlayBtn.blur();
+  playCasinoRound();
+});
+
+closeGearShopBtn.addEventListener('click', () => {
+  closeGearShopBtn.blur();
+  closeGearShop();
+});
+
+gearShopModalEl.addEventListener('click', (event) => {
+  if (event.target === gearShopModalEl) {
+    closeGearShop();
+  }
+});
+
+marketModalEl.addEventListener('click', (event) => {
+  if (event.target === marketModalEl) {
+    closeMarket();
+  }
+});
+
+questsBtn.addEventListener('click', () => {
+  questsBtn.blur();
+  if (questsOpen) closeQuestsModal();
+  else openQuestsModal();
+});
+
+closeQuestsBtn.addEventListener('click', () => {
+  closeQuestsBtn.blur();
+  closeQuestsModal();
+});
+
+questsModalEl.addEventListener('click', (event) => {
+  if (event.target === questsModalEl) {
+    closeQuestsModal();
+  }
+});
+
+menuBtn.addEventListener('click', () => {
+  menuBtn.blur();
+  if (menuOpen) closeMenuModal();
+  else openMenuModal();
+});
+
+closeMenuBtn.addEventListener('click', () => {
+  closeMenuBtn.blur();
+  closeMenuModal();
+});
+
+resumeGameBtn.addEventListener('click', () => {
+  resumeGameBtn.blur();
+  closeMenuModal();
+});
+
+menuCharacterBtn.addEventListener('click', () => {
+  menuCharacterBtn.blur();
+  openCharacterModal();
+});
+
+menuModalEl.addEventListener('click', (event) => {
+  if (event.target === menuModalEl) {
+    closeMenuModal();
+  }
+});
+
+languageSelectEl.addEventListener('change', async () => {
+  const pref = languageSelectEl.value;
+  setLanguagePreference(pref);
+  state.player.language = pref;
+  applyStaticTranslations();
+  render();
+  setStatus(t('startHint'));
+  await savePlayer(state.player);
+});
+
+musicToggleEl.addEventListener('change', () => {
+  saveAudioSettings({ musicEnabled: musicToggleEl.checked });
+});
+
+sfxToggleEl.addEventListener('change', () => {
+  saveAudioSettings({ sfxEnabled: sfxToggleEl.checked });
+});
+
+volumeSliderEl.addEventListener('input', () => {
+  saveAudioSettings({ volume: Number(volumeSliderEl.value) / 100 });
+});
+
+decorBtn.addEventListener('click', () => {
+  decorBtn.blur();
+  if (decorOpen) closeDecorModal();
+  else openDecorModal();
+});
+
+closeDecorBtn.addEventListener('click', () => {
+  closeDecorBtn.blur();
+  closeDecorModal();
+});
+
+characterBtn.addEventListener('click', () => {
+  characterBtn.blur();
+  if (characterOpen) closeCharacterModal();
+  else openCharacterModal();
+});
+
+closeCharacterBtn.addEventListener('click', () => {
+  closeCharacterBtn.blur();
+  closeCharacterModal();
+});
+
+upgradeBtn.addEventListener('click', () => {
+  upgradeBtn.blur();
+  upgradeCabin();
+});
+
+cancelSlideBtn.addEventListener('click', () => {
+  cancelSlideBtn.blur();
+  closeSlideConfirm();
+});
+
+confirmSlideBtn.addEventListener('click', () => {
+  confirmSlideBtn.blur();
+  confirmAndStartSlide();
+});
+
+confirmSlideModalEl.addEventListener('click', (event) => {
+  if (event.target === confirmSlideModalEl) {
+    closeSlideConfirm();
+  }
+});
+
+startLootBtn.addEventListener('click', () => {
+  startLootBtn.blur();
+  openActivityConfirm('loot');
+});
+
+exitLootBtn.addEventListener('click', () => {
+  exitLootBtn.blur();
+  if (activeRealm === 'loot') {
+    endLootExpedition();
+  }
+});
+
+lootStageEl.addEventListener('pointerdown', (event) => {
+  if (activeRealm !== 'loot') return;
+  const got = lootWorld.handlePointerClick(event.clientX, event.clientY);
+  if (got) handleLootPickup(got);
+});
+
+startGameBtn.addEventListener('click', () => {
+  startGameBtn.blur();
+  openActivityConfirm('slide');
+});
+
+fishModalCloseBtn.addEventListener('click', () => {
+  fishModalCloseBtn.blur();
+  closeFishModal();
+});
+
+fishModalEl.addEventListener('click', (event) => {
+  if (event.target === fishModalEl) {
+    closeFishModal();
+  }
+});
+
+lootSummaryCloseBtn.addEventListener('click', () => {
+  lootSummaryCloseBtn.blur();
+  closeLootSummaryModal();
+});
+
+lootSummaryModalEl.addEventListener('click', (event) => {
+  if (event.target === lootSummaryModalEl) {
+    closeLootSummaryModal();
+  }
+});
+
+petPrimaryBtn.addEventListener('click', () => {
+  petPrimaryBtn.blur();
+  if (petModalMode === 'unlock' && petModalPet) {
+    buyPet(petModalPet);
+  } else {
+    closePetModal(false);
+  }
+});
+
+petSecondaryBtn.addEventListener('click', () => {
+  petSecondaryBtn.blur();
+  closePetModal(true);
+});
+
+petModalEl.addEventListener('click', (event) => {
+  if (event.target === petModalEl) {
+    closePetModal(petModalMode === 'unlock');
+  }
+});
+
+// Starter spillet, 3D-loopen og minikartet
+world.startLoop();
+loadGame();
+updateHudLoop();

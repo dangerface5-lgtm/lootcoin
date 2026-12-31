@@ -1,0 +1,392 @@
+// Minikart som tegner hele verdenen ovenfra i et lite <canvas>-vindu.
+// Bruker nøyaktig samme koordinater som 3D-verdenen (worldConfig.js).
+
+import { TOWN_NPCS } from './npcConfig.js';
+import {
+  CASINO_SPOT,
+  FISHING_SPOT,
+  FOUNTAIN_POS,
+  GATES,
+  GEAR_SHOP_SPOT,
+  LOOT_PORTALS,
+  MARKET_SPOT,
+  PARK_POND,
+  PLAYER_PROPERTY,
+  ROADS,
+  TOWN_HALL,
+  VILLAGE_HOUSES,
+  ZONES,
+  isZoneUnlocked,
+} from './worldConfig.js';
+
+const MAP_MIN_X = -27;
+const MAP_MAX_X = 66;
+const MAP_MIN_Z = -22;
+const MAP_MAX_Z = 24;
+
+export function createMinimap(canvas) {
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width;
+  const h = canvas.height;
+
+  const toX = (worldX) => ((worldX - MAP_MIN_X) / (MAP_MAX_X - MAP_MIN_X)) * w;
+  const toY = (worldZ) => ((worldZ - MAP_MIN_Z) / (MAP_MAX_Z - MAP_MIN_Z)) * h;
+  const scaleW = (sizeX) => (sizeX / (MAP_MAX_X - MAP_MIN_X)) * w;
+  const scaleH = (sizeZ) => (sizeZ / (MAP_MAX_Z - MAP_MIN_Z)) * h;
+
+  function draw(snapshot) {
+    ctx.clearRect(0, 0, w, h);
+
+    // Bakgrunnsvann
+    ctx.fillStyle = '#5aaad1';
+    ctx.fillRect(0, 0, w, h);
+
+    // Områder / soner
+    for (const zone of ZONES) {
+      const unlocked = isZoneUnlocked(zone.id, snapshot.cabinLevel);
+      const x = toX(zone.bounds.minX);
+      const y = toY(zone.bounds.minZ);
+      const zw = scaleW(zone.bounds.maxX - zone.bounds.minX);
+      const zh = scaleH(zone.bounds.maxZ - zone.bounds.minZ);
+
+      ctx.fillStyle = unlocked ? zone.mapColor : '#8e9996';
+      ctx.fillRect(x, y, zw, zh);
+
+      // Bekken i Krystallskogen
+      if (zone.id === 'forest') {
+        ctx.fillStyle = unlocked ? '#52b6e6' : '#6c8591';
+        ctx.fillRect(toX(-14.6), y, scaleW(2.2), zh);
+      }
+
+      if (!unlocked) {
+        ctx.fillStyle = 'rgba(30, 40, 38, 0.38)';
+        ctx.fillRect(x, y, zw, zh);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 18px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`Låst · Nv ${zone.requiredCabinLevel}`, x + zw / 2, y + zh / 2);
+      }
+    }
+
+    // Veier og gater med tydelige fortauskanter
+    for (const road of ROADS) {
+      const rx = toX(road.x - road.width / 2);
+      const ry = toY(road.z - road.depth / 2);
+      const rw = scaleW(road.width);
+      const rh = scaleH(road.depth);
+
+      if (road.style === 'cobble') {
+        ctx.fillStyle = '#ece6d9';
+        ctx.fillRect(rx - 2, ry - 2, rw + 4, rh + 4);
+        ctx.fillStyle = '#7f858c';
+        ctx.fillRect(rx, ry, rw, rh);
+      } else {
+        ctx.fillStyle = road.style === 'stone' ? '#ded8ca' : '#d8ba8a';
+        ctx.fillRect(rx, ry, rw, rh);
+      }
+    }
+
+    // Spillerens egen posisjon (brukes også til stiplet veivisningslinje mot mål)
+    const px = toX(snapshot.playerX);
+    const py = toY(snapshot.playerZ);
+    const npcStatuses = snapshot.npcStatuses || {};
+    const targetPortalDistrictId = snapshot.targetPortalDistrictId || null;
+    const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.006);
+
+    // Stiplet gullinje til aktiv loot-portal når et oppdrag krever en gjenstand!
+    if (targetPortalDistrictId) {
+      const targetPortal = LOOT_PORTALS.find((p) => p.districtId === targetPortalDistrictId);
+      if (targetPortal) {
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 94, 229, ${0.7 + pulse * 0.3})`;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(toX(targetPortal.x), toY(targetPortal.z));
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // Fysiske loot-portaler i hver bydel (alltid synlige, med ekstra puls når mål!)
+    for (const portal of LOOT_PORTALS) {
+      const unlocked = isZoneUnlocked(portal.zoneId, snapshot.cabinLevel);
+      const lx = toX(portal.x);
+      const ly = toY(portal.z);
+      const isTarget = portal.districtId === targetPortalDistrictId;
+
+      if (isTarget) {
+        ctx.fillStyle = `rgba(255, 94, 229, ${0.28 + pulse * 0.32})`;
+        ctx.beginPath();
+        ctx.arc(lx, ly, 12 + pulse * 6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = unlocked ? portal.mapColor : '#7a8380';
+      ctx.strokeStyle = isTarget ? '#ffe066' : '#ffffff';
+      ctx.lineWidth = isTarget ? 2.8 : 2;
+      ctx.beginPath();
+      ctx.arc(lx, ly, isTarget ? 8.8 : 7.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 10px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('P', lx, ly + 0.5);
+
+      if (isTarget) {
+        ctx.fillStyle = 'rgba(30, 18, 42, 0.88)';
+        ctx.fillRect(lx - 26, ly - 25, 52, 13);
+        ctx.fillStyle = '#ffe066';
+        ctx.font = 'bold 9px system-ui, sans-serif';
+        ctx.fillText(portal.shortName, lx, ly - 18.5);
+      }
+    }
+
+    // Hus, rådhus (R), parkdam, fontene og Byttemarked (M) i Landsbyen
+    if (isZoneUnlocked('village', snapshot.cabinLevel)) {
+      ctx.fillStyle = '#a35b40';
+      for (const house of VILLAGE_HOUSES) {
+        const hw = house.size === 'large' ? 12 : 9;
+        const hh = house.size === 'large' ? 10 : 8;
+        ctx.fillRect(toX(house.x) - hw / 2, toY(house.z) - hh / 2, hw, hh);
+      }
+
+      // Parkdam i Byparken
+      ctx.fillStyle = '#52b6e6';
+      ctx.beginPath();
+      ctx.arc(toX(PARK_POND.x), toY(PARK_POND.z), 10, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Fontenen på torget
+      ctx.fillStyle = '#5bb8e8';
+      ctx.beginPath();
+      ctx.arc(toX(FOUNTAIN_POS.x), toY(FOUNTAIN_POS.z), 5.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Rådhuset (blå firkant med R)
+      const rx = toX(TOWN_HALL.x);
+      const ry = toY(TOWN_HALL.z);
+      ctx.fillStyle = '#3b638f';
+      ctx.fillRect(rx - 10, ry - 8, 20, 16);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 11px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('R', rx, ry + 0.5);
+
+      // Byttemarkedet (tydelig grønn sirkel med M)
+      const mx = toX(MARKET_SPOT.x);
+      const my = toY(MARKET_SPOT.z);
+      ctx.fillStyle = '#2f7d4d';
+      ctx.strokeStyle = '#ffd54f';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(mx, my, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 12px system-ui, sans-serif';
+      ctx.fillText('M', mx, my + 0.5);
+
+      // Utstyrsbutikken (lilla sirkel med U)
+      const ux = toX(GEAR_SHOP_SPOT.x);
+      const uy = toY(GEAR_SHOP_SPOT.z);
+      ctx.fillStyle = '#7b5ac2';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(ux, uy, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 11px system-ui, sans-serif';
+      ctx.fillText('U', ux, uy + 0.5);
+
+      // Kasinoet (gyllen/rød sirkel med K)
+      const kx = toX(CASINO_SPOT.x);
+      const ky = toY(CASINO_SPOT.z);
+      ctx.fillStyle = '#9e1c47';
+      ctx.strokeStyle = '#ffd54f';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(kx, ky, 8.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffe066';
+      ctx.font = 'bold 11px system-ui, sans-serif';
+      ctx.fillText('K', kx, ky + 0.5);
+
+      // Fiskeplassen ved parkdammen (blå sirkel med F)
+      const fx = toX(FISHING_SPOT.x);
+      const fy = toY(FISHING_SPOT.z);
+      ctx.fillStyle = '#1f7ab8';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(fx, fy, 7.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 10px system-ui, sans-serif';
+      ctx.fillText('F', fx, fy + 0.5);
+
+      // Stiplet gullinje til NPC når du skal levere inn et oppdrag!
+      for (const npc of TOWN_NPCS) {
+        if (npcStatuses[npc.id] !== 'ready') continue;
+        const nx = toX(npc.x);
+        const ny = toY(npc.z);
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 224, 102, ${0.65 + pulse * 0.35})`;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([7, 6]);
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(nx, ny);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Personer i byen med tydelig oppdragsstatus
+      for (const npc of TOWN_NPCS) {
+        const nx = toX(npc.x);
+        const ny = toY(npc.z);
+        const status = npcStatuses[npc.id] || 'available';
+
+        if (status === 'ready') {
+          // Pulserende grønn/gull sirkel + "?" når gjenstanden er klar til levering
+          ctx.fillStyle = `rgba(46, 204, 113, ${0.28 + pulse * 0.34})`;
+          ctx.beginPath();
+          ctx.arc(nx, ny, 11 + pulse * 6, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#22a055';
+          ctx.strokeStyle = '#ffe066';
+          ctx.lineWidth = 2.8;
+          ctx.beginPath();
+          ctx.arc(nx, ny, 8.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 12px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('?', nx, ny + 0.5);
+
+          // Lite navneskilt over NPC-en
+          const shortName = npc.name.split(' ').pop();
+          ctx.fillStyle = 'rgba(20, 48, 30, 0.86)';
+          ctx.fillRect(nx - 20, ny - 25, 40, 13);
+          ctx.fillStyle = '#ffe066';
+          ctx.font = 'bold 10px system-ui, sans-serif';
+          ctx.fillText(shortName, nx, ny - 18.5);
+        } else if (status === 'active') {
+          // Aktivt oppdrag: tydelig rosa/gull ring rundt oppdragsgiveren
+          ctx.strokeStyle = `rgba(255, 94, 229, ${0.55 + pulse * 0.45})`;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.arc(nx, ny, 8.5 + pulse * 3, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.fillStyle = '#f2b705';
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(nx, ny, 6.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#1f2d24';
+          ctx.font = 'bold 10px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('…', nx, ny);
+        } else {
+          ctx.fillStyle = '#f2b705';
+          ctx.strokeStyle = '#1f2d24';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(nx, ny, 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#1f2d24';
+          ctx.font = 'bold 9px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('!', nx, ny + 0.5);
+        }
+      }
+    }
+
+    // Porter (rød når stengt, grønn når åpen)
+    for (const gate of GATES) {
+      const open = snapshot.cabinLevel >= gate.requiredCabinLevel;
+      ctx.fillStyle = open ? '#3aa856' : '#d9534f';
+      ctx.fillRect(toX(gate.x) - 3, toY(gate.z) - 8, 6, 16);
+    }
+
+    // Spillerens egen eiendom / tomt (stiplet gul ramme)
+    const propX = toX(PLAYER_PROPERTY.minX);
+    const propY = toY(PLAYER_PROPERTY.minZ);
+    const propW = scaleW(PLAYER_PROPERTY.maxX - PLAYER_PROPERTY.minX);
+    const propH = scaleH(PLAYER_PROPERTY.maxZ - PLAYER_PROPERTY.minZ);
+
+    ctx.save();
+    ctx.fillStyle = snapshot.isOnProperty
+      ? 'rgba(255, 224, 102, 0.34)'
+      : 'rgba(255, 255, 255, 0.16)';
+    ctx.fillRect(propX, propY, propW, propH);
+    ctx.strokeStyle = snapshot.isOnProperty ? '#ffd54f' : '#ffffff';
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([5, 4]);
+    ctx.strokeRect(propX, propY, propW, propH);
+    ctx.restore();
+
+    ctx.fillStyle = '#1f2d24';
+    ctx.font = 'bold 11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText('Hjem', propX + propW / 2, propY + propH + 3);
+
+    // Boligen på eiendommen
+    ctx.fillStyle = '#6f4b2f';
+    ctx.fillRect(toX(0) - 5, toY(-4.6) - 5, 10, 10);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(toX(0) - 5, toY(-4.6) - 5, 10, 10);
+
+    // Skjulte skattekister i åpne soner
+    for (const chest of snapshot.surprises) {
+      if (!isZoneUnlocked(chest.zoneId, snapshot.cabinLevel)) continue;
+      ctx.fillStyle = '#ffd54f';
+      ctx.strokeStyle = '#704400';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(toX(chest.x), toY(chest.z), 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Spilleren (hvit kant og blå prikk)
+    ctx.fillStyle = '#2563eb';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(px, py, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  return { draw };
+}

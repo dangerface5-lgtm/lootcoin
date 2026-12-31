@@ -1,0 +1,435 @@
+// Samlet språksystem (i18n) for LootCoin.
+// Oppdager automatisk brukerens språk fra nettleseren (navigator.language):
+// - 'no', 'nb', 'nn' -> norsk ('no')
+// - alle andre       -> engelsk ('en') inntil flere språk legges til (f.eks. sv, da, de, es).
+//
+// Alle tekster i spillet hentes via t('nøkkel', { verdi }) for å gjøre det enkelt
+// å legge til nye land/språk senere uten å endre selve spillogikken.
+
+export const SUPPORTED_LANGUAGES = [
+  { code: 'auto', label: 'Automatisk' },
+  { code: 'no', label: 'Norsk' },
+  { code: 'en', label: 'English' },
+];
+
+export const TRANSLATIONS = {
+  no: {
+    guest: 'Gjest',
+    levelWord: 'Nivå',
+    wood: 'Tre',
+    stone: 'Stein',
+    copper: 'Kobber',
+    coins: 'Mynter',
+    close: 'Lukk',
+    cancel: 'Avbryt',
+    mapLabel: 'Kart',
+    homeLabel: 'Hjem',
+    myProperty: 'Din eiendom',
+    marketName: 'Byttemarkedet',
+    fishingSpot: 'Fiskeplass',
+    slideName: '3D Vannsklie',
+    zoneHome: 'Hjemmeenga',
+    zoneVillage: 'Landsbyen',
+    zoneForest: 'Krystallskogen',
+
+    // Knapper og paneler
+    upgradeTo: 'Oppgrader til {name}',
+    upgradeSame: 'Oppgrader {name}',
+    questsBtn: 'Oppdrag',
+    characterBtn: 'Karakter',
+    menuBtn: 'Meny',
+    startSlideBtn: 'Start vannsklie (20 sek)',
+    cooldownBtn: 'Pause: {sec} sek',
+    timeLabel: 'Tid',
+    secUnit: 'sek',
+    collectedLabel: 'Samlet',
+    readyGoHome: 'Klar! Gå til din eiendom ({cost})',
+    startHint: 'Trykk Space for å starte vannsklie eller Enter for chat',
+    controlsHint: 'Piltaster: gå · Space: vannsklie / marked / fiske · Enter: chat (utenfor egen tomt)',
+    chatPlaceholder: 'Skriv melding og trykk Enter...',
+    chatSend: 'Send',
+
+    // Bolignavn
+    building_1: 'Telt',
+    building_2: 'Hytte',
+    building_3: 'Hus',
+    building_4: 'Herregård',
+    building_5: 'Slott',
+
+    // Spillertitler
+    title_1: 'Nybegynner',
+    title_2: 'Utforsker',
+    title_3: 'Samler',
+    title_4: 'Byggmester',
+    title_5: 'Eventyrer',
+    title_6: 'Landsbyhelt',
+    title_7: 'Mester',
+    title_8: 'Legende',
+
+    // Meny
+    menuTitle: 'Hovedmeny & innstillinger',
+    menuSubtitle: 'Tilpass språk, lyd, musikk og se kontrollene',
+    languageLabel: 'Språk',
+    musicLabel: 'Eventyr- og actionmusikk',
+    sfxLabel: 'Lydeffekter',
+    volumeLabel: 'Volum',
+    controlsTitle: 'Kontroller',
+    ctrlArrows: 'Piltaster: gå i byen · styre, hoppe og dukke i vannsklien',
+    ctrlSpace: 'Space: samle, starte runde, åpne marked, fiske eller hoppe',
+    ctrlEnter: 'Enter: chatboble i offentlig område',
+    ctrlEsc: 'Esc: lukk vindu',
+    customizeCharacter: 'Tilpass karakter',
+    resumeGame: 'Fortsett å spille',
+
+    // Oppdrag
+    questsTitle: 'Dagens småoppdrag',
+    questsSubtitle: 'Fullfør oppdrag for ekstra XP og mynter',
+    questsHint: 'Nye oppdrag dukker opp automatisk når du henter belønning!',
+    claimBtn: 'Hent!',
+    inProgressBtn: 'Pågår',
+    rewardPrefix: 'Belønning:',
+    quest_slide_run: 'Kjør en runde i 3D-vannsklien',
+    quest_collect_wood: 'Samle 5 tre',
+    quest_find_chest: 'Finn 1 skjult skattekiste',
+    quest_trade_copper: 'Bytt til 1 kobber på markedet',
+    quest_catch_fish: 'Fang 3 fisk i Byparken',
+    quest_upgrade_home: 'Oppgrader boligen din',
+
+    // Marked
+    marketTitle: 'Byttemarkedet',
+    marketSubtitle: 'Bytt tre og stein inn i kobber og sjeldne mineraler',
+    marketHint: 'Trykk Esc eller «Lukk» for å gå tilbake til byen.',
+    tradeBtn: 'Bytt',
+    comingSoon: 'Kommer snart',
+    giveLabel: 'Gi',
+    getLabel: 'Få',
+
+    // Karakter
+    characterTitle: 'Din karakter',
+    characterSubtitle: 'Endringene vises rett på figuren din',
+    skinTone: 'Hudfarge',
+    gender: 'Kjønn',
+    male: 'Mann',
+    female: 'Kvinne',
+    outfit: 'Klær',
+    clothingColor: 'Klesfarge',
+    hat: 'Hatt / caps',
+    hatColor: 'Hattefarge',
+
+    // Vannsklie-bekreftelse
+    confirmSlideTitle: 'Starte 3D-vannsklie?',
+    confirmSlideSub: 'Runden varer i 20 sekunder (30 sek pause etterpå).',
+    confirmSlideHint: 'Trykk Enter for å bekrefte og starte – eller Esc for å avbryte.',
+    confirmSlideBtn: 'Start (Enter)',
+    slideJump: '↑ Hopp',
+    slideDuck: '↓ Dukk',
+
+    // Statusmeldinger
+    msgNeedResources: 'Du trenger litt flere ressurser først.',
+    msgGoHomeToUpgrade: 'Gå tilbake til eiendommen din for å oppgradere!',
+    msgCooldownWait: 'Liten pause – neste runde er klar om {sec} sek.',
+    msgReadyNextRun: 'Klar for en ny reise! Trykk Space eller Start.',
+    msgSlideActive: '3D-vannsklie! ← → bytt bane · ↑ / Space hopp · ↓ dukk!',
+    msgSlideDone: 'Ferdig i vannsklien! Du fikk {summary}. Neste tur om {sec} sek.',
+    msgUpgradedOpen: 'Hurra! Du har nå {name} (nivå {level}) – porten til {zone} er åpen!',
+    msgUpgraded: 'Hurra! Du har nå {name} på nivå {level}!',
+    msgLevelUp: 'Nivå opp! Du er nå {title} (nivå {level})!',
+    msgQuestDone: 'Oppdrag fullført! +{xp} XP og +{coins} mynter!',
+    msgChestFound: 'Skattekiste! +{wood} tre, +{stone} stein og +{coins} mynter!',
+    msgTradeDone: 'Bytte fullført! Du fikk {bundle}.',
+    msgMarketNear: 'Byttemarkedet! Trykk Space (eller klikk på boden) for å bytte.',
+    msgMarketWalk: 'Gå bort til Marked-boden på torget for å handle!',
+    msgFishingNear: 'Fiskeplass! Trykk Space (eller klikk bryggen) for å kaste snøret.',
+    msgFishingWalk: 'Gå ut på bryggen i Byparken for å fiske!',
+    msgCastOut: 'Snøret er ute... Vent til duppen rykker!',
+    msgBite: 'NAPP! Trykk Space (eller klikk bryggen) nå!',
+    msgFishMiss: 'Fisken glapp unna – prøv igjen med Space!',
+    msgFishEarly: 'Litt tidlig – vent til du ser NAPP!',
+    msgFishCatch: 'Fangst! {icon} {name} (+{coins} mynter, +{xp} XP{extra})',
+    msgWelcomeZone: 'Velkommen til {zone}!',
+    msgPrivatePlotChat: 'Du er på din egen tomt – gå ut i det offentlige rommet for å chatte.',
+    msgNothing: 'ingen ting denne gangen',
+    extraCopper: ' og +{copper} kobber',
+    fish_abbor: 'Abbor',
+    fish_orret: 'Ørret',
+    fish_gullfisk: 'Gullfisk',
+    fish_myntpose: 'Liten myntpose',
+    fish_kobberklump: 'Skinnende kobber',
+
+    // Utstyrsbutikk, kjæledyr & Loot-ekspedisjon
+    gearShopTitle: 'Utstyrsbutikken',
+    gearShopSub: 'Kjøp briller, skjerf, rulleskøyter og skateboard for mynter',
+    gearShopHint: 'Trykk Esc eller «Lukk» for å gå tilbake til torget.',
+    buyBtn: 'Kjøp ({price})',
+    equipBtn: 'Ta på',
+    unequipBtn: 'Ta av',
+    ownedTag: 'Eier',
+    priceTag: 'Pris: {price} mynter',
+    petFoodTitle: 'Kjæledyrmat · {pet} ({hunger} % mett)',
+    petFoodLocked: 'Kjæledyrmat (låses opp med Katt Nv 10 / Hund Nv 20)',
+    feedBtn: 'Gi mat ({price})',
+    petsLabel: 'Kjæledyr',
+    hungerHappy: '{icon} Metthet: {hunger} % (glad – gir bonus!)',
+    hungerLow: '{icon} Metthet: {hunger} % (sulten – kjøp mat i Utstyr-boden!)',
+    petUnlockedMsg: 'Nivå {level} ({title})! Du låste opp kjæledyret {pet}!',
+    gear_glasses_cool: 'Solbriller',
+    gear_scarf_red: 'Varmt skjerf',
+    gear_skates: 'Rulleskøyter',
+    gear_skateboard: 'Skateboard',
+    food_pet_snack: 'Liten matbit',
+    food_pet_feast: 'God middag',
+    pet_none: 'Ingen',
+    pet_cat: 'Katt',
+    pet_dog: 'Hund',
+    lootTitle: 'Loot-ekspedisjon',
+    remainingLabel: 'Igjen',
+    homeBtn: 'Hjem',
+    lootHint: 'Piltaster: utforsk løkkene · Space eller klikk: plukk opp loot og skattekister',
+    startLootBtn: 'Dra på loot-ekspedisjon (55 sek)',
+    bonusSlideBtn: 'Vannsklie (bonus)',
+    confirmLootTitle: 'Dra på 3D loot-ekspedisjon?',
+    confirmLootSub: 'Opptil 55 sek – runden slutter med bonus så snart du har funnet alt!',
+    confirmSlideSubShort: '20 sek bonusrunde med fart, turbo og kombo-mynter (30 sek pause etterpå).',
+    msgGearNear: 'Utstyrsbutikken! Trykk Space (eller klikk på boden) for å handle.',
+    msgGearWalk: 'Gå bort til Utstyr-boden på torget for å handle!',
+    msgLootCleared: 'Alt funnet! Bonus +10 mynter og +35 XP. Fangst: {summary}.',
+    msgLootBack: 'Tilbake fra ekspedisjonen! Fangst: {summary}. Pause i {sec} sek.',
+    msgBoughtGear: 'Hurra! Du kjøpte og tok på {item}!',
+    msgEquippedGear: 'Du tok på {item}!',
+    msgUnequippedGear: 'Du tok av {item}.',
+    msgFedPet: '{pet} spiste {food}! Metthet: {hunger} %.',
+    decorBtn: 'Tomt',
+    decorTitle: 'Innred din tomt',
+    decorSub: 'Gratis startpynt – ekstra temaer og møbler kommer med LT senere',
+    decorOn: 'Plassert',
+    decorOff: 'Sett ut',
+    decorFree: 'Gratis',
+    decorPlacedMsg: 'Satte ut {item} på eiendommen din!',
+    decorRemovedMsg: 'Tok bort {item} fra eiendommen din.',
+  },
+
+  en: {
+    guest: 'Guest',
+    levelWord: 'Level',
+    wood: 'Wood',
+    stone: 'Stone',
+    copper: 'Copper',
+    coins: 'Coins',
+    close: 'Close',
+    cancel: 'Cancel',
+    mapLabel: 'Map',
+    homeLabel: 'Home',
+    myProperty: 'Your Property',
+    marketName: 'Trading Market',
+    fishingSpot: 'Fishing Spot',
+    slideName: '3D Water Slide',
+    zoneHome: 'Home Meadow',
+    zoneVillage: 'Town',
+    zoneForest: 'Crystal Forest',
+
+    upgradeTo: 'Upgrade to {name}',
+    upgradeSame: 'Upgrade {name}',
+    questsBtn: 'Quests',
+    characterBtn: 'Character',
+    menuBtn: 'Menu',
+    startSlideBtn: 'Start Water Slide (20s)',
+    cooldownBtn: 'Cooldown: {sec}s',
+    timeLabel: 'Time',
+    secUnit: 'sec',
+    collectedLabel: 'Collected',
+    readyGoHome: 'Ready! Go to your property ({cost})',
+    startHint: 'Press Space to start the water slide or Enter to chat',
+    controlsHint: 'Arrow keys: walk · Space: slide / market / fish · Enter: chat (public areas)',
+    chatPlaceholder: 'Type a message and press Enter...',
+    chatSend: 'Send',
+
+    building_1: 'Tent',
+    building_2: 'Cabin',
+    building_3: 'House',
+    building_4: 'Manor',
+    building_5: 'Castle',
+
+    title_1: 'Beginner',
+    title_2: 'Explorer',
+    title_3: 'Gatherer',
+    title_4: 'Builder',
+    title_5: 'Adventurer',
+    title_6: 'Town Hero',
+    title_7: 'Master',
+    title_8: 'Legend',
+
+    menuTitle: 'Main Menu & Settings',
+    menuSubtitle: 'Adjust language, audio, music and view controls',
+    languageLabel: 'Language',
+    musicLabel: 'Adventure & action music',
+    sfxLabel: 'Sound effects',
+    volumeLabel: 'Volume',
+    controlsTitle: 'Controls',
+    ctrlArrows: 'Arrow keys: walk in town · steer, jump & duck on the slide',
+    ctrlSpace: 'Space: gather, start round, open market, fish or jump',
+    ctrlEnter: 'Enter: chat bubble in public areas',
+    ctrlEsc: 'Esc: close window',
+    customizeCharacter: 'Customize character',
+    resumeGame: 'Resume playing',
+
+    questsTitle: 'Daily Quests',
+    questsSubtitle: 'Complete quests for bonus XP and coins',
+    questsHint: 'New quests appear automatically when you claim rewards!',
+    claimBtn: 'Claim!',
+    inProgressBtn: 'Active',
+    rewardPrefix: 'Reward:',
+    quest_slide_run: 'Complete a 3D Water Slide run',
+    quest_collect_wood: 'Collect 5 wood',
+    quest_find_chest: 'Find 1 hidden treasure chest',
+    quest_trade_copper: 'Trade for 1 copper at the market',
+    quest_catch_fish: 'Catch 3 fish in the City Park',
+    quest_upgrade_home: 'Upgrade your home',
+
+    marketTitle: 'Trading Market',
+    marketSubtitle: 'Trade wood and stone for copper and rare minerals',
+    marketHint: 'Press Esc or Close to return to town.',
+    tradeBtn: 'Trade',
+    comingSoon: 'Coming soon',
+    giveLabel: 'Give',
+    getLabel: 'Get',
+
+    characterTitle: 'Your Character',
+    characterSubtitle: 'Changes appear live on your character',
+    skinTone: 'Skin tone',
+    gender: 'Gender',
+    male: 'Male',
+    female: 'Female',
+    outfit: 'Outfit',
+    clothingColor: 'Outfit color',
+    hat: 'Hat / cap',
+    hatColor: 'Hat color',
+
+    confirmSlideTitle: 'Start 3D Water Slide?',
+    confirmSlideSub: 'The run lasts 20 seconds (30s cooldown afterwards).',
+    confirmSlideHint: 'Press Enter to confirm and start – or Esc to cancel.',
+    confirmSlideBtn: 'Start (Enter)',
+    slideJump: '↑ Jump',
+    slideDuck: '↓ Duck',
+
+    msgNeedResources: 'You need a few more resources first.',
+    msgGoHomeToUpgrade: 'Walk back to your property to upgrade!',
+    msgCooldownWait: 'Short break – next run is ready in {sec}s.',
+    msgReadyNextRun: 'Ready for a new ride! Press Space or Start.',
+    msgSlideActive: '3D Water Slide! ← → steer · ↑ / Space jump · ↓ duck!',
+    msgSlideDone: 'Slide finished! You got {summary}. Next ride in {sec}s.',
+    msgUpgradedOpen: 'Hooray! You now have a {name} (level {level}) – the gate to {zone} is open!',
+    msgUpgraded: 'Hooray! You now have a {name} at level {level}!',
+    msgLevelUp: 'Level up! You are now {title} (level {level})!',
+    msgQuestDone: 'Quest complete! +{xp} XP and +{coins} coins!',
+    msgChestFound: 'Treasure chest! +{wood} wood, +{stone} stone and +{coins} coins!',
+    msgTradeDone: 'Trade complete! You received {bundle}.',
+    msgMarketNear: 'Trading Market! Press Space (or click the stall) to trade.',
+    msgMarketWalk: 'Walk over to the Market stall in the square to trade!',
+    msgFishingNear: 'Fishing spot! Press Space (or click the pier) to cast.',
+    msgFishingWalk: 'Walk out onto the pier in the City Park to fish!',
+    msgCastOut: 'Line is cast... Wait for a bite!',
+    msgBite: 'BITE! Press Space (or click the pier) now!',
+    msgFishMiss: 'It got away – try again with Space!',
+    msgFishEarly: 'A bit early – wait until you see a bite!',
+    msgFishCatch: 'Catch! {icon} {name} (+{coins} coins, +{xp} XP{extra})',
+    msgWelcomeZone: 'Welcome to {zone}!',
+    msgPrivatePlotChat: 'You are on your own property – step into a public area to chat.',
+    msgNothing: 'nothing this time',
+    extraCopper: ' and +{copper} copper',
+    fish_abbor: 'Perch',
+    fish_orret: 'Trout',
+    fish_gullfisk: 'Goldfish',
+    fish_myntpose: 'Small Coin Pouch',
+    fish_kobberklump: 'Shiny Copper',
+
+    gearShopTitle: 'Gear Shop',
+    gearShopSub: 'Buy glasses, scarf, roller skates and skateboard with coins',
+    gearShopHint: 'Press Esc or Close to return to the square.',
+    buyBtn: 'Buy ({price})',
+    equipBtn: 'Equip',
+    unequipBtn: 'Unequip',
+    ownedTag: 'Owned',
+    priceTag: 'Price: {price} coins',
+    petFoodTitle: 'Pet Food · {pet} ({hunger}% full)',
+    petFoodLocked: 'Pet Food (unlocks with Cat Lv 10 / Dog Lv 20)',
+    feedBtn: 'Feed ({price})',
+    petsLabel: 'Pets',
+    hungerHappy: '{icon} Fullness: {hunger}% (happy – grants bonus!)',
+    hungerLow: '{icon} Fullness: {hunger}% (hungry – buy food at the Gear stall!)',
+    petUnlockedMsg: 'Level {level} ({title})! You unlocked the pet {pet}!',
+    gear_glasses_cool: 'Sunglasses',
+    gear_scarf_red: 'Warm Scarf',
+    gear_skates: 'Roller Skates',
+    gear_skateboard: 'Skateboard',
+    food_pet_snack: 'Small Snack',
+    food_pet_feast: 'Big Dinner',
+    pet_none: 'None',
+    pet_cat: 'Cat',
+    pet_dog: 'Dog',
+    lootTitle: 'Loot Expedition',
+    remainingLabel: 'Left',
+    homeBtn: 'Home',
+    lootHint: 'Arrow keys: explore loops · Space or click: collect loot & chests',
+    startLootBtn: 'Loot Expedition (55s)',
+    bonusSlideBtn: 'Water Slide (bonus)',
+    confirmLootTitle: 'Start 3D Loot Expedition?',
+    confirmLootSub: 'Up to 55s – ends with a bonus as soon as you collect everything!',
+    confirmSlideSubShort: '20s bonus run with speed boosts and combo coins (30s cooldown).',
+    msgGearNear: 'Gear Shop! Press Space (or click the stall) to shop.',
+    msgGearWalk: 'Walk over to the Gear stall in the square to shop!',
+    msgLootCleared: 'All loot found! Bonus +10 coins and +35 XP. Haul: {summary}.',
+    msgLootBack: 'Back from the expedition! Haul: {summary}. Break for {sec}s.',
+    msgBoughtGear: 'Hooray! You bought and equipped {item}!',
+    msgEquippedGear: 'You equipped {item}!',
+    msgUnequippedGear: 'You removed {item}.',
+    msgFedPet: '{pet} ate {food}! Fullness: {hunger}%.',
+    decorBtn: 'Plot',
+    decorTitle: 'Decorate your plot',
+    decorSub: 'Free starter decor – extra themes and furniture coming with LT later',
+    decorOn: 'Placed',
+    decorOff: 'Place',
+    decorFree: 'Free',
+    decorPlacedMsg: 'Placed {item} on your property!',
+    decorRemovedMsg: 'Removed {item} from your property.',
+  },
+};
+
+let activePreference = 'auto';
+let resolvedLang = detectBrowserLanguage();
+
+export function detectBrowserLanguage() {
+  const nav = (typeof navigator !== 'undefined' && (navigator.language || navigator.userLanguage)) || 'en';
+  const lower = String(nav).toLowerCase();
+  if (lower.startsWith('no') || lower.startsWith('nb') || lower.startsWith('nn')) {
+    return 'no';
+  }
+  return 'en';
+}
+
+export function setLanguagePreference(pref = 'auto') {
+  activePreference = pref === 'no' || pref === 'en' ? pref : 'auto';
+  resolvedLang = activePreference === 'auto' ? detectBrowserLanguage() : activePreference;
+  if (typeof document !== 'undefined') {
+    document.documentElement.lang = resolvedLang;
+  }
+  return resolvedLang;
+}
+
+export function getLanguagePreference() {
+  return activePreference;
+}
+
+export function getLanguage() {
+  return resolvedLang;
+}
+
+// Henter oversatt tekst og setter inn eventuelle variabler som {level}
+export function t(key, vars = {}) {
+  const dict = TRANSLATIONS[resolvedLang] || TRANSLATIONS.en;
+  let text = dict[key] ?? TRANSLATIONS.en[key] ?? TRANSLATIONS.no[key] ?? key;
+
+  for (const [varName, value] of Object.entries(vars)) {
+    text = text.replaceAll(`{${varName}}`, String(value));
+  }
+  return text;
+}

@@ -1,0 +1,3125 @@
+// 3D-verdenen bygget med Three.js.
+// Inneholder tre sammenhengende områder hentet fra worldConfig.js:
+// Hjemmeenga, Landsbyen (med gater, hus, torg og fontene) og Krystallskogen (med bekk, bro og krystaller).
+
+import * as THREE from 'three';
+import {
+  DEFAULT_APPEARANCE,
+  getClothingHex,
+  getHatHex,
+  getSkinHex,
+  normalizeAppearance,
+} from './characterConfig.js';
+import { TOWN_NPCS } from './npcConfig.js';
+import {
+  CASINO_SPOT,
+  FISHING_SPOT,
+  FOUNTAIN_POS,
+  GATES,
+  GEAR_SHOP_SPOT,
+  LOOT_PORTALS,
+  MARKET_SPOT,
+  PARK_POND,
+  PLAYER_PROPERTY,
+  ROADS,
+  TOWN_HALL,
+  TOWN_SIGNS,
+  VILLAGE_HOUSES,
+  WORLD_BOUNDS,
+  ZONES,
+  findNearestPortal,
+  getZoneAt,
+  isHiddenBehindBuilding,
+  isInsideProperty,
+  isNearCasino,
+  isNearFishing,
+  isNearGearShop,
+  isNearMarket,
+  isZoneUnlocked,
+} from './worldConfig.js';
+
+const PLAYER_SPEED = 7.2;
+const COLLECT_DISTANCE = 2.2;
+
+function createSoftMaterial(color, roughness = 0.85, metalness = 0.0) {
+  return new THREE.MeshStandardMaterial({
+    color,
+    roughness,
+    metalness,
+    flatShading: true,
+  });
+}
+
+// Lager et lite flytende skilt over porter (f.eks. "Nivå 2")
+function createLabelSprite(text, bgColor = '#d96b52') {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 80;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = bgColor;
+  ctx.beginPath();
+  ctx.roundRect(10, 10, 236, 60, 24);
+  ctx.fill();
+
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 6;
+  ctx.stroke();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 30px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 128, 42);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture }));
+  sprite.scale.set(3.2, 1.0, 1);
+  return sprite;
+}
+
+// Lager en koselig lav-poly furu
+function createPineTree(scale = 1, tint = 0x3d7d44) {
+  const group = new THREE.Group();
+
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.18, 0.28, 1.3, 6),
+    createSoftMaterial(0x7c5333)
+  );
+  trunk.position.y = 0.65;
+  trunk.castShadow = true;
+  group.add(trunk);
+
+  const radii = [1.25, 0.95, 0.65];
+  const heights = [1.4, 1.25, 1.05];
+  const yPositions = [1.65, 2.45, 3.15];
+  const base = new THREE.Color(tint);
+
+  for (let i = 0; i < 3; i += 1) {
+    const shade = base.clone().offsetHSL(0, 0, i * 0.05);
+    const cone = new THREE.Mesh(
+      new THREE.ConeGeometry(radii[i], heights[i], 7),
+      createSoftMaterial(shade.getHex())
+    );
+    cone.position.y = yPositions[i];
+    cone.castShadow = true;
+    cone.receiveShadow = true;
+    group.add(cone);
+  }
+
+  group.scale.setScalar(scale);
+  return group;
+}
+
+// Lager et fargerikt landsbyhus (vanlig eller stort to-etasjes!)
+function createVillageHouse(wallColor, roofColor, rotationY = 0, size = 'normal') {
+  const group = new THREE.Group();
+  const isLarge = size === 'large';
+  const w = isLarge ? 3.8 : 3.2;
+  const h = isLarge ? 3.1 : 2.0;
+  const d = isLarge ? 3.2 : 2.5;
+
+  const base = new THREE.Mesh(
+    new THREE.BoxGeometry(w + 0.35, 0.32, d + 0.35),
+    createSoftMaterial(0x959aa0)
+  );
+  base.position.y = 0.16;
+  base.receiveShadow = true;
+  group.add(base);
+
+  const walls = new THREE.Mesh(
+    new THREE.BoxGeometry(w, h, d),
+    createSoftMaterial(wallColor)
+  );
+  walls.position.y = 0.32 + h / 2;
+  walls.castShadow = true;
+  walls.receiveShadow = true;
+  group.add(walls);
+
+  const roof = new THREE.Mesh(
+    new THREE.ConeGeometry(Math.max(w, d) * 0.78, isLarge ? 1.8 : 1.5, 4),
+    createSoftMaterial(roofColor)
+  );
+  roof.rotation.y = Math.PI / 4;
+  roof.position.y = 0.32 + h + (isLarge ? 0.85 : 0.7);
+  roof.castShadow = true;
+  group.add(roof);
+
+  const door = new THREE.Mesh(
+    new THREE.BoxGeometry(0.68, 1.18, 0.12),
+    createSoftMaterial(0x6b4426)
+  );
+  door.position.set(0, 0.9, d / 2 + 0.04);
+  group.add(door);
+
+  const winMat = new THREE.MeshBasicMaterial({ color: 0xffe48f });
+  for (const rowY of isLarge ? [1.38, 2.52] : [1.38]) {
+    const winL = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.1), winMat);
+    winL.position.set(-w * 0.28, rowY, d / 2 + 0.03);
+    const winR = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.1), winMat);
+    winR.position.set(w * 0.28, rowY, d / 2 + 0.03);
+    group.add(winL, winR);
+  }
+
+  group.rotation.y = rotationY;
+  return group;
+}
+
+// Lager en liten markedsbod med stripete tak
+function createMarketStall(awningColor = 0xd96b52, rotationY = 0) {
+  const group = new THREE.Group();
+
+  const counter = new THREE.Mesh(
+    new THREE.BoxGeometry(2.4, 0.85, 1.1),
+    createSoftMaterial(0x9e6f43)
+  );
+  counter.position.y = 0.42;
+  counter.castShadow = true;
+  group.add(counter);
+
+  const postMat = createSoftMaterial(0x6e4a2a);
+  for (const x of [-1.05, 1.05]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.0, 0.12), postMat);
+    post.position.set(x, 1.0, -0.4);
+    post.castShadow = true;
+    group.add(post);
+  }
+
+  const awning = new THREE.Mesh(
+    new THREE.BoxGeometry(2.7, 0.18, 1.55),
+    createSoftMaterial(awningColor)
+  );
+  awning.position.set(0, 1.98, 0.05);
+  awning.rotation.x = 0.2;
+  awning.castShadow = true;
+  group.add(awning);
+
+  // Små frukt/vare-kasser på disken
+  const colors = [0xe8b93a, 0xe05d4f, 0x62b557];
+  for (let i = 0; i < 3; i += 1) {
+    const crate = new THREE.Mesh(
+      new THREE.BoxGeometry(0.46, 0.25, 0.46),
+      createSoftMaterial(colors[i])
+    );
+    crate.position.set(-0.68 + i * 0.68, 0.98, 0.08);
+    group.add(crate);
+  }
+
+  group.rotation.y = rotationY;
+  return group;
+}
+
+// Lager en koselig lyktestolpe i Landsbyen
+function createLampPost() {
+  const group = new THREE.Group();
+  const pole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.06, 0.09, 2.5, 6),
+    createSoftMaterial(0x3a4248)
+  );
+  pole.position.y = 1.25;
+  pole.castShadow = true;
+  group.add(pole);
+
+  const glow = new THREE.Mesh(
+    new THREE.SphereGeometry(0.22, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0xffe48f })
+  );
+  glow.position.y = 2.6;
+  group.add(glow);
+  return group;
+}
+
+// Lager et lite rådhus med klokketårn nord i Landsbyen
+function createTownHall() {
+  const group = new THREE.Group();
+
+  const base = new THREE.Mesh(
+    new THREE.BoxGeometry(6.2, 0.4, 4.0),
+    createSoftMaterial(0x9099a2)
+  );
+  base.position.y = 0.2;
+  base.receiveShadow = true;
+  group.add(base);
+
+  const hall = new THREE.Mesh(
+    new THREE.BoxGeometry(5.6, 2.8, 3.4),
+    createSoftMaterial(0xf5e8cf)
+  );
+  hall.position.y = 1.8;
+  hall.castShadow = true;
+  hall.receiveShadow = true;
+  group.add(hall);
+
+  const roof = new THREE.Mesh(
+    new THREE.BoxGeometry(6.0, 0.5, 3.8),
+    createSoftMaterial(0x3b638f)
+  );
+  roof.position.y = 3.4;
+  roof.castShadow = true;
+  group.add(roof);
+
+  const tower = new THREE.Mesh(
+    new THREE.BoxGeometry(2.0, 3.4, 2.0),
+    createSoftMaterial(0xede0c5)
+  );
+  tower.position.y = 4.9;
+  tower.castShadow = true;
+  group.add(tower);
+
+  const spire = new THREE.Mesh(
+    new THREE.ConeGeometry(1.55, 2.0, 4),
+    createSoftMaterial(0x3b638f)
+  );
+  spire.rotation.y = Math.PI / 4;
+  spire.position.y = 7.5;
+  spire.castShadow = true;
+  group.add(spire);
+
+  // Klokkeskive foran
+  const clockFace = new THREE.Mesh(
+    new THREE.CircleGeometry(0.55, 16),
+    new THREE.MeshBasicMaterial({ color: 0xfff8dc })
+  );
+  clockFace.position.set(0, 5.2, 1.02);
+  group.add(clockFace);
+
+  const door = new THREE.Mesh(
+    new THREE.BoxGeometry(1.1, 1.5, 0.16),
+    createSoftMaterial(0x6b4426)
+  );
+  door.position.set(0, 1.15, 1.72);
+  group.add(door);
+
+  return group;
+}
+
+// Lager en liten trebenk til park og torg
+function createBench(rotationY = 0) {
+  const group = new THREE.Group();
+  const seat = new THREE.Mesh(
+    new THREE.BoxGeometry(1.6, 0.12, 0.52),
+    createSoftMaterial(0x9a6b3e)
+  );
+  seat.position.y = 0.44;
+  seat.castShadow = true;
+  group.add(seat);
+
+  const back = new THREE.Mesh(
+    new THREE.BoxGeometry(1.6, 0.42, 0.1),
+    createSoftMaterial(0x8a5e34)
+  );
+  back.position.set(0, 0.72, -0.21);
+  back.castShadow = true;
+  group.add(back);
+
+  const legMat = createSoftMaterial(0x3a4248);
+  for (const x of [-0.62, 0.62]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.44, 0.42), legMat);
+    leg.position.set(x, 0.22, 0);
+    group.add(leg);
+  }
+  group.rotation.y = rotationY;
+  return group;
+}
+
+// Lager en liten fontene på torget
+function createFountain() {
+  const group = new THREE.Group();
+  const stone = createSoftMaterial(0xc6cbd1, 0.8);
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.6, 0.48, 12), stone);
+  rim.position.y = 0.24;
+  rim.castShadow = true;
+  rim.receiveShadow = true;
+  group.add(rim);
+
+  const pool = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.22, 1.22, 0.36, 12),
+    createSoftMaterial(0x5bb8e8, 0.25, 0.1)
+  );
+  pool.position.y = 0.33;
+  group.add(pool);
+
+  const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, 1.25, 8), stone);
+  pillar.position.y = 0.85;
+  pillar.castShadow = true;
+  group.add(pillar);
+
+  const top = new THREE.Mesh(
+    new THREE.SphereGeometry(0.28, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0x9be7ff })
+  );
+  top.position.y = 1.55;
+  group.add(top);
+
+  return group;
+}
+
+// Lager glødende krystallklynge til Krystallskogen
+function createCrystalCluster(scale = 1, color = 0x55d8ff) {
+  const group = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({
+    color,
+    emissive: color,
+    emissiveIntensity: 0.28,
+    roughness: 0.2,
+    flatShading: true,
+  });
+
+  const spikes = [
+    [0, 0.7, 0, 0.36, 1.4, 0, 0.1],
+    [-0.36, 0.45, 0.14, 0.24, 0.95, 0.25, 0.35],
+    [0.32, 0.48, -0.1, 0.22, 1.0, -0.22, -0.3],
+  ];
+
+  for (const [x, y, z, r, h, rx, rz] of spikes) {
+    const spike = new THREE.Mesh(new THREE.OctahedronGeometry(r, 0), mat);
+    spike.scale.set(1, h / r / 1.8, 1);
+    spike.position.set(x, y, z);
+    spike.rotation.set(rx, 0.3, rz);
+    spike.castShadow = true;
+    group.add(spike);
+  }
+
+  group.scale.setScalar(scale);
+  return group;
+}
+
+// Lager en liten rød sopp med prikker
+function createMushroom(scale = 1) {
+  const group = new THREE.Group();
+  const stem = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.11, 0.14, 0.4, 6),
+    createSoftMaterial(0xf5ead6)
+  );
+  stem.position.y = 0.2;
+  group.add(stem);
+
+  const cap = new THREE.Mesh(
+    new THREE.ConeGeometry(0.38, 0.32, 8),
+    createSoftMaterial(0xd94b43)
+  );
+  cap.position.y = 0.46;
+  cap.castShadow = true;
+  group.add(cap);
+
+  group.scale.setScalar(scale);
+  return group;
+}
+
+function createDecorRock(scale = 1) {
+  const rock = new THREE.Mesh(
+    new THREE.DodecahedronGeometry(0.65, 0),
+    createSoftMaterial(0x8e99a2, 0.92)
+  );
+  rock.scale.set(scale * 1.15, scale * 0.72, scale);
+  rock.position.y = 0.35 * scale;
+  rock.rotation.y = Math.random() * Math.PI * 2;
+  rock.castShadow = true;
+  rock.receiveShadow = true;
+  return rock;
+}
+
+function createCloud(scale = 1) {
+  const cloud = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
+  const puffs = [
+    [0, 0, 0, 1.15],
+    [-1.05, -0.15, 0.1, 0.8],
+    [1.1, -0.1, -0.05, 0.85],
+    [0.35, 0.35, 0, 0.75],
+  ];
+  for (const [x, y, z, r] of puffs) {
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 8), mat);
+    puff.position.set(x, y, z);
+    puff.scale.y = 0.68;
+    cloud.add(puff);
+  }
+  cloud.scale.setScalar(scale);
+  return cloud;
+}
+
+// Lager en pen, hvit chatboble som flyter over hodet på karakteren
+function createChatBubbleSprite(text) {
+  const cleanText = String(text || '').trim().slice(0, 90);
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 176;
+  const ctx = canvas.getContext('2d');
+
+  // Del lang tekst i maks 2 linjer
+  ctx.font = 'bold 30px system-ui, -apple-system, sans-serif';
+  const maxWidth = 420;
+  const words = cleanText.split(/\s+/);
+  const lines = [];
+  let current = '';
+
+  for (const word of words) {
+    const test = current ? `${current} ${word}` : word;
+    if (ctx.measureText(test).width > maxWidth && current) {
+      lines.push(current);
+      current = word;
+      if (lines.length === 1) continue;
+      break;
+    }
+    current = test;
+  }
+  if (current && lines.length < 2) {
+    lines.push(current);
+  }
+  if (lines.length === 0) {
+    lines.push('...');
+  }
+
+  // Tegn selve boblen
+  const boxW = Math.min(
+    476,
+    Math.max(150, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 68)
+  );
+  const boxH = lines.length === 2 ? 112 : 76;
+  const boxX = (512 - boxW) / 2;
+  const boxY = 128 - boxH;
+
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+  ctx.strokeStyle = '#2d4736';
+  ctx.lineWidth = 6;
+
+  ctx.beginPath();
+  ctx.roundRect(boxX, boxY, boxW, boxH, 26);
+  ctx.fill();
+  ctx.stroke();
+
+  // Liten spiss ned mot hodet
+  ctx.beginPath();
+  ctx.moveTo(238, 125);
+  ctx.lineTo(256, 158);
+  ctx.lineTo(274, 125);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(238, 128);
+  ctx.lineTo(256, 158);
+  ctx.lineTo(274, 128);
+  ctx.stroke();
+
+  // Tekst inni boblen
+  ctx.fillStyle = '#1d2d22';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  if (lines.length === 1) {
+    ctx.fillText(lines[0], 256, boxY + boxH / 2 + 2);
+  } else {
+    ctx.fillText(lines[0], 256, boxY + boxH * 0.34);
+    ctx.fillText(lines[1], 256, boxY + boxH * 0.7);
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  const material = new THREE.SpriteMaterial({ map: texture, transparent: true, opacity: 1 });
+  const sprite = new THREE.Sprite(material);
+  sprite.scale.set(4.5, 1.55, 1);
+  return { sprite, texture, material };
+}
+
+// Lager en enkel, vennlig 3D-person i byen (Bakeren Mia, Smeden Tor, Gartneren Nora)
+function createNpcMesh(npcDef) {
+  const root = new THREE.Group();
+  root.position.set(npcDef.x, 0, npcDef.z);
+
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(1.15, 1.4, 24),
+    new THREE.MeshBasicMaterial({
+      color: 0xffd54f,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+    })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.11;
+  root.add(ring);
+
+  const body = new THREE.Group();
+  root.add(body);
+
+  const torso = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.32, 0.42, 0.85, 8),
+    createSoftMaterial(npcDef.color)
+  );
+  torso.position.y = 0.75;
+  torso.castShadow = true;
+  body.add(torso);
+
+  const head = new THREE.Mesh(
+    new THREE.SphereGeometry(0.34, 10, 10),
+    createSoftMaterial(0xf2cba8)
+  );
+  head.position.y = 1.44;
+  head.castShadow = true;
+  body.add(head);
+
+  const hat = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.28, 0.36, 0.34, 10),
+    createSoftMaterial(npcDef.hatColor)
+  );
+  hat.position.y = 1.78;
+  body.add(hat);
+
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1e2428 });
+  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.042, 6, 6), eyeMat);
+  eyeL.position.set(-0.11, 1.46, 0.3);
+  const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.042, 6, 6), eyeMat);
+  eyeR.position.set(0.11, 1.46, 0.3);
+  body.add(eyeL, eyeR);
+
+  const nameSprite = createLabelSprite(npcDef.name, '#2d4736');
+  nameSprite.scale.set(2.8, 0.78, 1);
+  nameSprite.position.y = 2.45;
+  root.add(nameSprite);
+
+  const markerAvailable = createLabelSprite('!', '#e09f1f');
+  markerAvailable.scale.set(0.95, 0.95, 1);
+  markerAvailable.position.y = 3.25;
+  root.add(markerAvailable);
+
+  const markerReady = createLabelSprite('?', '#2f7d4d');
+  markerReady.scale.set(0.95, 0.95, 1);
+  markerReady.position.y = 3.25;
+  markerReady.visible = false;
+  root.add(markerReady);
+
+  return { root, body, ring, markerAvailable, markerReady, def: npcDef };
+}
+
+// Lager 3D-kjæledyr: 'cat' (Katt, nivå 10) eller 'dog' (Hund, nivå 20)
+function createPetMesh(petId) {
+  const root = new THREE.Group();
+  const tailPivot = new THREE.Group();
+
+  if (petId === 'cat') {
+    const fur = createSoftMaterial(0xe89b54);
+    const belly = createSoftMaterial(0xfff0d8);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.36, 0.68), fur);
+    body.position.y = 0.32;
+    body.castShadow = true;
+    root.add(body);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), fur);
+    head.position.set(0, 0.56, 0.36);
+    head.castShadow = true;
+    root.add(head);
+
+    for (const sx of [-0.14, 0.14]) {
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.18, 4), fur);
+      ear.position.set(sx, 0.78, 0.36);
+      root.add(ear);
+    }
+
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 6), createSoftMaterial(0xe87b8a));
+    nose.position.set(0, 0.54, 0.58);
+    root.add(nose);
+
+    const chest = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 0.12), belly);
+    chest.position.set(0, 0.3, 0.32);
+    root.add(chest);
+
+    tailPivot.position.set(0, 0.42, -0.32);
+    const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.55, 6), fur);
+    tail.position.set(0, 0.22, -0.1);
+    tail.rotation.x = -0.5;
+    tailPivot.add(tail);
+    root.add(tailPivot);
+    return { root, tailPivot };
+  }
+
+  if (petId === 'dog') {
+    const fur = createSoftMaterial(0xc48a4c);
+    const collar = createSoftMaterial(0xd94841);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.44, 0.82), fur);
+    body.position.y = 0.38;
+    body.castShadow = true;
+    root.add(body);
+
+    const collarRing = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.08, 10), collar);
+    collarRing.position.set(0, 0.54, 0.32);
+    collarRing.rotation.x = Math.PI / 2;
+    root.add(collarRing);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.27, 10, 10), fur);
+    head.position.set(0, 0.66, 0.44);
+    head.castShadow = true;
+    root.add(head);
+
+    const snout = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.22), createSoftMaterial(0xe3b882));
+    snout.position.set(0, 0.6, 0.66);
+    root.add(snout);
+
+    for (const sx of [-0.22, 0.22]) {
+      const ear = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.28, 0.18), createSoftMaterial(0x8c5a2b));
+      ear.position.set(sx, 0.64, 0.4);
+      root.add(ear);
+    }
+
+    tailPivot.position.set(0, 0.52, -0.4);
+    const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.48, 6), fur);
+    tail.position.set(0, 0.18, -0.1);
+    tail.rotation.x = -0.6;
+    tailPivot.add(tail);
+    root.add(tailPivot);
+    return { root, tailPivot };
+  }
+
+  return null;
+}
+
+// Bygger selve karakterkroppen ut fra valgt hudfarge, kjønn, klær, hatt og utstyr
+function buildCharacterVisual(appearanceRaw, equipped = {}) {
+  const app = normalizeAppearance(appearanceRaw);
+  const skinMat = createSoftMaterial(getSkinHex(app.skinTone));
+  const clothMat = createSoftMaterial(getClothingHex(app.clothingColor));
+  const hatMat = createSoftMaterial(getHatHex(app.hatColor));
+  const pantsMat = createSoftMaterial(0x3a4654);
+  const bootMat = createSoftMaterial(0x523622);
+  const hairColor =
+    app.skinTone === 'dark_brown' || app.skinTone === 'brown' ? 0x1f1916 : 0x5c3e26;
+  const hairMat = createSoftMaterial(hairColor);
+  const creamMat = createSoftMaterial(0xf5f1e6);
+
+  const bodyGroup = new THREE.Group();
+  const hasSkateboard = equipped.feet === 'skateboard';
+  const hasSkates = equipped.feet === 'skates';
+
+  if (hasSkateboard) {
+    // Skateboard med 4 hjul under føttene!
+    const boardGroup = new THREE.Group();
+    const deck = new THREE.Mesh(
+      new THREE.BoxGeometry(0.76, 0.08, 1.85),
+      createSoftMaterial(0x289fb8)
+    );
+    deck.position.y = 0.16;
+    deck.castShadow = true;
+    boardGroup.add(deck);
+
+    const stripe = new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, 0.09, 1.5),
+      createSoftMaterial(0xffd54f)
+    );
+    stripe.position.y = 0.165;
+    boardGroup.add(stripe);
+
+    const wheelMat = createSoftMaterial(0x2a2f36);
+    for (const wx of [-0.32, 0.32]) {
+      for (const wz of [-0.58, 0.58]) {
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.1, 8), wheelMat);
+        wheel.rotation.z = Math.PI / 2;
+        wheel.position.set(wx, 0.1, wz);
+        boardGroup.add(wheel);
+      }
+    }
+    bodyGroup.add(boardGroup);
+  }
+
+  const liftY = hasSkateboard ? 0.18 : hasSkates ? 0.08 : 0;
+
+  // Bein og støvler
+  const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.48, 0.28), pantsMat);
+  leftLeg.position.set(-0.16, 0.28 + liftY, 0);
+  leftLeg.castShadow = true;
+  bodyGroup.add(leftLeg);
+
+  const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.48, 0.28), pantsMat);
+  rightLeg.position.set(0.16, 0.28 + liftY, 0);
+  rightLeg.castShadow = true;
+  bodyGroup.add(rightLeg);
+
+  const activeBootMat = hasSkates ? creamMat : bootMat;
+  const leftBoot = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.16, 0.34), activeBootMat);
+  leftBoot.position.set(0, -0.2, 0.04);
+  leftLeg.add(leftBoot);
+
+  const rightBoot = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.16, 0.34), activeBootMat);
+  rightBoot.position.set(0, -0.2, 0.04);
+  rightLeg.add(rightBoot);
+
+  if (hasSkates) {
+    const skateWheelMat = createSoftMaterial(0xff6b8b);
+    for (const boot of [leftBoot, rightBoot]) {
+      for (const wz of [-0.1, 0.1]) {
+        const w = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.3, 6), skateWheelMat);
+        w.rotation.z = Math.PI / 2;
+        w.position.set(0, -0.09, wz);
+        boot.add(w);
+      }
+    }
+  }
+
+  // Overkropp og klær
+  const isDress = app.outfit === 'dress';
+  const isSkirt = app.outfit === 'skirt';
+  const isJacket = app.outfit === 'jacket';
+  const isTshirt = app.outfit === 'tshirt';
+
+  const torsoMat = isSkirt ? creamMat : clothMat;
+  const topRadius = app.gender === 'female' ? 0.29 : 0.33;
+  const bottomRadius = app.gender === 'female' ? 0.34 : 0.4;
+
+  const torso = new THREE.Mesh(
+    new THREE.CylinderGeometry(topRadius, bottomRadius, 0.74, 8),
+    torsoMat
+  );
+  torso.position.y = 0.84 + liftY;
+  torso.castShadow = true;
+  bodyGroup.add(torso);
+
+  if (isJacket) {
+    const innerShirt = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.68, 0.1), creamMat);
+    innerShirt.position.set(0, 0.84 + liftY, 0.32);
+    bodyGroup.add(innerShirt);
+  }
+
+  if (isDress || isSkirt) {
+    const skirt = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.56, 0.52, 10),
+      clothMat
+    );
+    skirt.position.y = 0.54 + liftY;
+    skirt.castShadow = true;
+    bodyGroup.add(skirt);
+  }
+
+  // Rødt skjerf rundt halsen
+  if (equipped.neck === 'scarf_red') {
+    const scarfMat = createSoftMaterial(0xd94841);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.085, 8, 16), scarfMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 1.18 + liftY;
+    bodyGroup.add(ring);
+
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.42, 0.07), scarfMat);
+    tail.position.set(0.16, 0.98 + liftY, 0.32);
+    tail.rotation.z = -0.18;
+    bodyGroup.add(tail);
+  }
+
+  // Armer og hender
+  const sleeveMat = isTshirt ? skinMat : torsoMat;
+  const armX = app.gender === 'female' ? 0.39 : 0.44;
+  for (const side of [-1, 1]) {
+    const upperArm = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.11, 0.1, 0.52, 6),
+      sleeveMat
+    );
+    upperArm.position.set(side * armX, 0.86 + liftY, 0);
+    upperArm.rotation.z = side * 0.16;
+    upperArm.castShadow = true;
+    bodyGroup.add(upperArm);
+
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.1, 7, 7), skinMat);
+    hand.position.set(side * (armX + 0.05), 0.56 + liftY, 0);
+    bodyGroup.add(hand);
+  }
+
+  // Ryggsekk på ryggen
+  const backpack = new THREE.Mesh(
+    new THREE.BoxGeometry(0.44, 0.46, 0.24),
+    createSoftMaterial(0xb0723c)
+  );
+  backpack.position.set(0, 0.88 + liftY, -0.32);
+  backpack.castShadow = true;
+  bodyGroup.add(backpack);
+
+  // Hode og øyne
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 12), skinMat);
+  head.position.y = 1.46 + liftY;
+  head.castShadow = true;
+  bodyGroup.add(head);
+
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1e2428 });
+  const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.044, 6, 6), eyeMat);
+  leftEye.position.set(-0.12, 1.48 + liftY, 0.3);
+  const rightEye = new THREE.Mesh(new THREE.SphereGeometry(0.044, 6, 6), eyeMat);
+  rightEye.position.set(0.12, 1.48 + liftY, 0.3);
+  bodyGroup.add(leftEye, rightEye);
+
+  // Solbriller
+  if (equipped.face === 'glasses_cool') {
+    const frameMat = createSoftMaterial(0x181c22, 0.2, 0.5);
+    const lensL = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.14, 0.06), frameMat);
+    lensL.position.set(-0.13, 1.49 + liftY, 0.33);
+    const lensR = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.14, 0.06), frameMat);
+    lensR.position.set(0.13, 1.49 + liftY, 0.33);
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.04, 0.05), frameMat);
+    bridge.position.set(0, 1.5 + liftY, 0.33);
+    bodyGroup.add(lensL, lensR, bridge);
+  }
+
+  // Enkelt hår basert på kjønn
+  const hairTop = new THREE.Mesh(
+    new THREE.SphereGeometry(0.355, 10, 10, 0, Math.PI * 2, 0, Math.PI * 0.58),
+    hairMat
+  );
+  hairTop.position.y = 1.48 + liftY;
+  bodyGroup.add(hairTop);
+
+  if (app.gender === 'female') {
+    const longHair = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.58, 0.24), hairMat);
+    longHair.position.set(0, 1.24 + liftY, -0.22);
+    longHair.castShadow = true;
+    bodyGroup.add(longHair);
+  }
+
+  // Hatter og capser
+  if (app.hat === 'explorer') {
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.47, 0.49, 0.08, 12), hatMat);
+    brim.position.y = 1.69 + liftY;
+    brim.castShadow = true;
+    bodyGroup.add(brim);
+
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.31, 0.3, 10), hatMat);
+    crown.position.y = 1.85 + liftY;
+    crown.castShadow = true;
+    bodyGroup.add(crown);
+  } else if (app.hat === 'cap') {
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.365, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.52),
+      hatMat
+    );
+    dome.position.y = 1.5 + liftY;
+    dome.castShadow = true;
+    bodyGroup.add(dome);
+
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.07, 0.32), hatMat);
+    visor.position.set(0, 1.64 + liftY, 0.34);
+    visor.rotation.x = 0.14;
+    visor.castShadow = true;
+    bodyGroup.add(visor);
+  } else if (app.hat === 'beanie') {
+    const knit = new THREE.Mesh(
+      new THREE.SphereGeometry(0.37, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.6),
+      hatMat
+    );
+    knit.position.y = 1.52 + liftY;
+    knit.castShadow = true;
+    bodyGroup.add(knit);
+
+    const pom = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), creamMat);
+    pom.position.y = 1.92 + liftY;
+    bodyGroup.add(pom);
+  } else if (app.hat === 'sunhat') {
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.66, 0.07, 16), hatMat);
+    brim.position.y = 1.69 + liftY;
+    brim.castShadow = true;
+    bodyGroup.add(brim);
+
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.33, 0.25, 12), hatMat);
+    crown.position.y = 1.82 + liftY;
+    crown.castShadow = true;
+    bodyGroup.add(crown);
+
+    const ribbon = new THREE.Mesh(new THREE.CylinderGeometry(0.335, 0.34, 0.07, 12), creamMat);
+    ribbon.position.y = 1.75 + liftY;
+    bodyGroup.add(ribbon);
+  }
+
+  return { bodyGroup, leftLeg, rightLeg, hasSkateboard };
+}
+
+// Lager spillerkarakteren med utskiftbart utseende, utstyr og chatboble-anker
+function createPlayerCharacter(initialAppearance = DEFAULT_APPEARANCE) {
+  const root = new THREE.Group();
+
+  const shadowCircle = new THREE.Mesh(
+    new THREE.CircleGeometry(0.55, 16),
+    new THREE.MeshBasicMaterial({ color: 0x1d3b21, transparent: true, opacity: 0.25 })
+  );
+  shadowCircle.rotation.x = -Math.PI / 2;
+  shadowCircle.position.y = 0.03;
+  root.add(shadowCircle);
+
+  let currentAppearance = initialAppearance;
+  let currentEquipped = {};
+  let visual = buildCharacterVisual(currentAppearance, currentEquipped);
+  root.add(visual.bodyGroup);
+
+  const playerObj = {
+    root,
+    get bodyGroup() {
+      return visual.bodyGroup;
+    },
+    get leftLeg() {
+      return visual.leftLeg;
+    },
+    get rightLeg() {
+      return visual.rightLeg;
+    },
+    get hasSkateboard() {
+      return visual.hasSkateboard;
+    },
+    setAppearance(appearance) {
+      currentAppearance = appearance;
+      root.remove(visual.bodyGroup);
+      visual = buildCharacterVisual(currentAppearance, currentEquipped);
+      root.add(visual.bodyGroup);
+    },
+    setEquipped(equipped) {
+      currentEquipped = { ...equipped };
+      root.remove(visual.bodyGroup);
+      visual = buildCharacterVisual(currentAppearance, currentEquipped);
+      root.add(visual.bodyGroup);
+    },
+  };
+
+  return playerObj;
+}
+
+// Lager hytta på Hjemmeenga basert på nivå
+function buildCabinMesh(level) {
+  const group = new THREE.Group();
+
+  if (level <= 1) {
+    const tent = new THREE.Mesh(
+      new THREE.ConeGeometry(1.65, 2.0, 4),
+      createSoftMaterial(0xf4e4c1)
+    );
+    tent.position.y = 1.0;
+    tent.rotation.y = Math.PI / 4;
+    tent.castShadow = true;
+    group.add(tent);
+
+    const door = new THREE.Mesh(
+      new THREE.ConeGeometry(0.55, 1.1, 3),
+      createSoftMaterial(0x8c5a32)
+    );
+    door.position.set(0, 0.55, 0.85);
+    group.add(door);
+
+    const stripe = new THREE.Mesh(
+      new THREE.ConeGeometry(1.42, 0.6, 4),
+      createSoftMaterial(0xd96b52)
+    );
+    stripe.position.y = 1.4;
+    stripe.rotation.y = Math.PI / 4;
+    group.add(stripe);
+
+    const fireBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.42, 0.48, 0.14, 7),
+      createSoftMaterial(0x7c868e)
+    );
+    fireBase.position.set(1.75, 0.07, 1.0);
+    group.add(fireBase);
+
+    const flame = new THREE.Mesh(
+      new THREE.ConeGeometry(0.24, 0.55, 6),
+      new THREE.MeshBasicMaterial({ color: 0xffa03b })
+    );
+    flame.position.set(1.75, 0.38, 1.0);
+    group.add(flame);
+    return group;
+  }
+
+  const width = level >= 4 ? 3.8 : level >= 3 ? 3.2 : 2.5;
+  const depth = level >= 4 ? 3.0 : 2.5;
+  const wallHeight = level >= 5 ? 2.8 : level >= 4 ? 2.2 : 1.7;
+
+  const base = new THREE.Mesh(
+    new THREE.BoxGeometry(width + 0.35, 0.35, depth + 0.35),
+    createSoftMaterial(0x9099a2)
+  );
+  base.position.y = 0.175;
+  base.castShadow = true;
+  base.receiveShadow = true;
+  group.add(base);
+
+  const wallColor = level >= 5 ? 0xdcd7cc : level >= 3 ? 0xf5ebd2 : 0xb88454;
+  const walls = new THREE.Mesh(
+    new THREE.BoxGeometry(width, wallHeight, depth),
+    createSoftMaterial(wallColor)
+  );
+  walls.position.y = 0.35 + wallHeight / 2;
+  walls.castShadow = true;
+  walls.receiveShadow = true;
+  group.add(walls);
+
+  const roofColor = level >= 5 ? 0x3b638f : level >= 3 ? 0xc8553d : 0x6f4b2f;
+  const roof = new THREE.Mesh(
+    new THREE.ConeGeometry(Math.max(width, depth) * 0.8, level >= 4 ? 1.8 : 1.45, 4),
+    createSoftMaterial(roofColor)
+  );
+  roof.rotation.y = Math.PI / 4;
+  roof.position.y = 0.35 + wallHeight + (level >= 4 ? 0.85 : 0.68);
+  roof.castShadow = true;
+  group.add(roof);
+
+  const door = new THREE.Mesh(
+    new THREE.BoxGeometry(0.68, 1.15, 0.14),
+    createSoftMaterial(0x694226)
+  );
+  door.position.set(0, 0.92, depth / 2 + 0.04);
+  group.add(door);
+
+  const windowMat = new THREE.MeshBasicMaterial({ color: 0xffe48f });
+  const leftWin = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.55, 0.12), windowMat);
+  leftWin.position.set(-width * 0.28, 1.32, depth / 2 + 0.03);
+  group.add(leftWin);
+
+  if (level >= 3) {
+    const rightWin = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.55, 0.12), windowMat);
+    rightWin.position.set(width * 0.28, 1.32, depth / 2 + 0.03);
+    group.add(rightWin);
+
+    const chimney = new THREE.Mesh(
+      new THREE.BoxGeometry(0.45, 1.1, 0.45),
+      createSoftMaterial(0x8a8f96)
+    );
+    chimney.position.set(width * 0.25, 0.35 + wallHeight + 0.9, -0.35);
+    chimney.castShadow = true;
+    group.add(chimney);
+  }
+
+  if (level >= 4) {
+    const lanternPost = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.06, 0.06, 1.4, 6),
+      createSoftMaterial(0x523622)
+    );
+    lanternPost.position.set(-1.35, 0.7, depth / 2 + 0.75);
+    group.add(lanternPost);
+
+    const lantern = new THREE.Mesh(
+      new THREE.SphereGeometry(0.18, 8, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffdc73 })
+    );
+    lantern.position.set(-1.35, 1.45, depth / 2 + 0.75);
+    group.add(lantern);
+  }
+
+  if (level >= 5) {
+    for (const x of [-width / 2 - 0.1, width / 2 + 0.1]) {
+      const tower = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.6, 0.65, 3.4, 8),
+        createSoftMaterial(0xc8c3b8)
+      );
+      tower.position.set(x, 1.7, -depth / 2 + 0.2);
+      tower.castShadow = true;
+      group.add(tower);
+
+      const cap = new THREE.Mesh(
+        new THREE.ConeGeometry(0.82, 1.1, 8),
+        createSoftMaterial(0x3b638f)
+      );
+      cap.position.set(x, 3.9, -depth / 2 + 0.2);
+      cap.castShadow = true;
+      group.add(cap);
+    }
+
+    const pole = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.04, 0.04, 1.1, 6),
+      createSoftMaterial(0x694226)
+    );
+    pole.position.set(0, 0.35 + wallHeight + 2.15, 0);
+    group.add(pole);
+
+    const flag = new THREE.Mesh(
+      new THREE.BoxGeometry(0.7, 0.36, 0.05),
+      createSoftMaterial(0xf2b705)
+    );
+    flag.position.set(0.35, 0.35 + wallHeight + 2.45, 0);
+    group.add(flag);
+  }
+
+  return group;
+}
+
+// Lager en port + gjerder som stenger mellom soner til de låses opp
+function createGateStructure(gateDef) {
+  const group = new THREE.Group();
+  group.position.set(gateDef.x, 0, 0);
+
+  const woodMat = createSoftMaterial(0x7d5330);
+  const railMat = createSoftMaterial(0x9a6a3f);
+
+  // Trestolper og gjerder nord og sør for veien
+  for (const zStart of [-9.0, -5.0, 5.2, 8.8]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.35, 0.32), woodMat);
+    post.position.set(0, 0.67, zStart);
+    post.castShadow = true;
+    group.add(post);
+  }
+
+  const fenceSegments = [
+    [-7.0, 4.0],
+    [-2.1, 3.2],
+    [6.9, 3.6],
+  ];
+  for (const [zCenter, len] of fenceSegments) {
+    for (const h of [0.5, 0.95]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, len), railMat);
+      rail.position.set(0, h, zCenter);
+      rail.castShadow = true;
+      group.add(rail);
+    }
+  }
+
+  // Portstolper rett ved veien
+  for (const z of [0.4, 3.6]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.42, 2.2, 0.42), woodMat);
+    post.position.set(0, 1.1, z);
+    post.castShadow = true;
+    group.add(post);
+  }
+
+  // Bevegelig portbom som svinger opp når sonen låses opp
+  const barPivot = new THREE.Group();
+  barPivot.position.set(0, 1.0, 0.5);
+  group.add(barPivot);
+
+  const bar = new THREE.Mesh(
+    new THREE.BoxGeometry(0.24, 0.28, 3.0),
+    createSoftMaterial(0xd96b52)
+  );
+  bar.position.set(0, 0, 1.5);
+  bar.castShadow = true;
+  barPivot.add(bar);
+
+  // Skilt over porten som viser hvilket nivå som trengs
+  const sign = createLabelSprite(gateDef.label, '#c8553d');
+  sign.position.set(0, 2.95, gateDef.z);
+  group.add(sign);
+
+  return { group, barPivot, sign, unlocked: false, config: gateDef };
+}
+
+// Lager en samlebar 3D-ressurs (tre, stein eller kobber)
+function createResourceMesh(type) {
+  const root = new THREE.Group();
+
+  const ringColor =
+    type === 'wood' ? 0xf7d060 : type === 'copper' ? 0xff9b54 : 0x8be2ff;
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.62, 0.84, 20),
+    new THREE.MeshBasicMaterial({
+      color: ringColor,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.72,
+    })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.05;
+  root.add(ring);
+
+  const model = new THREE.Group();
+  root.add(model);
+
+  if (type === 'wood') {
+    const logMat = createSoftMaterial(0x8c582e);
+    const endMat = createSoftMaterial(0xdcb481);
+
+    for (const [x, y, z] of [
+      [-0.18, 0.22, 0],
+      [0.18, 0.22, 0.05],
+      [0, 0.48, -0.02],
+    ]) {
+      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 1.05, 7), logMat);
+      log.rotation.z = Math.PI / 2;
+      log.position.set(x, y, z);
+      log.castShadow = true;
+      model.add(log);
+
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.08, 7), endMat);
+      cap.rotation.z = Math.PI / 2;
+      cap.position.set(x, y, z);
+      model.add(cap);
+    }
+  } else if (type === 'copper') {
+    const rockBase = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(0.46, 0),
+      createSoftMaterial(0x5c5b61, 0.86)
+    );
+    rockBase.position.set(0, 0.38, 0);
+    rockBase.castShadow = true;
+    model.add(rockBase);
+
+    const oreMat = new THREE.MeshStandardMaterial({
+      color: 0xe37d3d,
+      emissive: 0x73320d,
+      emissiveIntensity: 0.35,
+      roughness: 0.32,
+      metalness: 0.55,
+      flatShading: true,
+    });
+    for (const [x, y, z, s] of [
+      [0.24, 0.62, 0.14, 0.24],
+      [-0.22, 0.54, 0.18, 0.2],
+      [0.02, 0.78, -0.1, 0.18],
+    ]) {
+      const nugget = new THREE.Mesh(new THREE.OctahedronGeometry(s, 0), oreMat);
+      nugget.position.set(x, y, z);
+      nugget.castShadow = true;
+      model.add(nugget);
+    }
+  } else {
+    const mainStone = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(0.46, 0),
+      createSoftMaterial(0x7c8c9e, 0.78)
+    );
+    mainStone.position.set(0, 0.42, 0);
+    mainStone.castShadow = true;
+    model.add(mainStone);
+
+    const crystal = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.24, 0),
+      new THREE.MeshStandardMaterial({
+        color: 0x9be7ff,
+        emissive: 0x266f8c,
+        emissiveIntensity: 0.4,
+        roughness: 0.25,
+      })
+    );
+    crystal.position.set(0.24, 0.72, 0.12);
+    model.add(crystal);
+  }
+
+  return { root, model, ring };
+}
+
+// Lager en gyllen skattekiste for skjulte overraskelser
+function createTreasureChestMesh() {
+  const root = new THREE.Group();
+
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.65, 0.9, 20),
+    new THREE.MeshBasicMaterial({
+      color: 0xffd54f,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+    })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.105;
+  root.add(ring);
+
+  const model = new THREE.Group();
+  root.add(model);
+
+  const body = new THREE.Mesh(
+    new THREE.BoxGeometry(1.05, 0.62, 0.72),
+    createSoftMaterial(0x8c4f24)
+  );
+  body.position.y = 0.31;
+  body.castShadow = true;
+  model.add(body);
+
+  const lid = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.36, 0.36, 1.05, 8, 1, false, 0, Math.PI),
+    createSoftMaterial(0xa45e2b)
+  );
+  lid.rotation.z = Math.PI / 2;
+  lid.position.y = 0.62;
+  lid.castShadow = true;
+  model.add(lid);
+
+  const bandMat = createSoftMaterial(0xf2c12e, 0.35, 0.4);
+  const lock = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.24, 0.12), bandMat);
+  lock.position.set(0, 0.56, 0.36);
+  model.add(lock);
+
+  const bandL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.66, 0.76), bandMat);
+  bandL.position.set(-0.32, 0.33, 0);
+  const bandR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.66, 0.76), bandMat);
+  bandR.position.set(0.32, 0.33, 0);
+  model.add(bandL, bandR);
+
+  return { root, model, ring };
+}
+
+export function createWorld3D(container) {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xbfe6fb);
+  scene.fog = new THREE.Fog(0xd8f0fc, 28, 72);
+
+  const camera = new THREE.PerspectiveCamera(
+    45,
+    container.clientWidth / Math.max(1, container.clientHeight),
+    0.1,
+    150
+  );
+  camera.position.set(0, 11.2, 16.5);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(container.clientWidth, container.clientHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  container.appendChild(renderer.domElement);
+
+  // To separate verdener: hovedverdenen og en egen minigame-verden
+  const overworldGroup = new THREE.Group();
+  scene.add(overworldGroup);
+
+  const minigameGroup = new THREE.Group();
+  minigameGroup.visible = false;
+  scene.add(minigameGroup);
+
+  const forestRealmProps = new THREE.Group();
+  const quarryRealmProps = new THREE.Group();
+  minigameGroup.add(forestRealmProps, quarryRealmProps);
+
+  // Lys
+  const hemiLight = new THREE.HemisphereLight(0xeef8ff, 0x6ba152, 0.95);
+  scene.add(hemiLight);
+
+  const sunLight = new THREE.DirectionalLight(0xfff1d4, 1.45);
+  sunLight.position.set(28, 34, 22);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.set(2048, 2048);
+  sunLight.shadow.camera.near = 4;
+  sunLight.shadow.camera.far = 125;
+  sunLight.shadow.camera.left = -45;
+  sunLight.shadow.camera.right = 76;
+  sunLight.shadow.camera.top = 34;
+  sunLight.shadow.camera.bottom = -34;
+  scene.add(sunLight);
+
+  // Vannflate rundt hele øya
+  const water = new THREE.Mesh(
+    new THREE.PlaneGeometry(290, 220),
+    createSoftMaterial(0x63b2d9, 0.35, 0.08)
+  );
+  water.rotation.x = -Math.PI / 2;
+  water.position.set(18, -0.9, 0);
+  overworldGroup.add(water);
+
+  // Bygg bakkeplate for hver av de tre sonene
+  for (const zone of ZONES) {
+    const w = zone.bounds.maxX - zone.bounds.minX;
+    const d = zone.bounds.maxZ - zone.bounds.minZ;
+    const cx = (zone.bounds.minX + zone.bounds.maxX) / 2;
+    const cz = (zone.bounds.minZ + zone.bounds.maxZ) / 2;
+
+    const topColor =
+      zone.id === 'forest' ? 0x529963 : zone.id === 'village' ? 0x91c46d : 0x78be5d;
+
+    const top = new THREE.Mesh(
+      new THREE.BoxGeometry(w, 0.6, d),
+      createSoftMaterial(topColor)
+    );
+    top.position.set(cx, -0.3, cz);
+    top.receiveShadow = true;
+    overworldGroup.add(top);
+
+    const earth = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 0.5, 1.1, d + 0.5),
+      createSoftMaterial(0x8a6b4d)
+    );
+    earth.position.set(cx, -1.15, cz);
+    overworldGroup.add(earth);
+  }
+
+  // Veier og gater fra worldConfig.js (brosteinsgater får lyse fortauskanter for god oversikt!)
+  for (const road of ROADS) {
+    if (road.style === 'cobble') {
+      const sidewalk = new THREE.Mesh(
+        new THREE.BoxGeometry(road.width + 0.75, 0.04, road.depth + 0.75),
+        createSoftMaterial(0xe8e2d5, 0.94)
+      );
+      sidewalk.position.set(road.x, 0.02, road.z);
+      sidewalk.receiveShadow = true;
+      overworldGroup.add(sidewalk);
+
+      const asphalt = new THREE.Mesh(
+        new THREE.BoxGeometry(road.width, 0.06, road.depth),
+        createSoftMaterial(0x8e9196, 0.9)
+      );
+      asphalt.position.set(road.x, 0.032, road.z);
+      asphalt.receiveShadow = true;
+      overworldGroup.add(asphalt);
+    } else {
+      const color = road.style === 'stone' ? 0xd6d0c4 : 0xc9a977;
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(road.width, 0.05, road.depth),
+        createSoftMaterial(color, 0.94)
+      );
+      mesh.position.set(road.x, 0.025, road.z);
+      mesh.receiveShadow = true;
+      overworldGroup.add(mesh);
+    }
+  }
+
+  // --- Hjemmeenga pynt ---
+  for (const [x, z, s] of [
+    [-7.5, -7.2, 1.1],
+    [-4.8, -8.1, 0.9],
+    [5.2, -8.0, 0.95],
+    [7.6, -6.8, 1.15],
+    [-7.2, 8.2, 0.9],
+    [7.4, 8.2, 0.95],
+  ]) {
+    const tree = createPineTree(s);
+    tree.position.set(x, 0, z);
+    overworldGroup.add(tree);
+  }
+
+  // --- Landsbyen (stor, tydelig by mot øst) ---
+  for (const h of VILLAGE_HOUSES) {
+    const house = createVillageHouse(h.wall, h.roof, h.rot, h.size);
+    house.position.set(h.x, 0, h.z);
+    overworldGroup.add(house);
+  }
+
+  // Rådhus med klokketårn øverst på Rådhusgata
+  const townHall = createTownHall();
+  townHall.scale.setScalar(1.22);
+  townHall.position.set(TOWN_HALL.x, 0, TOWN_HALL.z);
+  overworldGroup.add(townHall);
+
+  // Hovedmarkedet på torget (klikkbart og kan åpnes med Space!)
+  const mainMarketStall = createMarketStall(0x2f7d4d, 0);
+  mainMarketStall.scale.setScalar(1.38);
+  mainMarketStall.position.set(MARKET_SPOT.x, 0, MARKET_SPOT.z);
+  overworldGroup.add(mainMarketStall);
+
+  const marketDisc = new THREE.Mesh(
+    new THREE.CircleGeometry(2.65, 32),
+    new THREE.MeshBasicMaterial({
+      color: 0xffd54f,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false,
+    })
+  );
+  marketDisc.rotation.x = -Math.PI / 2;
+  marketDisc.position.set(MARKET_SPOT.x, 0.095, MARKET_SPOT.z + 0.35);
+  overworldGroup.add(marketDisc);
+
+  const marketRing = new THREE.Mesh(
+    new THREE.RingGeometry(2.3, 2.75, 36),
+    new THREE.MeshBasicMaterial({
+      color: 0xffd54f,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+    })
+  );
+  marketRing.rotation.x = -Math.PI / 2;
+  marketRing.position.set(MARKET_SPOT.x, 0.11, MARKET_SPOT.z + 0.35);
+  overworldGroup.add(marketRing);
+
+  const marketSign = createLabelSprite('Marked', '#2f7d4d');
+  marketSign.position.set(MARKET_SPOT.x, 3.85, MARKET_SPOT.z);
+  overworldGroup.add(marketSign);
+
+  // Utstyrsbutikken ved siden av Markedet (briller, skjerf, rulleskøyter, skateboard)
+  const gearShopStall = createMarketStall(0x7b5ac2, 0);
+  gearShopStall.scale.setScalar(1.25);
+  gearShopStall.position.set(GEAR_SHOP_SPOT.x, 0, GEAR_SHOP_SPOT.z);
+  overworldGroup.add(gearShopStall);
+
+  const gearRing = new THREE.Mesh(
+    new THREE.RingGeometry(2.0, 2.4, 32),
+    new THREE.MeshBasicMaterial({
+      color: 0xc084fc,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.88,
+      depthWrite: false,
+    })
+  );
+  gearRing.rotation.x = -Math.PI / 2;
+  gearRing.position.set(GEAR_SHOP_SPOT.x, 0.11, GEAR_SHOP_SPOT.z + 0.35);
+  overworldGroup.add(gearRing);
+
+  const gearSign = createLabelSprite('Utstyr', '#7b5ac2');
+  gearSign.scale.set(2.8, 0.85, 1);
+  gearSign.position.set(GEAR_SHOP_SPOT.x, 3.6, GEAR_SHOP_SPOT.z);
+  overworldGroup.add(gearSign);
+
+  // Kasinoet i Landsbyen (rød & gull paviljong med blinkende lys!)
+  const casinoBuilding = new THREE.Group();
+  const cBase = new THREE.Mesh(
+    new THREE.BoxGeometry(3.6, 0.25, 2.8),
+    createSoftMaterial(0x52182d, 0.7)
+  );
+  cBase.position.y = 0.125;
+  casinoBuilding.add(cBase);
+
+  const cBody = new THREE.Mesh(
+    new THREE.BoxGeometry(3.2, 2.35, 2.3),
+    createSoftMaterial(0x8e1b40, 0.65)
+  );
+  cBody.position.y = 1.42;
+  cBody.castShadow = true;
+  cBody.receiveShadow = true;
+  casinoBuilding.add(cBody);
+
+  const cTrim = new THREE.Mesh(
+    new THREE.BoxGeometry(3.55, 0.34, 2.65),
+    createSoftMaterial(0xffd54f, 0.25, 0.45)
+  );
+  cTrim.position.y = 2.68;
+  casinoBuilding.add(cTrim);
+
+  const cRoof = new THREE.Mesh(
+    new THREE.ConeGeometry(2.55, 1.1, 4),
+    createSoftMaterial(0x6c1433, 0.6)
+  );
+  cRoof.rotation.y = Math.PI / 4;
+  cRoof.position.y = 3.35;
+  cRoof.castShadow = true;
+  casinoBuilding.add(cRoof);
+
+  const cDoor = new THREE.Mesh(
+    new THREE.BoxGeometry(1.1, 1.5, 0.14),
+    createSoftMaterial(0x2a0f18, 0.5)
+  );
+  cDoor.position.set(0, 0.98, 1.16);
+  casinoBuilding.add(cDoor);
+
+  const cDoorFrame = new THREE.Mesh(
+    new THREE.BoxGeometry(1.36, 1.66, 0.08),
+    createSoftMaterial(0xffd54f, 0.25, 0.5)
+  );
+  cDoorFrame.position.set(0, 1.0, 1.13);
+  casinoBuilding.add(cDoorFrame);
+
+  const casinoBulbs = [];
+  for (let i = 0; i < 6; i += 1) {
+    const bulbMat = new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xffe066 : 0xff77c8 });
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), bulbMat);
+    bulb.position.set(-1.35 + i * 0.54, 2.68, 1.38);
+    casinoBuilding.add(bulb);
+    casinoBulbs.push(bulb);
+  }
+
+  casinoBuilding.position.set(CASINO_SPOT.x, 0, CASINO_SPOT.z);
+  overworldGroup.add(casinoBuilding);
+
+  const casinoRing = new THREE.Mesh(
+    new THREE.RingGeometry(1.85, 2.22, 32),
+    new THREE.MeshBasicMaterial({
+      color: 0xffd54f,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+    })
+  );
+  casinoRing.rotation.x = -Math.PI / 2;
+  casinoRing.position.set(CASINO_SPOT.x, 0.11, CASINO_SPOT.z + 1.0);
+  overworldGroup.add(casinoRing);
+
+  const casinoSign = createLabelSprite('🎰 Kasino', '#9e1c47');
+  casinoSign.scale.set(3.1, 0.92, 1);
+  casinoSign.position.set(CASINO_SPOT.x, 4.35, CASINO_SPOT.z);
+  overworldGroup.add(casinoSign);
+
+  // Sikkerhetssjekk: advar hvis en NPC eller portal noen gang skulle havne gjemt bak et hus
+  for (const npcDef of TOWN_NPCS) {
+    if (isHiddenBehindBuilding(npcDef.x, npcDef.z)) {
+      console.warn(`NPC "${npcDef.name}" står gjemt bak et hus (${npcDef.x}, ${npcDef.z})`);
+    }
+  }
+
+  // Fysiske 3D loot-portaler i hver bydel (én for Solenga, Gruvedalen og Krystallskogen!)
+  const lootPortals = [];
+  for (const pDef of LOOT_PORTALS) {
+    if (isHiddenBehindBuilding(pDef.x, pDef.z)) {
+      console.warn(`Portal "${pDef.name}" står gjemt bak et hus (${pDef.x}, ${pDef.z})`);
+    }
+    const root = new THREE.Group();
+
+    const plinth = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.55, 1.75, 0.22, 16),
+      createSoftMaterial(0x88929b, 0.85)
+    );
+    plinth.position.y = 0.11;
+    plinth.receiveShadow = true;
+    root.add(plinth);
+
+    const frame = new THREE.Mesh(
+      new THREE.TorusGeometry(1.25, 0.18, 10, 24),
+      createSoftMaterial(0xd9d2c5, 0.45, 0.2)
+    );
+    frame.position.y = 1.6;
+    frame.castShadow = true;
+    root.add(frame);
+
+    const swirlMat = new THREE.MeshBasicMaterial({
+      color: pDef.color,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.72,
+    });
+    const swirl = new THREE.Mesh(new THREE.CircleGeometry(1.12, 24), swirlMat);
+    swirl.position.y = 1.6;
+    root.add(swirl);
+
+    const innerRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.82, 0.07, 8, 20),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.88 })
+    );
+    innerRing.position.y = 1.6;
+    root.add(innerRing);
+
+    const groundRing = new THREE.Mesh(
+      new THREE.RingGeometry(1.65, 2.02, 28),
+      new THREE.MeshBasicMaterial({
+        color: pDef.color,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.78,
+        depthWrite: false,
+      })
+    );
+    groundRing.rotation.x = -Math.PI / 2;
+    groundRing.position.y = 0.11;
+    root.add(groundRing);
+
+    const sign = createLabelSprite(`${pDef.icon} ${pDef.shortName}`, pDef.mapColor);
+    sign.scale.set(2.9, 0.82, 1);
+    sign.position.y = 3.65;
+    root.add(sign);
+
+    root.position.set(pDef.x, 0, pDef.z);
+    overworldGroup.add(root);
+    lootPortals.push({ def: pDef, root, swirl, innerRing, groundRing });
+  }
+
+  // Flere pynteboder rundt det store torget
+  const stallWest = createMarketStall(0xd96b52, Math.PI / 2);
+  stallWest.position.set(23.5, 0, 2.0);
+  overworldGroup.add(stallWest);
+
+  const stallEast = createMarketStall(0x3b7fd1, -Math.PI / 2);
+  stallEast.position.set(33.5, 0, 2.0);
+  overworldGroup.add(stallEast);
+
+  const stallSouth = createMarketStall(0xe8a23a, Math.PI);
+  stallSouth.position.set(28.5, 0, 6.2);
+  overworldGroup.add(stallSouth);
+
+  const fountain = createFountain();
+  fountain.position.set(FOUNTAIN_POS.x, 0, FOUNTAIN_POS.z);
+  overworldGroup.add(fountain);
+
+  // Byparken med koselig blå dam, benker og trær
+  const pondRim = new THREE.Mesh(
+    new THREE.CylinderGeometry(PARK_POND.radius + 0.38, PARK_POND.radius + 0.45, 0.14, 24),
+    createSoftMaterial(0xc6c1b4, 0.9)
+  );
+  pondRim.position.set(PARK_POND.x, 0.04, PARK_POND.z);
+  overworldGroup.add(pondRim);
+
+  const pondWater = new THREE.Mesh(
+    new THREE.CylinderGeometry(PARK_POND.radius, PARK_POND.radius, 0.16, 24),
+    createSoftMaterial(0x52b6e6, 0.25, 0.12)
+  );
+  pondWater.position.set(PARK_POND.x, 0.05, PARK_POND.z);
+  overworldGroup.add(pondWater);
+
+  // Koselig trebrygge og fiskeplass på vestsiden av parkdammen
+  const fishingPier = new THREE.Group();
+  const pierDeck = new THREE.Mesh(
+    new THREE.BoxGeometry(2.4, 0.18, 2.2),
+    createSoftMaterial(0x9a6b3e)
+  );
+  pierDeck.position.set(48.35, 0.16, PARK_POND.z);
+  pierDeck.castShadow = true;
+  pierDeck.receiveShadow = true;
+  fishingPier.add(pierDeck);
+
+  const postMat = createSoftMaterial(0x694226);
+  for (const [px, pz] of [
+    [47.35, PARK_POND.z - 0.92],
+    [47.35, PARK_POND.z + 0.92],
+    [49.35, PARK_POND.z - 0.92],
+    [49.35, PARK_POND.z + 0.92],
+  ]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.72, 0.22), postMat);
+    post.position.set(px, 0.36, pz);
+    post.castShadow = true;
+    fishingPier.add(post);
+  }
+  overworldGroup.add(fishingPier);
+
+  const fishingRing = new THREE.Mesh(
+    new THREE.RingGeometry(1.7, 2.05, 28),
+    new THREE.MeshBasicMaterial({
+      color: 0x7ce4ff,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+    })
+  );
+  fishingRing.rotation.x = -Math.PI / 2;
+  fishingRing.position.set(FISHING_SPOT.x, 0.11, FISHING_SPOT.z);
+  overworldGroup.add(fishingRing);
+
+  const fishingSign = createLabelSprite('Fiskeplass', '#1f7ab8');
+  fishingSign.scale.set(2.9, 0.85, 1);
+  fishingSign.position.set(FISHING_SPOT.x, 2.25, FISHING_SPOT.z - 1.35);
+  overworldGroup.add(fishingSign);
+
+  // 3D-dupp og "NAPP!"-skilt ute i dammen (vises når man fisker)
+  const bobberGroup = new THREE.Group();
+  bobberGroup.position.set(51.4, 0.22, PARK_POND.z);
+  bobberGroup.visible = false;
+
+  const bobberTop = new THREE.Mesh(
+    new THREE.SphereGeometry(0.22, 10, 10, 0, Math.PI * 2, 0, Math.PI / 2),
+    createSoftMaterial(0xe03e36, 0.4)
+  );
+  const bobberBottom = new THREE.Mesh(
+    new THREE.SphereGeometry(0.22, 10, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2),
+    createSoftMaterial(0xffffff, 0.4)
+  );
+  bobberGroup.add(bobberTop, bobberBottom);
+  overworldGroup.add(bobberGroup);
+
+  const biteSprite = createLabelSprite('NAPP!', '#e03e36');
+  biteSprite.scale.set(2.1, 0.72, 1);
+  biteSprite.position.set(51.4, 1.55, PARK_POND.z);
+  biteSprite.visible = false;
+  overworldGroup.add(biteSprite);
+
+  // Vannringer som brer seg ut rundt duppen ved kast, små napp og bitt
+  const pondRippleGeo = new THREE.RingGeometry(0.28, 0.42, 24);
+  const pondRippleMat = new THREE.MeshBasicMaterial({
+    color: 0xe6fbff,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+  });
+  const pondRipple = new THREE.Mesh(pondRippleGeo, pondRippleMat);
+  pondRipple.rotation.x = -Math.PI / 2;
+  pondRipple.position.set(51.4, 0.14, PARK_POND.z);
+  overworldGroup.add(pondRipple);
+  let pondRippleTimer = 0;
+
+  // Fiskesnøre mellom spilleren og duppen når snøret er ute
+  const fishingLineGeo = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(0, 1.2, 0),
+    new THREE.Vector3(51.4, 0.25, PARK_POND.z),
+  ]);
+  const fishingLineMat = new THREE.LineBasicMaterial({ color: 0xf8fbff, transparent: true, opacity: 0.85 });
+  const fishingLine = new THREE.Line(fishingLineGeo, fishingLineMat);
+  fishingLine.visible = false;
+  overworldGroup.add(fishingLine);
+
+  // 3D-fisk som spretter høyt opp av dammen når du trekker opp fangst!
+  const caughtFishGroup = new THREE.Group();
+  const fishBodyMat = createSoftMaterial(0x4ea8de, 0.25, 0.2);
+  const fishBody = new THREE.Mesh(new THREE.SphereGeometry(0.46, 12, 10), fishBodyMat);
+  fishBody.scale.set(1.55, 0.82, 0.56);
+  const fishTail = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.55, 5), fishBodyMat);
+  fishTail.rotation.z = -Math.PI / 2;
+  fishTail.position.set(-0.78, 0, 0);
+  const fishFinTop = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.38, 4), fishBodyMat);
+  fishFinTop.position.set(0.05, 0.42, 0);
+  const fishEyeMat = new THREE.MeshBasicMaterial({ color: 0x11161b });
+  const fishEyeL = new THREE.Mesh(new THREE.SphereGeometry(0.075, 6, 6), fishEyeMat);
+  fishEyeL.position.set(0.48, 0.12, 0.2);
+  const fishEyeR = new THREE.Mesh(new THREE.SphereGeometry(0.075, 6, 6), fishEyeMat);
+  fishEyeR.position.set(0.48, 0.12, -0.2);
+  caughtFishGroup.add(fishBody, fishTail, fishFinTop, fishEyeL, fishEyeR);
+  caughtFishGroup.visible = false;
+  overworldGroup.add(caughtFishGroup);
+
+  let caughtFishAnim = 0;
+  let caughtFishDuration = 1.45;
+  let bobberNibbleTimer = 0;
+
+  function triggerFishingRipple(isBig = false) {
+    pondRippleTimer = isBig ? 1.0 : 0.72;
+    bobberNibbleTimer = isBig ? 0.5 : 0.32;
+    spawnBurst(51.4, 0.35, PARK_POND.z, 0x9be7ff, isBig ? 14 : 6);
+  }
+
+  function showCaughtFish(colorHex = 0x4ea8de, isJackpot = false) {
+    fishBodyMat.color.setHex(isJackpot ? 0xffd54f : colorHex);
+    caughtFishGroup.visible = true;
+    caughtFishGroup.position.set(51.4, 0.4, PARK_POND.z);
+    caughtFishAnim = caughtFishDuration;
+    triggerFishingRipple(true);
+    spawnBurst(51.4, 0.85, PARK_POND.z, isJackpot ? 0xffd54f : colorHex, isJackpot ? 24 : 14);
+    if (isJackpot) {
+      spawnBurst(51.4, 1.8, PARK_POND.z, 0xff5ee5, 16);
+      spawnBurst(51.4, 2.2, PARK_POND.z, 0x4ade80, 14);
+    }
+  }
+
+  let fishingVisualMode = 'idle';
+  function setFishingVisual(mode = 'idle') {
+    fishingVisualMode = mode;
+    bobberGroup.visible = mode !== 'idle';
+    biteSprite.visible = mode === 'bite';
+    fishingLine.visible = mode !== 'idle';
+    if (mode === 'waiting') {
+      triggerFishingRipple(false);
+    } else if (mode === 'bite') {
+      triggerFishingRipple(true);
+    }
+  }
+
+  // Tydelige skilt for bydeler
+  for (const signDef of TOWN_SIGNS) {
+    const s = createLabelSprite(signDef.text, signDef.color);
+    s.scale.set(3.4, 0.95, 1);
+    s.position.set(signDef.x, signDef.y, signDef.z);
+    overworldGroup.add(s);
+  }
+
+  // Benker på torget og i Byparken
+  for (const [bx, bz, rot] of [
+    [24.4, 5.4, Math.PI / 4],
+    [32.6, 5.4, -Math.PI / 4],
+    [47.8, 5.6, Math.PI / 3],
+    [56.2, 5.6, -Math.PI / 3],
+    [47.8, 10.2, Math.PI / 1.5],
+    [56.2, 10.2, -Math.PI / 1.5],
+  ]) {
+    const bench = createBench(rot);
+    bench.position.set(bx, 0, bz);
+    overworldGroup.add(bench);
+  }
+
+  // Parktrær rundt byen og i Byparken
+  for (const [tx, tz, s] of [
+    [47.2, 4.4, 1.05],
+    [56.8, 4.4, 1.1],
+    [47.2, 11.4, 1.0],
+    [56.8, 11.4, 1.05],
+    [16.8, -19.2, 1.0],
+    [40.8, -19.2, 1.05],
+    [47.2, -19.2, 0.95],
+    [59.8, -19.2, 1.0],
+    [40.8, 21.0, 1.0],
+    [56.8, 21.0, 1.05],
+  ]) {
+    const tree = createPineTree(s, 0x4b944f);
+    tree.position.set(tx, 0, tz);
+    overworldGroup.add(tree);
+  }
+
+  // Lyktestolper langs de tydelige gatene og torget
+  for (const [x, z] of [
+    [22.6, -2.5],
+    [34.4, -2.5],
+    [22.6, 6.8],
+    [34.4, 6.8],
+    [16.2, 0.1],
+    [16.2, 4.0],
+    [42.8, 0.1],
+    [42.8, 4.0],
+    [57.8, 0.1],
+    [57.8, 4.0],
+    [26.2, -12.4],
+    [30.8, -12.4],
+    [16.2, -12.4],
+    [42.8, -12.4],
+    [16.2, 15.2],
+    [42.8, 15.2],
+    [57.8, 15.2],
+  ]) {
+    const lamp = createLampPost();
+    lamp.position.set(x, 0, z);
+    overworldGroup.add(lamp);
+  }
+
+  // --- Krystallskogen (vest) ---
+  const brook = new THREE.Mesh(
+    new THREE.BoxGeometry(2.3, 0.08, 21),
+    createSoftMaterial(0x52b6e6, 0.25, 0.1)
+  );
+  brook.position.set(-13.5, 0.01, 0.5);
+  overworldGroup.add(brook);
+
+  // Liten trebro over bekken ved hovedgaten
+  const bridgeDeck = new THREE.Mesh(
+    new THREE.BoxGeometry(3.4, 0.22, 3.1),
+    createSoftMaterial(0x9a6b3e)
+  );
+  bridgeDeck.position.set(-13.5, 0.16, 2.0);
+  bridgeDeck.castShadow = true;
+  bridgeDeck.receiveShadow = true;
+  overworldGroup.add(bridgeDeck);
+
+  for (const z of [0.55, 3.45]) {
+    const rail = new THREE.Mesh(
+      new THREE.BoxGeometry(3.4, 0.16, 0.16),
+      createSoftMaterial(0x734b28)
+    );
+    rail.position.set(-13.5, 0.8, z);
+    rail.castShadow = true;
+    overworldGroup.add(rail);
+  }
+
+  for (const [x, z, s] of [
+    [-16.8, -6.5, 1.25],
+    [-23.8, -5.0, 1.35],
+    [-17.2, -2.5, 1.0],
+    [-24.2, -0.5, 1.15],
+    [-16.5, 7.6, 1.2],
+    [-23.2, 6.8, 1.3],
+    [-20.5, 8.2, 1.05],
+  ]) {
+    const tree = createPineTree(s, 0x2f6b4b);
+    tree.position.set(x, 0, z);
+    overworldGroup.add(tree);
+  }
+
+  for (const [x, z, s, c] of [
+    [-20.5, -7.2, 1.2, 0x55d8ff],
+    [-24.8, 3.8, 1.0, 0xbe8aff],
+    [-18.0, 5.2, 0.85, 0x55d8ff],
+    [-22.8, -2.2, 0.9, 0x72f2c8],
+  ]) {
+    const cluster = createCrystalCluster(s, c);
+    cluster.position.set(x, 0, z);
+    overworldGroup.add(cluster);
+  }
+
+  for (const [x, z, s] of [
+    [-16.0, 4.4, 0.9],
+    [-19.2, -1.8, 1.1],
+    [-22.0, 4.5, 0.95],
+  ]) {
+    const shroom = createMushroom(s);
+    shroom.position.set(x, 0, z);
+    overworldGroup.add(shroom);
+  }
+
+  for (const [x, z, s] of [
+    [-11.4, -5.5, 0.8],
+    [11.4, -7.6, 0.8],
+    [25.2, 0.8, 0.9],
+    [-25.2, -8.2, 1.0],
+  ]) {
+    const rock = createDecorRock(s);
+    rock.position.set(x, 0, z);
+    overworldGroup.add(rock);
+  }
+
+  // Skyer over hele dalen
+  const clouds = [];
+  for (const [x, y, z, s] of [
+    [-20, 12, -18, 1.4],
+    [-2, 11, -22, 1.5],
+    [16, 12.5, -24, 1.6],
+    [32, 11.5, -20, 1.5],
+    [44, 13, -22, 1.3],
+  ]) {
+    const c = createCloud(s);
+    c.position.set(x, y, z);
+    overworldGroup.add(c);
+    clouds.push(c);
+  }
+
+  // Personer i byen (NPC-er med leveringsoppdrag)
+  const npcs = TOWN_NPCS.map((npcDef) => {
+    const npc = createNpcMesh(npcDef);
+    overworldGroup.add(npc.root);
+    return npc;
+  });
+
+  function setNpcStatuses(statusMap = {}) {
+    for (const npc of npcs) {
+      const status = statusMap[npc.def.id] || 'available';
+      npc.markerAvailable.visible = status === 'available';
+      npc.markerReady.visible = status === 'ready';
+    }
+  }
+
+  function findNearestNpc(x, z, maxDist = 3.0) {
+    let best = null;
+    let bestDist = maxDist;
+    for (const npc of npcs) {
+      const d = Math.hypot(x - npc.def.x, z - npc.def.z);
+      if (d <= bestDist) {
+        bestDist = d;
+        best = npc.def;
+      }
+    }
+    return best;
+  }
+
+  // Porter mellom områdene
+  const gates = GATES.map((gateDef) => {
+    const gate = createGateStructure(gateDef);
+    overworldGroup.add(gate.group);
+    return gate;
+  });
+
+  // --- Tydelig tomtegrense rundt spillerens eiendom ---
+  const propW = PLAYER_PROPERTY.maxX - PLAYER_PROPERTY.minX;
+  const propD = PLAYER_PROPERTY.maxZ - PLAYER_PROPERTY.minZ;
+  const propCX = (PLAYER_PROPERTY.minX + PLAYER_PROPERTY.maxX) / 2;
+  const propCZ = (PLAYER_PROPERTY.minZ + PLAYER_PROPERTY.maxZ) / 2;
+
+  const propGround = new THREE.Mesh(
+    new THREE.BoxGeometry(propW, 0.04, propD),
+    createSoftMaterial(0x88cc68, 0.92)
+  );
+  propGround.position.set(propCX, 0.02, propCZ);
+  propGround.receiveShadow = true;
+  overworldGroup.add(propGround);
+
+  const propBorderMat = new THREE.MeshBasicMaterial({
+    color: 0xf7e7a8,
+    transparent: true,
+    opacity: 0.78,
+  });
+
+  // Små kantstriper langs tomtegrensen (med åpning ved gangstien foran)
+  const borderBars = [
+    [propCX, PLAYER_PROPERTY.minZ, propW, 0.16],
+    [PLAYER_PROPERTY.minX, propCZ, 0.16, propD],
+    [PLAYER_PROPERTY.maxX, propCZ, 0.16, propD],
+    [-3.1, PLAYER_PROPERTY.maxZ, 4.2, 0.16],
+    [3.1, PLAYER_PROPERTY.maxZ, 4.2, 0.16],
+  ];
+  for (const [bx, bz, bw, bd] of borderBars) {
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.05, bd), propBorderMat);
+    strip.position.set(bx, 0.045, bz);
+    overworldGroup.add(strip);
+  }
+
+  // Hjørnestolper rundt eiendommen
+  const cornerPostMat = createSoftMaterial(0x9a6a3f);
+  for (const cx of [PLAYER_PROPERTY.minX, PLAYER_PROPERTY.maxX]) {
+    for (const cz of [PLAYER_PROPERTY.minZ, PLAYER_PROPERTY.maxZ]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.85, 0.28), cornerPostMat);
+      post.position.set(cx, 0.42, cz);
+      post.castShadow = true;
+      overworldGroup.add(post);
+    }
+  }
+
+  const propSign = createLabelSprite('Din eiendom', '#2f7d4d');
+  propSign.scale.set(2.6, 0.8, 1);
+  propSign.position.set(-2.9, 1.45, PLAYER_PROPERTY.maxZ + 0.15);
+  overworldGroup.add(propSign);
+
+  // Hytte-holder + pynt på spillerens egen tomt
+  const propertyDecorGroup = new THREE.Group();
+  overworldGroup.add(propertyDecorGroup);
+
+  function setPropertyDecor(decorIds = []) {
+    while (propertyDecorGroup.children.length > 0) {
+      propertyDecorGroup.remove(propertyDecorGroup.children[0]);
+    }
+    const active = new Set(decorIds);
+
+    if (active.has('flowers')) {
+      for (const fx of [-2.9, 2.9]) {
+        const bed = new THREE.Mesh(
+          new THREE.BoxGeometry(2.0, 0.14, 0.9),
+          createSoftMaterial(0x7c5333)
+        );
+        bed.position.set(fx, 0.07, -1.9);
+        propertyDecorGroup.add(bed);
+
+        const colors = [0xff8fab, 0xffe066, 0xffffff, 0x9bd7ff];
+        for (let i = 0; i < 4; i += 1) {
+          const bloom = new THREE.Mesh(
+            new THREE.SphereGeometry(0.18, 7, 7),
+            new THREE.MeshBasicMaterial({ color: colors[i] })
+          );
+          bloom.position.set(fx - 0.6 + i * 0.4, 0.28, -1.9);
+          propertyDecorGroup.add(bloom);
+        }
+      }
+    }
+
+    if (active.has('bench')) {
+      const bench = createBench(Math.PI / 2);
+      bench.position.set(-3.6, 0, -4.6);
+      propertyDecorGroup.add(bench);
+    }
+
+    if (active.has('lantern')) {
+      const lamp = createLampPost();
+      lamp.position.set(2.3, 0, -1.2);
+      propertyDecorGroup.add(lamp);
+    }
+
+    if (active.has('apple_tree')) {
+      const tree = new THREE.Group();
+      const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.26, 1.6, 7),
+        createSoftMaterial(0x7c5333)
+      );
+      trunk.position.y = 0.8;
+      trunk.castShadow = true;
+      const crown = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(1.15, 0),
+        createSoftMaterial(0x4f9e48)
+      );
+      crown.position.y = 2.25;
+      crown.castShadow = true;
+      tree.add(trunk, crown);
+
+      const appleMat = createSoftMaterial(0xe03e36);
+      for (const [ax, ay, az] of [
+        [0.6, 2.2, 0.6],
+        [-0.5, 2.4, 0.55],
+        [0.2, 1.9, 0.85],
+      ]) {
+        const apple = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 6), appleMat);
+        apple.position.set(ax, ay, az);
+        tree.add(apple);
+      }
+
+      tree.position.set(3.5, 0, -6.2);
+      propertyDecorGroup.add(tree);
+    }
+
+    if (active.has('lt_viking_torch')) {
+      for (const tx of [-1.8, 1.8]) {
+        const torch = new THREE.Group();
+        const post = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.08, 0.12, 1.5, 6),
+          createSoftMaterial(0x5c3c24)
+        );
+        post.position.y = 0.75;
+        const bowl = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.26, 0.14, 0.2, 7),
+          createSoftMaterial(0x3b4048)
+        );
+        bowl.position.y = 1.52;
+        const flame = new THREE.Mesh(
+          new THREE.ConeGeometry(0.18, 0.48, 6),
+          new THREE.MeshBasicMaterial({ color: 0xffa63b })
+        );
+        flame.position.y = 1.84;
+        torch.add(post, bowl, flame);
+        torch.position.set(tx, 0, -0.5);
+        propertyDecorGroup.add(torch);
+      }
+    }
+
+    if (active.has('lt_fountain')) {
+      const miniF = createFountain();
+      miniF.scale.setScalar(0.68);
+      miniF.position.set(-3.3, 0, -6.2);
+      propertyDecorGroup.add(miniF);
+    }
+
+    if (active.has('lt_gazebo')) {
+      const gazebo = new THREE.Group();
+      const floor = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.3, 1.4, 0.18, 6),
+        createSoftMaterial(0xd9d2c5)
+      );
+      floor.position.y = 0.09;
+      gazebo.add(floor);
+
+      const postMat = createSoftMaterial(0xf5f1e6);
+      for (let i = 0; i < 6; i += 1) {
+        const a = (i / 6) * Math.PI * 2;
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.6, 6), postMat);
+        post.position.set(Math.cos(a) * 1.1, 0.9, Math.sin(a) * 1.1);
+        gazebo.add(post);
+      }
+
+      const roof = new THREE.Mesh(
+        new THREE.ConeGeometry(1.55, 0.9, 6),
+        createSoftMaterial(0xc8553d)
+      );
+      roof.position.y = 2.1;
+      roof.castShadow = true;
+      gazebo.add(roof);
+
+      gazebo.position.set(3.6, 0, -3.2);
+      propertyDecorGroup.add(gazebo);
+    }
+  }
+
+  const cabinAnchor = new THREE.Group();
+  cabinAnchor.position.set(0, 0, -4.6);
+  overworldGroup.add(cabinAnchor);
+
+  // --- Minigame-verden 1: Hogstskogen (varm gyllen skog) ---
+  const forestGround = new THREE.Mesh(
+    new THREE.CylinderGeometry(10.5, 11.4, 1.2, 28),
+    createSoftMaterial(0x6da64a)
+  );
+  forestGround.position.y = -0.6;
+  forestGround.receiveShadow = true;
+  forestRealmProps.add(forestGround);
+
+  const forestDirt = new THREE.Mesh(
+    new THREE.CylinderGeometry(6.8, 6.8, 0.05, 24),
+    createSoftMaterial(0xb99665, 0.95)
+  );
+  forestDirt.position.y = 0.025;
+  forestDirt.receiveShadow = true;
+  forestRealmProps.add(forestDirt);
+
+  for (let i = 0; i < 12; i += 1) {
+    const angle = (i / 12) * Math.PI * 2;
+    const r = 8.9 + (i % 2) * 0.6;
+    const tint = i % 3 === 0 ? 0xd98a2b : i % 3 === 1 ? 0x3f7d43 : 0xc4603b;
+    const tree = createPineTree(1.0 + (i % 3) * 0.16, tint);
+    tree.position.set(Math.cos(angle) * r, 0, Math.sin(angle) * r);
+    forestRealmProps.add(tree);
+  }
+
+  for (let i = 0; i < 5; i += 1) {
+    const angle = (i / 5) * Math.PI * 2 + 0.4;
+    const shroom = createMushroom(1.0);
+    shroom.position.set(Math.cos(angle) * 7.4, 0, Math.sin(angle) * 7.4);
+    forestRealmProps.add(shroom);
+  }
+
+  const forestSign = createLabelSprite('Hogstskogen', '#b86b21');
+  forestSign.position.set(0, 3.0, -7.8);
+  forestRealmProps.add(forestSign);
+
+  // --- Minigame-verden 2: Gruvedalen (kjølig fjell- og krystalldal) ---
+  const quarryGround = new THREE.Mesh(
+    new THREE.CylinderGeometry(10.5, 11.6, 1.2, 24),
+    createSoftMaterial(0x6d7782, 0.92)
+  );
+  quarryGround.position.y = -0.6;
+  quarryGround.receiveShadow = true;
+  quarryRealmProps.add(quarryGround);
+
+  const quarryInner = new THREE.Mesh(
+    new THREE.CylinderGeometry(6.6, 6.6, 0.05, 20),
+    createSoftMaterial(0x88919c, 0.94)
+  );
+  quarryInner.position.y = 0.025;
+  quarryInner.receiveShadow = true;
+  quarryRealmProps.add(quarryInner);
+
+  for (let i = 0; i < 12; i += 1) {
+    const angle = (i / 12) * Math.PI * 2;
+    const r = 9.0 + (i % 2) * 0.5;
+    const rock = createDecorRock(1.7 + (i % 3) * 0.4);
+    rock.position.set(Math.cos(angle) * r, 0, Math.sin(angle) * r);
+    quarryRealmProps.add(rock);
+  }
+
+  for (let i = 0; i < 6; i += 1) {
+    const angle = (i / 6) * Math.PI * 2 + 0.25;
+    const color = i % 2 === 0 ? 0x55d8ff : 0xc084fc;
+    const crystal = createCrystalCluster(1.05, color);
+    crystal.position.set(Math.cos(angle) * 7.8, 0, Math.sin(angle) * 7.8);
+    quarryRealmProps.add(crystal);
+  }
+
+  const quarrySign = createLabelSprite('Gruvedalen', '#3b638f');
+  quarrySign.position.set(0, 3.0, -7.8);
+  quarryRealmProps.add(quarrySign);
+
+  let cabinMesh = buildCabinMesh(1);
+  cabinAnchor.add(cabinMesh);
+  let currentCabinLevel = 1;
+  let cabinBounce = 0;
+
+  // Spillerkarakter
+  const player = createPlayerCharacter();
+  player.root.position.set(0, 0, 2.2);
+  scene.add(player.root);
+
+  // Chatboble over hodet på spilleren
+  let activeChatBubble = null;
+  let chatBubbleTimer = 0;
+
+  function clearChatBubble() {
+    if (!activeChatBubble) return;
+    player.root.remove(activeChatBubble.sprite);
+    activeChatBubble.texture.dispose();
+    activeChatBubble.material.dispose();
+    activeChatBubble = null;
+    chatBubbleTimer = 0;
+  }
+
+  function showChatBubble(text, durationSeconds = 6) {
+    clearChatBubble();
+    const trimmed = String(text || '').trim();
+    if (!trimmed) return;
+
+    const bubble = createChatBubbleSprite(trimmed);
+    bubble.sprite.position.set(0, 2.95, 0);
+    player.root.add(bubble.sprite);
+    activeChatBubble = bubble;
+    chatBubbleTimer = durationSeconds;
+  }
+
+  function setPlayerAppearance(appearance) {
+    player.setAppearance(appearance);
+  }
+
+  let speedMultiplier = 1.0;
+  function setPlayerEquipped(equipped = {}, mult = 1.0) {
+    speedMultiplier = mult || 1.0;
+    player.setEquipped(equipped);
+  }
+
+  // Kjæledyr (Katt nivå 10 / Hund nivå 20) som følger etter deg i byen
+  let activePet = null;
+  function setActivePet(petId = 'none') {
+    if (activePet) {
+      scene.remove(activePet.root);
+      activePet = null;
+    }
+    const created = createPetMesh(petId);
+    if (created) {
+      created.root.position.set(player.root.position.x - 1.4, 0, player.root.position.z + 1.0);
+      scene.add(created.root);
+      activePet = created;
+    }
+  }
+
+  // Samlebare ressurser, overraskelseskister og partikler
+  const collectibles = [];
+  const surprises = [];
+  const particles = [];
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  const clock = new THREE.Clock();
+
+  let moveInputX = 0;
+  let moveInputZ = 0;
+  let activeRealm = null; // null = hovedverdenen, 'forest' = Hogstskogen, 'quarry' = Gruvedalen
+  let savedOverworldPos = { x: 0, z: 2.2 };
+
+  function applySkyTheme(realm) {
+    if (realm === 'forest') {
+      scene.background = new THREE.Color(0xf7d9b0);
+      scene.fog = new THREE.Fog(0xf0d5b4, 20, 48);
+      hemiLight.color.setHex(0xfff1d6);
+      hemiLight.groundColor.setHex(0x708c46);
+      sunLight.color.setHex(0xffdca3);
+      sunLight.intensity = 1.35;
+      return;
+    }
+
+    if (realm === 'quarry') {
+      scene.background = new THREE.Color(0x3f5473);
+      scene.fog = new THREE.Fog(0x4a6080, 18, 46);
+      hemiLight.color.setHex(0xa8c8f5);
+      hemiLight.groundColor.setHex(0x47515e);
+      sunLight.color.setHex(0xd6e8ff);
+      sunLight.intensity = 1.15;
+      return;
+    }
+
+    // Vanlig solrik hovedverden
+    scene.background = new THREE.Color(0xbfe6fb);
+    scene.fog = new THREE.Fog(0xd8f0fc, 28, 72);
+    hemiLight.color.setHex(0xeef8ff);
+    hemiLight.groundColor.setHex(0x6ba152);
+    sunLight.color.setHex(0xfff1d4);
+    sunLight.intensity = 1.45;
+  }
+
+  function enterMinigameWorld(realm = 'forest') {
+    if (!activeRealm) {
+      savedOverworldPos = {
+        x: player.root.position.x,
+        z: player.root.position.z,
+      };
+    }
+
+    activeRealm = realm;
+    overworldGroup.visible = false;
+    minigameGroup.visible = true;
+    forestRealmProps.visible = realm === 'forest';
+    quarryRealmProps.visible = realm === 'quarry';
+    for (const chest of surprises) {
+      chest.root.visible = false;
+    }
+
+    applySkyTheme(realm);
+    player.root.position.set(0, 0, 1.5);
+    player.root.rotation.y = 0;
+    spawnBurst(0, 1.0, 1.5, realm === 'forest' ? 0xf7d060 : 0x55d8ff, 14);
+  }
+
+  function exitMinigameWorld() {
+    activeRealm = null;
+    clearResources();
+    minigameGroup.visible = false;
+    overworldGroup.visible = true;
+    for (const chest of surprises) {
+      chest.root.visible = true;
+    }
+
+    applySkyTheme(null);
+    player.root.position.set(savedOverworldPos.x, 0, savedOverworldPos.z);
+    spawnBurst(savedOverworldPos.x, 1.0, savedOverworldPos.z, 0xffffff, 12);
+  }
+
+  function spawnBurst(x, y, z, color, count = 8) {
+    const geo = new THREE.BoxGeometry(0.2, 0.2, 0.2);
+    const mat = new THREE.MeshBasicMaterial({ color });
+
+    for (let i = 0; i < count; i += 1) {
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(x, y, z);
+      scene.add(mesh);
+
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 1.8 + Math.random() * 2.8;
+      particles.push({
+        mesh,
+        vx: Math.cos(angle) * speed,
+        vy: 3.0 + Math.random() * 3.0,
+        vz: Math.sin(angle) * speed,
+        life: 0.55 + Math.random() * 0.25,
+      });
+    }
+  }
+
+  function updateGates(level, celebrate = false) {
+    for (const gate of gates) {
+      const shouldUnlock = level >= gate.config.requiredCabinLevel;
+      if (shouldUnlock && !gate.unlocked && celebrate) {
+        spawnBurst(gate.config.x, 1.5, gate.config.z, 0xf2b705, 14);
+      }
+      gate.unlocked = shouldUnlock;
+      gate.sign.visible = !shouldUnlock;
+    }
+  }
+
+  function setCabinLevel(level, celebrate = false) {
+    currentCabinLevel = level;
+    cabinAnchor.remove(cabinMesh);
+    cabinMesh = buildCabinMesh(level);
+    cabinAnchor.add(cabinMesh);
+    updateGates(level, celebrate);
+
+    if (celebrate) {
+      cabinBounce = 1.0;
+      spawnBurst(0, 2.0, -4.2, 0xf2b705, 16);
+    }
+  }
+
+  function pickSpawnPosition() {
+    if (activeRealm) {
+      for (let attempt = 0; attempt < 25; attempt += 1) {
+        const angle = Math.random() * Math.PI * 2;
+        const r = 1.8 + Math.random() * 5.2;
+        const x = Math.cos(angle) * r;
+        const z = Math.sin(angle) * r;
+        const tooCloseToOther = collectibles.some(
+          (item) => Math.hypot(x - item.root.position.x, z - item.root.position.z) < 2.2
+        );
+        if (!tooCloseToOther) return { x, z };
+      }
+      return { x: (Math.random() - 0.5) * 6, z: (Math.random() - 0.5) * 5 };
+    }
+
+    const openZones = ZONES.filter((z) => isZoneUnlocked(z.id, currentCabinLevel));
+
+    for (let attempt = 0; attempt < 30; attempt += 1) {
+      const zone = openZones[Math.floor(Math.random() * openZones.length)];
+      const x = zone.bounds.minX + 1.8 + Math.random() * (zone.bounds.maxX - zone.bounds.minX - 3.6);
+      const z = zone.bounds.minZ + 2.5 + Math.random() * (zone.bounds.maxZ - zone.bounds.minZ - 5.0);
+
+      const tooCloseToCabin = Math.hypot(x, z + 4.6) < 3.6;
+      const tooCloseToFountain = Math.hypot(x - 18.5, z - 2.0) < 2.6;
+      const inBrook = Math.abs(x + 13.5) < 1.8 && Math.abs(z - 2.0) > 1.3;
+      const inVillageHouse =
+        zone.id === 'village' && (z < -3.2 || z > 5.0) && (x < 16.5 || x > 20.5);
+      const tooCloseToOther = collectibles.some(
+        (item) => Math.hypot(x - item.root.position.x, z - item.root.position.z) < 2.2
+      );
+
+      if (!tooCloseToCabin && !tooCloseToFountain && !inBrook && !inVillageHouse && !tooCloseToOther) {
+        return { x, z };
+      }
+    }
+
+    return { x: (Math.random() - 0.5) * 6, z: 3.4 };
+  }
+
+  function spawnResource(type) {
+    const { root, model, ring } = createResourceMesh(type);
+    const pos = pickSpawnPosition();
+    root.position.set(pos.x, 0, pos.z);
+    scene.add(root);
+
+    const entry = { type, root, model, ring, phase: Math.random() * Math.PI * 2 };
+    collectibles.push(entry);
+    return entry;
+  }
+
+  function removeCollectible(index) {
+    const item = collectibles[index];
+    if (!item) return null;
+    const { x, z } = item.root.position;
+    const burstColor =
+      item.type === 'wood' ? 0xd9a15b : item.type === 'copper' ? 0xe37d3d : 0x8be2ff;
+    spawnBurst(x, 0.7, z, burstColor, 9);
+    scene.remove(item.root);
+    collectibles.splice(index, 1);
+    return { type: item.type };
+  }
+
+  function clearResources() {
+    while (collectibles.length > 0) {
+      const item = collectibles.pop();
+      scene.remove(item.root);
+    }
+  }
+
+  // Overraskelseskister (klargjort for steg 4)
+  function setSurprises(spotList) {
+    while (surprises.length > 0) {
+      const item = surprises.pop();
+      scene.remove(item.root);
+    }
+    for (const spot of spotList) {
+      const { root, model, ring } = createTreasureChestMesh();
+      root.position.set(spot.x, 0, spot.z);
+      root.visible = !activeRealm;
+      scene.add(root);
+      surprises.push({ ...spot, root, model, ring, phase: Math.random() * Math.PI * 2 });
+    }
+  }
+
+  function collectNearestSurprise() {
+    let bestIdx = -1;
+    let bestDist = Infinity;
+
+    for (let i = 0; i < surprises.length; i += 1) {
+      const s = surprises[i];
+      const dist = Math.hypot(
+        player.root.position.x - s.root.position.x,
+        player.root.position.z - s.root.position.z
+      );
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestIdx = i;
+      }
+    }
+
+    if (bestIdx >= 0 && bestDist <= COLLECT_DISTANCE + 0.3) {
+      const found = surprises[bestIdx];
+      spawnBurst(found.x, 0.9, found.z, 0xffd54f, 16);
+      scene.remove(found.root);
+      surprises.splice(bestIdx, 1);
+      return found;
+    }
+    return null;
+  }
+
+  function setMovement(dx, dz) {
+    moveInputX = dx;
+    moveInputZ = dz;
+  }
+
+  function findNearestCollectibleIndex() {
+    let bestIdx = -1;
+    let bestDist = Infinity;
+    for (let i = 0; i < collectibles.length; i += 1) {
+      const item = collectibles[i];
+      const dist = Math.hypot(
+        player.root.position.x - item.root.position.x,
+        player.root.position.z - item.root.position.z
+      );
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestIdx = i;
+      }
+    }
+    return { index: bestIdx, distance: bestDist };
+  }
+
+  function collectNearestResource() {
+    const { index, distance } = findNearestCollectibleIndex();
+    if (index >= 0 && distance <= COLLECT_DISTANCE) {
+      return removeCollectible(index);
+    }
+    return null;
+  }
+
+  function handlePointerClick(clientX, clientY) {
+    const rect = renderer.domElement.getBoundingClientRect();
+    pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+
+    for (let i = 0; i < surprises.length; i += 1) {
+      const hits = raycaster.intersectObject(surprises[i].root, true);
+      if (hits.length > 0) {
+        const s = surprises[i];
+        const dist = Math.hypot(player.root.position.x - s.x, player.root.position.z - s.z);
+        if (dist <= 9.0) {
+          spawnBurst(s.x, 0.9, s.z, 0xffd54f, 16);
+          scene.remove(s.root);
+          surprises.splice(i, 1);
+          return { surprise: s };
+        }
+      }
+    }
+
+    // Sjekk om spilleren klikket på Byttemarkedet eller fiskeplassen
+    if (!activeRealm && isZoneUnlocked('village', currentCabinLevel)) {
+      const marketHits = raycaster.intersectObject(mainMarketStall, true);
+      if (marketHits.length > 0) {
+        return { market: true };
+      }
+
+      const fishHits = raycaster.intersectObject(fishingPier, true);
+      if (fishHits.length > 0) {
+        return { fishing: true };
+      }
+
+      const gearHits = raycaster.intersectObject(gearShopStall, true);
+      if (gearHits.length > 0) {
+        return { gearShop: true };
+      }
+
+      const casinoHits = raycaster.intersectObject(casinoBuilding, true);
+      if (casinoHits.length > 0) {
+        return { casino: true };
+      }
+
+      for (const npc of npcs) {
+        const npcHits = raycaster.intersectObject(npc.root, true);
+        if (npcHits.length > 0) {
+          return { npc: npc.def };
+        }
+      }
+    }
+
+    if (!activeRealm) {
+      for (const portal of lootPortals) {
+        if (!isZoneUnlocked(portal.def.zoneId, currentCabinLevel)) continue;
+        const pHits = raycaster.intersectObject(portal.root, true);
+        if (pHits.length > 0) {
+          return { portal: portal.def };
+        }
+      }
+    }
+
+    for (let i = 0; i < collectibles.length; i += 1) {
+      const hits = raycaster.intersectObject(collectibles[i].root, true);
+      if (hits.length > 0) {
+        return removeCollectible(i);
+      }
+    }
+
+    return null;
+  }
+
+  function getWorldSnapshot() {
+    const x = player.root.position.x;
+    const z = player.root.position.z;
+    return {
+      playerX: x,
+      playerZ: z,
+      zone: getZoneAt(x, z),
+      isOnProperty: !activeRealm && isInsideProperty(x, z),
+      nearMarket: !activeRealm && isZoneUnlocked('village', currentCabinLevel) && isNearMarket(x, z),
+      nearGearShop: !activeRealm && isZoneUnlocked('village', currentCabinLevel) && isNearGearShop(x, z),
+      nearCasino: !activeRealm && isZoneUnlocked('village', currentCabinLevel) && isNearCasino(x, z),
+      nearFishing: !activeRealm && isZoneUnlocked('village', currentCabinLevel) && isNearFishing(x, z),
+      nearPortal: !activeRealm ? findNearestPortal(x, z, currentCabinLevel) : null,
+      nearNpc: !activeRealm && isZoneUnlocked('village', currentCabinLevel) ? findNearestNpc(x, z) : null,
+      realm: activeRealm,
+      cabinLevel: currentCabinLevel,
+      surprises: activeRealm ? [] : surprises.map((s) => ({ x: s.x, z: s.z, zoneId: s.zoneId })),
+      resources: collectibles.map((c) => ({ x: c.root.position.x, z: c.root.position.z, type: c.type })),
+    };
+  }
+
+  function updateResize() {
+    const w = container.clientWidth;
+    const h = Math.max(1, container.clientHeight);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h);
+  }
+
+  window.addEventListener('resize', updateResize);
+
+  function startLoop() {
+    const tick = () => {
+      requestAnimationFrame(tick);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+
+      // Beveg spillerkarakteren
+      const len = Math.hypot(moveInputX, moveInputZ);
+      if (len > 0.01) {
+        const nx = moveInputX / len;
+        const nz = moveInputZ / len;
+        let nextX = player.root.position.x + nx * PLAYER_SPEED * speedMultiplier * dt;
+        let nextZ = player.root.position.z + nz * PLAYER_SPEED * speedMultiplier * dt;
+
+        if (activeRealm) {
+          // Hold spilleren inni den runde samle-arenaen
+          const dist = Math.hypot(nextX, nextZ);
+          if (dist > 7.4 && dist > 0.001) {
+            nextX = (nextX / dist) * 7.4;
+            nextZ = (nextZ / dist) * 7.4;
+          }
+        } else {
+          // Yttergrenser for hvert område (Landsbyen er dypere enn Hjemmeenga/Skogen)
+          nextX = Math.max(WORLD_BOUNDS.minX, Math.min(WORLD_BOUNDS.maxX, nextX));
+          const eastMax = isZoneUnlocked('village', currentCabinLevel) ? WORLD_BOUNDS.maxX : 9.15;
+          const westMin = isZoneUnlocked('forest', currentCabinLevel) ? WORLD_BOUNDS.minX : -9.15;
+          nextX = Math.max(westMin, Math.min(eastMax, nextX));
+
+          const targetZone = getZoneAt(nextX, nextZ);
+          const minZAllowed = targetZone.id === 'village' ? -21.0 : -9.2;
+          const maxZAllowed = targetZone.id === 'village' ? 22.8 : 10.2;
+          nextZ = Math.max(minZAllowed, Math.min(maxZAllowed, nextZ));
+
+          // Hindre spilleren fra å gå gjennom boligveggen
+          const dxCabin = nextX;
+          const dzCabin = nextZ + 4.6;
+          const cabinDist = Math.hypot(dxCabin, dzCabin);
+          if (cabinDist < 2.5 && cabinDist > 0.001) {
+            nextX = (dxCabin / cabinDist) * 2.5;
+            nextZ = -4.6 + (dzCabin / cabinDist) * 2.5;
+          }
+
+          // Hindre spilleren fra å gå inn i fontenen på torget
+          const dxF = nextX - FOUNTAIN_POS.x;
+          const dzF = nextZ - FOUNTAIN_POS.z;
+          const fDist = Math.hypot(dxF, dzF);
+          if (fDist < 1.95 && fDist > 0.001) {
+            nextX = FOUNTAIN_POS.x + (dxF / fDist) * 1.95;
+            nextZ = FOUNTAIN_POS.z + (dzF / fDist) * 1.95;
+          }
+
+          // Hindre spilleren fra å gå ut i parkdammen
+          const dxP = nextX - PARK_POND.x;
+          const dzP = nextZ - PARK_POND.z;
+          const pDist = Math.hypot(dxP, dzP);
+          if (pDist < PARK_POND.radius + 0.5 && pDist > 0.001) {
+            nextX = PARK_POND.x + (dxP / pDist) * (PARK_POND.radius + 0.5);
+            nextZ = PARK_POND.z + (dzP / pDist) * (PARK_POND.radius + 0.5);
+          }
+
+          // Enkel kollisjon rundt husene i Landsbyen
+          for (const h of VILLAGE_HOUSES) {
+            const minDist = h.size === 'large' ? 2.6 : 2.15;
+            const dxH = nextX - h.x;
+            const dzH = nextZ - h.z;
+            const hDist = Math.hypot(dxH, dzH);
+            if (hDist < minDist && hDist > 0.001) {
+              nextX = h.x + (dxH / hDist) * minDist;
+              nextZ = h.z + (dzH / hDist) * minDist;
+            }
+          }
+
+          // Kollisjon med rådhuset
+          const dxT = nextX - TOWN_HALL.x;
+          const dzT = nextZ - TOWN_HALL.z;
+          const tDist = Math.hypot(dxT, dzT);
+          if (tDist < 4.1 && tDist > 0.001) {
+            nextX = TOWN_HALL.x + (dxT / tDist) * 4.1;
+            nextZ = TOWN_HALL.z + (dzT / tDist) * 4.1;
+          }
+
+          // Kollisjon med kasino-paviljongen
+          const dxC = nextX - CASINO_SPOT.x;
+          const dzC = nextZ - CASINO_SPOT.z;
+          const cDist = Math.hypot(dxC, dzC);
+          if (cDist < 2.2 && cDist > 0.001) {
+            nextX = CASINO_SPOT.x + (dxC / cDist) * 2.2;
+            nextZ = CASINO_SPOT.z + (dzC / cDist) * 2.2;
+          }
+        }
+
+        player.root.position.x = nextX;
+        player.root.position.z = nextZ;
+        player.root.rotation.y = Math.atan2(nx, nz);
+
+        if (player.hasSkateboard) {
+          player.leftLeg.rotation.x = 0.08;
+          player.rightLeg.rotation.x = -0.08;
+          player.bodyGroup.position.y = Math.sin(elapsed * 8) * 0.025;
+        } else {
+          const walk = elapsed * 12 * speedMultiplier;
+          player.leftLeg.rotation.x = Math.sin(walk) * 0.5;
+          player.rightLeg.rotation.x = -Math.sin(walk) * 0.5;
+          player.bodyGroup.position.y = Math.abs(Math.sin(walk)) * 0.1;
+        }
+      } else {
+        player.leftLeg.rotation.x *= 0.85;
+        player.rightLeg.rotation.x *= 0.85;
+        player.bodyGroup.position.y = Math.sin(elapsed * 2.5) * 0.03;
+      }
+
+      // Chatboble nedtelling og rolig utfading
+      if (activeChatBubble) {
+        chatBubbleTimer -= dt;
+        activeChatBubble.sprite.position.y = 2.95 + Math.sin(elapsed * 3.0) * 0.05;
+        if (chatBubbleTimer <= 0.8) {
+          activeChatBubble.material.opacity = Math.max(0, chatBubbleTimer / 0.8);
+        }
+        if (chatBubbleTimer <= 0) {
+          clearChatBubble();
+        }
+      }
+
+      // Lys opp markedsringen når du står nær Byttemarkedet (ingen klipping mot torget)
+      const nearM = !activeRealm && isZoneUnlocked('village', currentCabinLevel) && isNearMarket(player.root.position.x, player.root.position.z);
+      const pulse = 1.0 + Math.sin(elapsed * 3.5) * 0.04;
+      marketRing.scale.setScalar(nearM ? 1.12 * pulse : pulse);
+      marketRing.material.opacity = nearM ? 1.0 : 0.78;
+      marketDisc.scale.setScalar(nearM ? 1.12 * pulse : pulse);
+      marketDisc.material.opacity = nearM ? 0.34 : 0.16;
+
+      // Animer NPC-er i byen
+      for (const npc of npcs) {
+        npc.body.position.y = Math.sin(elapsed * 2.4 + npc.def.x) * 0.04;
+        npc.markerAvailable.position.y = 3.25 + Math.sin(elapsed * 4.2 + npc.def.x) * 0.1;
+        npc.markerReady.position.y = 3.25 + Math.sin(elapsed * 5.0 + npc.def.x) * 0.12;
+        const near = Math.hypot(player.root.position.x - npc.def.x, player.root.position.z - npc.def.z) <= 3.0;
+        npc.ring.scale.setScalar(near ? 1.15 : 1.0);
+        npc.ring.material.opacity = near ? 0.96 : 0.45;
+      }
+
+      // Lys opp utstyrsbutikk-ringen når spilleren står nær
+      const nearG =
+        !activeRealm &&
+        isZoneUnlocked('village', currentCabinLevel) &&
+        isNearGearShop(player.root.position.x, player.root.position.z);
+      gearRing.scale.setScalar(nearG ? 1.12 * pulse : pulse);
+      gearRing.material.opacity = nearG ? 1.0 : 0.72;
+
+      // Lys opp kasino-ringen og blinkende lyspærer
+      const nearC =
+        !activeRealm &&
+        isZoneUnlocked('village', currentCabinLevel) &&
+        isNearCasino(player.root.position.x, player.root.position.z);
+      casinoRing.scale.setScalar(nearC ? 1.14 * pulse : pulse);
+      casinoRing.material.opacity = nearC ? 1.0 : 0.76;
+      const bulbBeat = Math.floor(elapsed * 4.5);
+      for (let i = 0; i < casinoBulbs.length; i += 1) {
+        const bright = (i + bulbBeat) % 2 === 0;
+        casinoBulbs[i].material.color.setHex(bright ? 0xffe066 : 0xff5ee5);
+        casinoBulbs[i].scale.setScalar(bright ? 1.2 : 0.85);
+      }
+
+      // Animer de fysiske loot-portalene i hver bydel
+      for (const portal of lootPortals) {
+        const distP = Math.hypot(
+          player.root.position.x - portal.def.x,
+          player.root.position.z - portal.def.z
+        );
+        const nearP = !activeRealm && isZoneUnlocked(portal.def.zoneId, currentCabinLevel) && distP <= portal.def.radius;
+        portal.innerRing.rotation.z += dt * (nearP ? 3.2 : 1.4);
+        portal.swirl.material.opacity = nearP ? 0.92 : 0.62 + Math.sin(elapsed * 3.0) * 0.1;
+        portal.groundRing.scale.setScalar(nearP ? 1.18 * pulse : pulse);
+        portal.groundRing.material.opacity = nearP ? 1.0 : 0.72;
+      }
+
+      // La kjæledyret følge mykt etter spilleren
+      if (activePet) {
+        const targetX = player.root.position.x - Math.sin(player.root.rotation.y) * 1.65;
+        const targetZ = player.root.position.z - Math.cos(player.root.rotation.y) * 1.65;
+        const dx = targetX - activePet.root.position.x;
+        const dz = targetZ - activePet.root.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 0.25) {
+          activePet.root.position.x += dx * Math.min(1, dt * 4.5);
+          activePet.root.position.z += dz * Math.min(1, dt * 4.5);
+          activePet.root.rotation.y = Math.atan2(dx, dz);
+          activePet.root.position.y = Math.abs(Math.sin(elapsed * 9)) * 0.12;
+        } else {
+          activePet.root.position.y = Math.sin(elapsed * 3) * 0.02;
+        }
+        activePet.tailPivot.rotation.z = Math.sin(elapsed * 10) * 0.35;
+      }
+
+      // Lys opp fiskeplass-ringen og animer duppen i dammen
+      const nearF =
+        !activeRealm &&
+        isZoneUnlocked('village', currentCabinLevel) &&
+        isNearFishing(player.root.position.x, player.root.position.z);
+      fishingRing.scale.setScalar(nearF ? 1.12 * pulse : pulse);
+      fishingRing.material.opacity = nearF ? 1.0 : 0.65;
+
+      if (bobberGroup.visible) {
+        if (bobberNibbleTimer > 0) {
+          bobberNibbleTimer = Math.max(0, bobberNibbleTimer - dt);
+        }
+        if (fishingVisualMode === 'bite') {
+          bobberGroup.position.y = 0.05 + Math.sin(elapsed * 26) * 0.18;
+          biteSprite.position.y = 1.65 + Math.sin(elapsed * 14) * 0.14;
+        } else if (bobberNibbleTimer > 0) {
+          bobberGroup.position.y = 0.14 + Math.sin(elapsed * 20) * 0.1;
+        } else {
+          bobberGroup.position.y = 0.22 + Math.sin(elapsed * 3.2) * 0.05;
+        }
+      }
+
+      // Fiskesnøre fra spilleren bort til duppen
+      if (fishingLine.visible) {
+        const linePos = fishingLine.geometry.attributes.position;
+        linePos.setXYZ(0, player.root.position.x + 0.55, 1.35, player.root.position.z);
+        linePos.setXYZ(1, bobberGroup.position.x, bobberGroup.position.y + 0.18, bobberGroup.position.z);
+        linePos.needsUpdate = true;
+      }
+
+      // Animer vannringene i dammen
+      if (pondRippleTimer > 0) {
+        pondRippleTimer = Math.max(0, pondRippleTimer - dt * 1.15);
+        const progress = 1 - pondRippleTimer;
+        pondRipple.scale.setScalar(0.8 + progress * 4.2);
+        pondRippleMat.opacity = pondRippleTimer * 0.85;
+      } else {
+        pondRippleMat.opacity = 0;
+      }
+
+      // Animer 3D-fisken som spretter opp av vannet!
+      if (caughtFishAnim > 0) {
+        caughtFishAnim = Math.max(0, caughtFishAnim - dt);
+        const tNorm = 1 - caughtFishAnim / caughtFishDuration;
+        const startX = 51.4;
+        const endX = player.root.position.x + 0.3;
+        const fx = startX + (endX - startX) * tNorm;
+        const fz = PARK_POND.z + (player.root.position.z - PARK_POND.z) * tNorm;
+        const fy = 0.35 + Math.sin(tNorm * Math.PI) * 3.2;
+        caughtFishGroup.position.set(fx, fy, fz);
+        caughtFishGroup.rotation.y = elapsed * 6.5;
+        caughtFishGroup.rotation.z = Math.sin(elapsed * 18) * 0.45;
+        const popScale = tNorm > 0.8 ? (1 - tNorm) * 5 * 1.15 : 1.15 + Math.sin(tNorm * Math.PI) * 0.35;
+        caughtFishGroup.scale.setScalar(Math.max(0.01, popScale));
+        if (caughtFishAnim <= 0) {
+          caughtFishGroup.visible = false;
+        }
+      }
+
+      // Lys opp tomtegrensen svakt når spilleren står hjemme på eiendommen
+      const onHomePlot = isInsideProperty(player.root.position.x, player.root.position.z);
+      propBorderMat.color.setHex(onHomePlot ? 0xffe066 : 0xf7e7a8);
+      propBorderMat.opacity = onHomePlot ? 0.96 : 0.6;
+
+      // Animer porter (åpner seg mykt når sonen låses opp)
+      for (const gate of gates) {
+        const targetAngle = gate.unlocked ? -Math.PI / 2.2 : 0;
+        gate.barPivot.rotation.x += (targetAngle - gate.barPivot.rotation.x) * Math.min(1, dt * 6);
+      }
+
+      // Animer ressurser
+      const { index: nearestIdx, distance: nearestDist } = findNearestCollectibleIndex();
+      for (let i = 0; i < collectibles.length; i += 1) {
+        const item = collectibles[i];
+        item.model.rotation.y += dt * 1.1;
+        item.model.position.y = Math.sin(elapsed * 3.2 + item.phase) * 0.12;
+        const isNear = i === nearestIdx && nearestDist <= COLLECT_DISTANCE;
+        item.ring.scale.setScalar(isNear ? 1.25 : 1.0);
+        item.ring.material.opacity = isNear ? 0.98 : 0.55;
+      }
+
+      // Animer skattekister
+      for (const chest of surprises) {
+        chest.model.position.y = Math.sin(elapsed * 2.6 + chest.phase) * 0.06;
+        const near =
+          Math.hypot(player.root.position.x - chest.x, player.root.position.z - chest.z) <=
+          COLLECT_DISTANCE + 0.3;
+        chest.ring.scale.setScalar(near ? 1.3 : 1.0 + Math.sin(elapsed * 4) * 0.06);
+      }
+
+      // Liten sprett når hytta blir oppgradert
+      if (cabinBounce > 0) {
+        cabinBounce = Math.max(0, cabinBounce - dt * 2.8);
+        const s = 1 + Math.sin(cabinBounce * Math.PI) * 0.16;
+        cabinAnchor.scale.set(s, s, s);
+      } else {
+        cabinAnchor.scale.set(1, 1, 1);
+      }
+
+      // Skyer
+      for (const cloud of clouds) {
+        cloud.position.x += dt * 0.35;
+        if (cloud.position.x > 52) cloud.position.x = -32;
+      }
+
+      // Partikler
+      for (let i = particles.length - 1; i >= 0; i -= 1) {
+        const p = particles[i];
+        p.life -= dt;
+        if (p.life <= 0) {
+          scene.remove(p.mesh);
+          particles.splice(i, 1);
+          continue;
+        }
+        p.vy -= 9.5 * dt;
+        p.mesh.position.x += p.vx * dt;
+        p.mesh.position.y += p.vy * dt;
+        p.mesh.position.z += p.vz * dt;
+        p.mesh.scale.setScalar(Math.max(0.01, p.life * 1.4));
+      }
+
+      // Kamera følger spilleren mykt over hele dalen og den store byen
+      const aspectBoost = camera.aspect < 0.85 ? 5.2 : 0;
+      const desiredX = activeRealm
+        ? player.root.position.x * 0.45
+        : Math.max(-18.5, Math.min(56.0, player.root.position.x * 0.92));
+      const desiredY = activeRealm ? 11.2 + aspectBoost * 0.5 : 11.2 + aspectBoost * 0.5;
+      const desiredZ = activeRealm
+        ? 14.0 + aspectBoost + player.root.position.z * 0.25
+        : player.root.position.z + 13.8 + aspectBoost;
+
+      camera.position.x += (desiredX - camera.position.x) * Math.min(1, dt * 4);
+      camera.position.y += (desiredY - camera.position.y) * Math.min(1, dt * 4);
+      camera.position.z += (desiredZ - camera.position.z) * Math.min(1, dt * 4);
+      camera.lookAt(desiredX, 0.9, activeRealm ? player.root.position.z * 0.2 : player.root.position.z - 1.2);
+
+      renderer.render(scene, camera);
+    };
+
+    tick();
+  }
+
+  function celebratePet() {
+    const target = activePet ? activePet.root.position : player.root.position;
+    spawnBurst(target.x, 0.9, target.z, 0xffd54f, 16);
+    spawnBurst(target.x, 1.3, target.z, 0xff77c8, 12);
+    spawnBurst(player.root.position.x, 1.5, player.root.position.z, 0x72efdd, 10);
+  }
+
+  function celebrateLoot(clearedAll = false) {
+    const p = player.root.position;
+    spawnBurst(p.x, 1.2, p.z, 0xffd54f, clearedAll ? 22 : 12);
+    spawnBurst(p.x, 1.6, p.z, 0x4ade80, clearedAll ? 14 : 8);
+    if (clearedAll) {
+      spawnBurst(p.x, 1.9, p.z, 0xff77c8, 14);
+      spawnBurst(p.x, 1.4, p.z, 0x38bdf8, 12);
+    }
+  }
+
+  return {
+    setCabinLevel,
+    setPropertyDecor,
+    setNpcStatuses,
+    setPlayerAppearance,
+    setPlayerEquipped,
+    setActivePet,
+    celebratePet,
+    celebrateLoot,
+    setFishingVisual,
+    triggerFishingRipple,
+    showCaughtFish,
+    showChatBubble,
+    clearChatBubble,
+    enterMinigameWorld,
+    exitMinigameWorld,
+    spawnResource,
+    clearResources,
+    setSurprises,
+    collectNearestSurprise,
+    setMovement,
+    collectNearestResource,
+    handlePointerClick,
+    getWorldSnapshot,
+    startLoop,
+  };
+}

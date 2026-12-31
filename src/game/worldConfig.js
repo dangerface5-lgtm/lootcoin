@@ -1,0 +1,316 @@
+// Felles «kartbok» for hele 3D-verdenen.
+// Både 3D-scenen (world3d.js), minikartet (minimap.js) og spillogikken (main.js)
+// henter tallene herfra, så alt alltid passer sammen.
+
+export const WORLD_BOUNDS = {
+  minX: -26.5,
+  maxX: 64.5,
+  minZ: -21.0,
+  maxZ: 22.8,
+};
+
+// Spillerens egen tomt/eiendom (klargjort så flere spillere kan få hver sin tomt senere)
+export const PLAYER_PROPERTY = {
+  id: 'plot-1',
+  name: 'Din eiendom',
+  minX: -5.2,
+  maxX: 5.2,
+  minZ: -8.2,
+  maxZ: -0.2,
+};
+
+// Markedet på det store torget i Landsbyen
+export const MARKET_SPOT = {
+  id: 'main-market',
+  name: 'Byttemarkedet',
+  x: 28.5,
+  z: -2.4,
+  radius: 3.3,
+};
+
+// Utstyrsbutikken på Markedstorget (briller, skjerf, rulleskøyter, skateboard)
+export const GEAR_SHOP_SPOT = {
+  id: 'gear-shop',
+  name: 'Utstyrsbutikken',
+  x: 33.8,
+  z: -1.8,
+  radius: 3.0,
+};
+
+export function isNearGearShop(x, z) {
+  return Math.hypot(x - GEAR_SHOP_SPOT.x, z - GEAR_SHOP_SPOT.z) <= GEAR_SHOP_SPOT.radius;
+}
+
+// Kasinoet i nord-vest for Markedstorget (kun spillmynter — huset vinner alltid!)
+export const CASINO_SPOT = {
+  id: 'town-casino',
+  name: 'Kasinoet',
+  x: 24.2,
+  z: -7.2,
+  radius: 3.2,
+};
+
+// Fysiske loot-portaler (én i hver bydel — gå hit for å starte lootingen!).
+// VIKTIG: Kameraet ser nordover (-z), så alle NPC-er og portaler må alltid stå
+// på åpen plass eller sørsiden (høyere z) av bygninger slik at de aldri gjemmes!
+export const LOOT_PORTALS = [
+  {
+    id: 'portal-solenga',
+    districtId: 'solenga',
+    zoneId: 'home',
+    name: 'Solenga-portalen',
+    shortName: 'Solenga',
+    icon: '🌾',
+    x: 6.8,
+    z: 4.2,
+    radius: 2.7,
+    color: 0x72db5e,
+    mapColor: '#4caf50',
+  },
+  {
+    id: 'portal-gruvedalen',
+    districtId: 'gruvedalen',
+    zoneId: 'village',
+    name: 'Gruvedalen-portalen',
+    shortName: 'Gruvedalen',
+    icon: '⛏️',
+    x: 56.4,
+    z: -0.2,
+    radius: 2.7,
+    color: 0xf59f00,
+    mapColor: '#e67e22',
+  },
+  {
+    id: 'portal-krystallskogen',
+    districtId: 'krystallskogen',
+    zoneId: 'forest',
+    name: 'Krystallskogen-portalen',
+    shortName: 'Krystallskogen',
+    icon: '💎',
+    x: -19.2,
+    z: 2.0,
+    radius: 2.7,
+    color: 0x4fd1f5,
+    mapColor: '#22b8cf',
+  },
+];
+
+export function findNearestPortal(x, z, cabinLevel = 1) {
+  for (const portal of LOOT_PORTALS) {
+    if (!isZoneUnlocked(portal.zoneId, cabinLevel)) continue;
+    if (Math.hypot(x - portal.x, z - portal.z) <= portal.radius) {
+      return portal;
+    }
+  }
+  return null;
+}
+
+export function getPortalByDistrict(districtId) {
+  return LOOT_PORTALS.find((p) => p.districtId === districtId) || LOOT_PORTALS[0];
+}
+
+// Hjelpefunksjon som sjekker at et punkt (NPC/portal/bod) ikke blir gjemt bak et hus
+// sett fra kameraet i sør (+z som ser nordover mot -z).
+export function isHiddenBehindBuilding(x, z) {
+  for (const house of VILLAGE_HOUSES) {
+    const padX = house.size === 'large' ? 2.6 : 2.1;
+    const isBehind = z < house.z && house.z - z < 5.5 && Math.abs(x - house.x) < padX;
+    if (isBehind) return true;
+  }
+  if (z < TOWN_HALL.z && TOWN_HALL.z - z < 6.0 && Math.abs(x - TOWN_HALL.x) < 4.5) {
+    return true;
+  }
+  return false;
+}
+
+export function isNearCasino(x, z) {
+  return Math.hypot(x - CASINO_SPOT.x, z - CASINO_SPOT.z) <= CASINO_SPOT.radius;
+}
+
+// Byparken i østre del av byen (dam og parkområde)
+export const PARK_POND = {
+  x: 52.0,
+  z: 7.8,
+  radius: 3.2,
+};
+
+export const FISHING_SPOT = {
+  id: 'park-fishing',
+  name: 'Fiskeplass',
+  x: 47.9,
+  z: 7.8,
+  radius: 2.8,
+};
+
+export function isNearFishing(x, z) {
+  return Math.hypot(x - FISHING_SPOT.x, z - FISHING_SPOT.z) <= FISHING_SPOT.radius;
+}
+
+export const TOWN_HALL = {
+  x: 28.5,
+  z: -18.0,
+};
+
+export const FOUNTAIN_POS = {
+  x: 28.5,
+  z: 2.0,
+};
+
+export function isInsideProperty(x, z) {
+  return (
+    x >= PLAYER_PROPERTY.minX &&
+    x <= PLAYER_PROPERTY.maxX &&
+    z >= PLAYER_PROPERTY.minZ &&
+    z <= PLAYER_PROPERTY.maxZ
+  );
+}
+
+export function isNearMarket(x, z) {
+  return Math.hypot(x - MARKET_SPOT.x, z - MARKET_SPOT.z) <= MARKET_SPOT.radius;
+}
+
+export const ZONES = [
+  {
+    id: 'home',
+    name: 'Hjemmeenga',
+    description: 'Eiendommen din og startskogen',
+    requiredCabinLevel: 1,
+    bounds: { minX: -10, maxX: 10, minZ: -10, maxZ: 11 },
+    mapColor: '#78be5d',
+    accentColor: '#4c9441',
+  },
+  {
+    id: 'village',
+    name: 'Landsbyen',
+    description: 'Stor by med kvartaler, rådhus, park og marked',
+    requiredCabinLevel: 2,
+    bounds: { minX: 10, maxX: 66, minZ: -22, maxZ: 24 },
+    mapColor: '#88bf69',
+    accentColor: '#b57b4a',
+  },
+  {
+    id: 'forest',
+    name: 'Krystallskogen',
+    description: 'Bro over bekken, sopp og glødende krystaller',
+    requiredCabinLevel: 3,
+    bounds: { minX: -27, maxX: -10, minZ: -10, maxZ: 11 },
+    mapColor: '#4e8f6b',
+    accentColor: '#4fd1f5',
+  },
+];
+
+// Veier, torg og fortau som gjør bykartet krystallklart
+export const ROADS = [
+  // Hovedgaten tvers gjennom hele verdenen (vest <-> øst)
+  { x: 19.0, z: 2.0, width: 88, depth: 2.8, style: 'dirt' },
+  // Hovedgaten i Landsbyen (brostein med tydelige fortauskanter)
+  { x: 37.5, z: 2.0, width: 53.0, depth: 3.4, style: 'cobble' },
+  // Nordalléen og Søralléen
+  { x: 37.0, z: -10.5, width: 47.0, depth: 3.0, style: 'cobble' },
+  { x: 37.0, z: 13.5, width: 47.0, depth: 3.0, style: 'cobble' },
+  // Fire tverrgater som skaper tydelige kvartaler
+  { x: 14.5, z: 1.5, width: 2.8, depth: 37.0, style: 'cobble' },
+  { x: 28.5, z: 0.2, width: 3.4, depth: 36.0, style: 'cobble' },
+  { x: 44.5, z: 1.5, width: 2.8, depth: 37.0, style: 'cobble' },
+  { x: 59.5, z: 1.5, width: 2.8, depth: 37.0, style: 'cobble' },
+  // Stort markedstorg rundt fontenen og Byttemarkedet
+  { x: 28.5, z: 2.0, width: 13.0, depth: 11.4, style: 'cobble' },
+  // Korsformede parkstier i Byparken
+  { x: 52.0, z: 7.8, width: 12.6, depth: 1.8, style: 'stone' },
+  { x: 52.0, z: 7.8, width: 1.8, depth: 10.6, style: 'stone' },
+  // Sti fra hovedgaten opp til eiendommen din
+  { x: 0, z: -0.6, width: 1.9, depth: 5.2, style: 'stone' },
+  // Liten skogsti mot toppen av Krystallskogen
+  { x: -20.5, z: -2.5, width: 2.2, depth: 9.5, style: 'dirt' },
+];
+
+// Tydelige skilt for bydeler og landemerker
+export const TOWN_SIGNS = [
+  { x: 28.5, y: 3.85, z: 6.8, text: 'Markedstorget', color: '#2f7d4d' },
+  { x: 28.5, y: 4.5, z: -14.8, text: 'Rådhuset', color: '#3b638f' },
+  { x: 52.0, y: 3.3, z: 11.6, text: 'Byparken', color: '#3d8f51' },
+  { x: 52.0, y: 3.5, z: -1.6, text: 'Østbyen', color: '#b86b21' },
+];
+
+// Varierte hus og bygårder i ryddige kvartaler (samme liste styrer 3D, kollisjon og kart)
+export const VILLAGE_HOUSES = [
+  // Vest-kvartal
+  { x: 20.5, z: -15.6, wall: 0xf5e2c4, roof: 0xc8553d, rot: 0, size: 'large' },
+  { x: 20.5, z: -4.2, wall: 0xf7efd2, roof: 0x5c8f59, rot: 0, size: 'normal' },
+  { x: 20.5, z: 7.8, wall: 0xd8e8f2, roof: 0x3b638f, rot: Math.PI, size: 'normal' },
+  { x: 20.5, z: 18.6, wall: 0xf2d9d0, roof: 0xb5594a, rot: Math.PI, size: 'large' },
+  // Midt-kvartal (ved Rådhusgata)
+  { x: 36.8, z: -15.6, wall: 0xd8e8f2, roof: 0x3b638f, rot: 0, size: 'large' },
+  { x: 36.8, z: -4.2, wall: 0xf2d9d0, roof: 0xb5594a, rot: 0, size: 'large' },
+  { x: 36.8, z: 7.8, wall: 0xf9e5b4, roof: 0xc46b3b, rot: Math.PI, size: 'normal' },
+  { x: 36.8, z: 18.6, wall: 0xdbeedb, roof: 0x487a52, rot: Math.PI, size: 'large' },
+  // Østbyen-kvartal (nord for Byparken)
+  { x: 49.5, z: -15.6, wall: 0xf9e5b4, roof: 0xc46b3b, rot: 0, size: 'normal' },
+  { x: 54.8, z: -15.6, wall: 0xe6dff5, roof: 0x5d4c85, rot: 0, size: 'large' },
+  { x: 49.5, z: -4.2, wall: 0xdbeedb, roof: 0x487a52, rot: 0, size: 'large' },
+  { x: 54.8, z: -4.2, wall: 0xf5e2c4, roof: 0xc8553d, rot: 0, size: 'normal' },
+  // Sør for Byparken
+  { x: 51.8, z: 18.6, wall: 0xf7efd2, roof: 0x5c8f59, rot: Math.PI, size: 'large' },
+  // Ytterst i øst langs Østgata
+  { x: 63.2, z: -15.0, wall: 0xf2d9d0, roof: 0xb5594a, rot: -Math.PI / 2, size: 'normal' },
+  { x: 63.2, z: -4.2, wall: 0xd8e8f2, roof: 0x3b638f, rot: -Math.PI / 2, size: 'normal' },
+  { x: 63.2, z: 7.8, wall: 0xf5e2c4, roof: 0xc8553d, rot: -Math.PI / 2, size: 'normal' },
+  { x: 63.2, z: 18.6, wall: 0xf9e5b4, roof: 0x7c5333, rot: -Math.PI / 2, size: 'normal' },
+];
+
+// Porter som sperrer veien frem til boligen har nådd riktig nivå
+export const GATES = [
+  {
+    id: 'gate-village',
+    zoneId: 'village',
+    x: 10,
+    z: 2.0,
+    requiredCabinLevel: 2,
+    label: 'Landsbyen (nivå 2)',
+  },
+  {
+    id: 'gate-forest',
+    zoneId: 'forest',
+    x: -10,
+    z: 2.0,
+    requiredCabinLevel: 3,
+    label: 'Krystallskogen (nivå 3)',
+  },
+];
+
+// Steder der skjulte skattekister / overraskelser kan dukke opp
+export const SURPRISE_SPOTS = [
+  // Hjemmeenga
+  { id: 'chest-home-1', zoneId: 'home', x: -6.4, z: -4.2, reward: { wood: 3, stone: 2, coins: 8 } },
+  { id: 'chest-home-2', zoneId: 'home', x: 6.2, z: 6.8, reward: { wood: 2, stone: 3, coins: 8 } },
+  // Landsbyen
+  { id: 'chest-village-1', zoneId: 'village', x: 16.5, z: -18.5, reward: { wood: 4, stone: 4, coins: 15 } },
+  { id: 'chest-village-2', zoneId: 'village', x: 35.8, z: 10.6, reward: { wood: 3, stone: 5, coins: 15 } },
+  { id: 'chest-village-3', zoneId: 'village', x: 42.2, z: -19.0, reward: { wood: 5, stone: 5, coins: 20 } },
+  { id: 'chest-village-4', zoneId: 'village', x: 56.5, z: 10.8, reward: { wood: 4, stone: 6, coins: 22 } },
+  { id: 'chest-village-5', zoneId: 'village', x: 28.5, z: 19.6, reward: { wood: 6, stone: 4, coins: 18 } },
+  { id: 'chest-village-6', zoneId: 'village', x: 62.6, z: -19.2, reward: { wood: 6, stone: 6, coins: 25 } },
+  { id: 'chest-village-7', zoneId: 'village', x: 47.4, z: 10.8, reward: { wood: 5, stone: 5, coins: 20 } },
+  // Krystallskogen
+  { id: 'chest-forest-1', zoneId: 'forest', x: -23.5, z: -6.2, reward: { wood: 5, stone: 6, coins: 22 } },
+  { id: 'chest-forest-2', zoneId: 'forest', x: -18.2, z: 7.2, reward: { wood: 4, stone: 7, coins: 22 } },
+];
+
+export function getZoneById(zoneId) {
+  return ZONES.find((zone) => zone.id === zoneId) || ZONES[0];
+}
+
+export function isZoneUnlocked(zoneId, cabinLevel) {
+  const zone = getZoneById(zoneId);
+  return cabinLevel >= zone.requiredCabinLevel;
+}
+
+export function getZoneAt(x, z) {
+  for (const zone of ZONES) {
+    const b = zone.bounds;
+    if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ) {
+      return zone;
+    }
+  }
+  return ZONES[0];
+}

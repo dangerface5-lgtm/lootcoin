@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="no">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LootCoin</title>
+    <link rel="stylesheet" href="./src/styles.css" />
+  </head>
+  <body>
+    <div class="game-shell">
+      <!-- Selve 3D-verdenen tegnes inni denne beholderen -->
+      <div id="world-container" class="world-container" aria-label="3D spillverden"></div>
+
+      <!-- Topplinje: tittel, ressurser og rask oppgradering av hytta -->
+      <header class="hud-top">
+        <div class="hud-card brand-card">
+          <div class="brand-row">
+            <h1>LootCoin</h1>
+            <span class="level-pill"><span id="player-title">Nybegynner</span> · <span data-i18n="levelWord">Nivå</span> <strong id="player-level">1</strong></span>
+          </div>
+          <div class="xp-bar-wrap" aria-label="XP">
+            <div id="xp-bar-fill" class="xp-bar-fill"></div>
+          </div>
+          <p class="subtitle"><span id="player-xp-text">0 / 60 XP</span> · <span data-i18n="guest">Gjest</span></p>
+        </div>
+
+        <div class="hud-card resource-card" aria-label="Ressurser">
+          <div class="resource-item">
+            <span class="resource-icon" aria-hidden="true">🪵</span>
+            <span><span data-i18n="wood">Tre</span>:</span>
+            <strong id="wood-count">0</strong>
+          </div>
+          <div class="resource-item">
+            <span class="resource-icon" aria-hidden="true">🪨</span>
+            <span><span data-i18n="stone">Stein</span>:</span>
+            <strong id="stone-count">0</strong>
+          </div>
+          <div class="resource-item">
+            <span class="resource-icon" aria-hidden="true">🔶</span>
+            <span><span data-i18n="copper">Kobber</span>:</span>
+            <strong id="copper-count">0</strong>
+          </div>
+          <div class="resource-item">
+            <span class="resource-icon" aria-hidden="true">🪙</span>
+            <span><span data-i18n="coins">Mynter</span>:</span>
+            <strong id="coins-count">0</strong>
+          </div>
+        </div>
+
+        <div class="hud-card base-card" aria-label="Base">
+          <div class="base-header">
+            <span class="base-title"><span id="building-name">Telt</span> · <span data-i18n="levelWord">Nivå</span> <strong id="building-level">1</strong></span>
+            <span id="upgrade-cost" class="cost-text">5 tre, 3 stein</span>
+          </div>
+          <button id="upgrade-btn" type="button">Oppgrader til hytte</button>
+          <button id="quests-btn" type="button" class="quests-btn">
+            <span data-i18n="questsBtn">Oppdrag</span>
+            <span id="quests-badge" class="badge-dot" hidden>!</span>
+          </button>
+          <button id="character-btn" type="button" class="secondary-btn" data-i18n="characterBtn">Karakter</button>
+          <button id="decor-btn" type="button" class="secondary-btn" data-i18n="decorBtn">Tomt</button>
+          <button id="menu-btn" type="button" class="menu-btn" data-i18n="menuBtn">Meny</button>
+        </div>
+      </header>
+
+      <!-- Minikart i nedre høyre hjørne -->
+      <aside class="hud-card minimap-card" aria-label="Kart">
+        <div class="minimap-header">
+          <span data-i18n="mapLabel">Kart</span>
+          <strong id="zone-name">Hjemmeenga</strong>
+        </div>
+        <canvas id="minimap-canvas" width="480" height="196"></canvas>
+        <div id="minimap-objective" class="map-objective" hidden></div>
+      </aside>
+
+      <!-- Dagens småoppdrag -->
+      <div id="quests-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="quests-title" hidden>
+        <div class="market-dialog menu-dialog">
+          <div class="market-header">
+            <div>
+              <h2 id="quests-title" data-i18n="questsTitle">Dagens småoppdrag</h2>
+              <p class="market-subtitle" data-i18n="questsSubtitle">Fullfør oppdrag for ekstra XP og mynter</p>
+            </div>
+            <button id="close-quests-btn" type="button" class="close-btn" data-i18n="close">Lukk</button>
+          </div>
+          <div id="quests-list" class="market-trades"></div>
+          <p class="market-hint" data-i18n="questsHint">Nye oppdrag dukker opp automatisk når du henter belønning!</p>
+        </div>
+      </div>
+
+      <!-- Hovedmeny og innstillinger -->
+      <div id="menu-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="menu-title" hidden>
+        <div class="market-dialog menu-dialog">
+          <div class="market-header">
+            <div>
+              <h2 id="menu-title" data-i18n="menuTitle">Hovedmeny &amp; innstillinger</h2>
+              <p class="market-subtitle" data-i18n="menuSubtitle">Tilpass språk, lyd, musikk og se kontrollene</p>
+            </div>
+            <button id="close-menu-btn" type="button" class="close-btn" data-i18n="close">Lukk</button>
+          </div>
+
+          <div class="menu-section">
+            <label class="setting-row" for="language-select">
+              <span data-i18n="languageLabel">Språk</span>
+              <select id="language-select" class="lang-select">
+                <option value="auto">Automatisk</option>
+                <option value="no">Norsk</option>
+                <option value="en">English</option>
+              </select>
+            </label>
+
+            <label class="setting-row" for="music-toggle">
+              <span data-i18n="musicLabel">Eventyr- og actionmusikk</span>
+              <input id="music-toggle" type="checkbox" checked />
+            </label>
+
+            <label class="setting-row" for="sfx-toggle">
+              <span data-i18n="sfxLabel">Lydeffekter</span>
+              <input id="sfx-toggle" type="checkbox" checked />
+            </label>
+
+            <div class="setting-slider">
+              <div class="slider-header">
+                <label for="volume-slider" data-i18n="volumeLabel">Volum</label>
+                <strong id="volume-value">45 %</strong>
+              </div>
+              <input id="volume-slider" type="range" min="0" max="100" step="5" value="45" />
+            </div>
+          </div>
+
+          <div class="menu-section controls-box">
+            <h3 data-i18n="controlsTitle">Kontroller</h3>
+            <ul>
+              <li data-i18n="ctrlArrows">Piltaster: gå i byen · styre, hoppe og dukke i vannsklien</li>
+              <li data-i18n="ctrlSpace">Space: samle, starte runde, åpne marked, fiske eller hoppe</li>
+              <li data-i18n="ctrlEnter">Enter: chatboble i offentlig område</li>
+              <li data-i18n="ctrlEsc">Esc: lukk vindu</li>
+            </ul>
+          </div>
+
+          <div class="menu-actions">
+            <button id="menu-character-btn" type="button" class="secondary-btn" data-i18n="customizeCharacter">Tilpass karakter</button>
+            <button id="resume-game-btn" type="button" data-i18n="resumeGame">Fortsett å spille</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Innrede egen tomt-vindu (plassert til venstre så du ser hagen din live!) -->
+      <div id="decor-modal" class="character-modal" role="dialog" aria-modal="true" aria-labelledby="decor-title" hidden>
+        <div class="character-dialog">
+          <div class="market-header">
+            <div>
+              <h2 id="decor-title" data-i18n="decorTitle">Innred din tomt</h2>
+              <p class="market-subtitle" data-i18n="decorSub">Gratis startpynt – ekstra temaer og møbler kommer med LT senere</p>
+            </div>
+            <button id="close-decor-btn" type="button" class="close-btn" data-i18n="close">Lukk</button>
+          </div>
+          <div id="decor-list" class="market-trades"></div>
+        </div>
+      </div>
+
+      <!-- Karaktertilpasning-vindu -->
+      <div id="character-modal" class="character-modal" role="dialog" aria-modal="true" aria-labelledby="character-title" hidden>
+        <div class="character-dialog">
+          <div class="market-header">
+            <div>
+              <h2 id="character-title" data-i18n="characterTitle">Din karakter</h2>
+              <p class="market-subtitle" data-i18n="characterSubtitle">Endringene vises rett på figuren din</p>
+            </div>
+            <button id="close-character-btn" type="button" class="close-btn" data-i18n="close">Lukk</button>
+          </div>
+          <div id="character-options" class="character-options"></div>
+        </div>
+      </div>
+
+      <!-- Kasino-vindu (kun spillmynter — huset vinner alltid!) -->
+      <div id="casino-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="casino-title" hidden>
+        <div class="market-dialog casino-dialog">
+          <div class="market-header">
+            <div>
+              <h2 id="casino-title">🎰 Gullkasinoet</h2>
+              <p class="market-subtitle casino-subtitle">Kun spillmynter · Husk: huset vinner alltid!</p>
+            </div>
+            <button id="close-casino-btn" type="button" class="close-btn" data-i18n="close">Lukk</button>
+          </div>
+
+          <div class="casino-stats">
+            <span>🪙 Dine mynter: <strong id="casino-coins">0</strong></span>
+            <span>🏦 Husets profitt: <strong id="casino-house-profit">0</strong></span>
+          </div>
+
+          <div class="casino-tabs">
+            <button id="casino-tab-slots" type="button" class="choice-btn is-active">🎰 Spilleautomat</button>
+            <button id="casino-tab-coin" type="button" class="choice-btn">🪙 Myntkast</button>
+          </div>
+
+          <div class="casino-bet-row">
+            <span class="casino-label">Innsats:</span>
+            <div id="casino-bets" class="choice-row"></div>
+          </div>
+
+          <div id="casino-slots-view" class="casino-stage">
+            <div class="slot-reels">
+              <div id="slot-reel-0" class="slot-reel">🍒</div>
+              <div id="slot-reel-1" class="slot-reel">💎</div>
+              <div id="slot-reel-2" class="slot-reel">👑</div>
+            </div>
+            <p class="casino-odds">3× 👑 = 10× · 3× 💎 = 5× · 3× andre = 2,5× · 2 like = innsatsen tilbake</p>
+          </div>
+
+          <div id="casino-coin-view" class="casino-stage" hidden>
+            <div id="casino-coin-face" class="casino-coin-face">🪙</div>
+            <div class="choice-row" style="justify-content: center;">
+              <button id="casino-pick-heads" type="button" class="choice-btn is-active">Krone</button>
+              <button id="casino-pick-tails" type="button" class="choice-btn">Mynt</button>
+            </div>
+            <p class="casino-odds">Riktig gjett gir 2× innsatsen (huset har 58 % fordel!)</p>
+          </div>
+
+          <p id="casino-result" class="casino-result">Velg innsats og trykk Enter for å prøve lykken!</p>
+
+          <div class="menu-actions pet-modal-actions">
+            <button id="casino-play-btn" type="button" class="casino-play-btn">Spinn! (Enter)</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Utstyrsbutikk-vindu (briller, skjerf, rulleskøyter, skateboard) -->
+      <div id="gear-shop-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="gear-shop-title" hidden>
+        <div class="market-dialog">
+          <div class="market-header">
+            <div>
+              <h2 id="gear-shop-title" data-i18n="gearShopTitle">Utstyrsbutikken</h2>
+              <p class="market-subtitle" data-i18n="gearShopSub">Kjøp briller, skjerf, rulleskøyter og skateboard for mynter</p>
+            </div>
+            <button id="close-gear-shop-btn" type="button" class="close-btn" data-i18n="close">Lukk</button>
+          </div>
+          <div id="gear-shop-list" class="market-trades"></div>
+          <p class="market-hint" data-i18n="gearShopHint">Trykk Esc eller «Lukk» for å gå tilbake til torget.</p>
+        </div>
+      </div>
+
+      <!-- Byttemarked-vindu (åpnes på torget i Landsbyen) -->
+      <div id="market-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="market-title" hidden>
+        <div class="market-dialog">
+          <div class="market-header">
+            <div>
+              <h2 id="market-title" data-i18n="marketTitle">Byttemarkedet</h2>
+              <p class="market-subtitle" data-i18n="marketSubtitle">Bytt tre og stein inn i kobber og sjeldne mineraler</p>
+            </div>
+            <button id="close-market-btn" type="button" class="close-btn" data-i18n="close">Lukk</button>
+          </div>
+          <div id="market-trades" class="market-trades"></div>
+          <p class="market-hint" data-i18n="marketHint">Trykk Esc eller «Lukk» for å gå tilbake til byen.</p>
+        </div>
+      </div>
+
+      <!-- Chat-felt (vises når du trykker Enter i offentlig område) -->
+      <form id="chat-bar" class="hud-card chat-bar" hidden>
+        <input
+          id="chat-input"
+          type="text"
+          maxlength="80"
+          placeholder="Skriv melding og trykk Enter..."
+          autocomplete="off"
+          aria-label="Chatmelding"
+        />
+        <button id="chat-send-btn" type="submit" data-i18n="chatSend">Send</button>
+      </form>
+
+      <!-- Pratevindu for personer i byen (Mia, Tor, Nora) -->
+      <div id="npc-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="npc-name" hidden>
+        <div class="market-dialog menu-dialog">
+          <div class="market-header">
+            <div>
+              <h2 id="npc-name">Bakeren Mia</h2>
+              <p id="npc-role" class="market-subtitle">Markedstorget</p>
+            </div>
+            <button id="close-npc-btn" type="button" class="close-btn" data-i18n="close">Lukk</button>
+          </div>
+          <p id="npc-text" style="margin: 0 0 14px; font-size: 0.96rem;"></p>
+          <div class="menu-actions">
+            <button id="npc-action-btn" type="button">Ta imot oppdrag</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bekreftelse før minigame starter -->
+      <div id="confirm-slide-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-slide-title" hidden>
+        <div class="market-dialog menu-dialog">
+          <div class="market-header">
+            <div>
+              <h2 id="confirm-slide-title" data-i18n="confirmSlideTitle">Starte 3D-vannsklie?</h2>
+              <p class="market-subtitle" data-i18n="confirmSlideSub">Runden varer i 20 sekunder (30 sek pause etterpå).</p>
+            </div>
+          </div>
+          <div id="district-picker" class="choice-row" style="margin-bottom: 12px;" hidden></div>
+          <p class="market-hint" style="margin-top: 0; margin-bottom: 14px;" data-i18n="confirmSlideHint">
+            Trykk Enter for å bekrefte og starte – eller Esc for å avbryte.
+          </p>
+          <div class="menu-actions">
+            <button id="cancel-slide-btn" type="button" class="close-btn" data-i18n="cancel">Avbryt</button>
+            <button id="confirm-slide-btn" type="button" data-i18n="confirmSlideBtn">Start (Enter)</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3D Loot-ekspedisjon (hovedaktivitet med flere veier og best belønning) -->
+      <div id="loot-overlay" class="slide-overlay" hidden>
+        <div class="loot-shell">
+          <div class="hud-card slide-hud">
+            <strong>🗺️ <span data-i18n="lootTitle">Loot-ekspedisjon</span></strong>
+            <span><span data-i18n="timeLabel">Tid</span>: <strong id="loot-timer">55</strong> <span data-i18n="secUnit">sek</span></span>
+            <span><span data-i18n="remainingLabel">Igjen</span>: <strong id="loot-remaining">0</strong></span>
+            <span><span data-i18n="collectedLabel">Samlet</span>: <strong id="loot-score">0</strong></span>
+            <button id="exit-loot-btn" type="button" class="close-btn" data-i18n="homeBtn">Hjem</button>
+          </div>
+          <div id="loot-stage" class="loot-stage" aria-label="3D Loot-ekspedisjon"></div>
+          <aside class="hud-card loot-map-card" aria-label="Ekspedisjonskart">
+            <div id="loot-objective" class="map-objective is-loot" hidden></div>
+            <canvas id="loot-map-canvas" width="260" height="220"></canvas>
+          </aside>
+          <p class="controls-hint" data-i18n="lootHint">
+            Piltaster: utforsk løkkene · Space eller klikk: plukk opp loot og skattekister
+          </p>
+        </div>
+      </div>
+
+      <!-- 3D-vannsklie minigame (vises under 20-sekunders runde) -->
+      <div id="slide-overlay" class="slide-overlay" hidden>
+        <div class="slide-shell">
+          <div class="hud-card slide-hud">
+            <strong>🌊 <span data-i18n="slideName">3D Vannsklie</span></strong>
+            <span id="slide-combo" class="combo-badge">1×</span>
+            <span><span data-i18n="timeLabel">Tid</span>: <strong id="slide-timer">20</strong> <span data-i18n="secUnit">sek</span></span>
+            <span><span data-i18n="collectedLabel">Samlet</span>: <strong id="slide-score">0</strong></span>
+          </div>
+          <div id="slide-stage" class="slide-stage" aria-label="3D vannsklie"></div>
+          <div class="slide-controls">
+            <button id="slide-left-btn" type="button" aria-label="Left">←</button>
+            <button id="slide-jump-btn" type="button" data-i18n="slideJump">↑ Hopp</button>
+            <button id="slide-duck-btn" type="button" data-i18n="slideDuck">↓ Dukk</button>
+            <button id="slide-right-btn" type="button" aria-label="Right">→</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Fiskefangst-feiring (viser fisken/lootet + sjelden 1-av-50 bonus!) -->
+      <div id="fish-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="fish-modal-title" hidden>
+        <div class="market-dialog menu-dialog loot-summary-dialog">
+          <div id="fish-modal-icon" class="pet-hero-icon fish-hero-icon" aria-hidden="true">🐟</div>
+          <h2 id="fish-modal-title">Fangst!</h2>
+          <p id="fish-modal-sub" class="market-subtitle"></p>
+          <div id="fish-modal-rare" class="loot-bonus-pill fish-rare-pill" hidden></div>
+          <div id="fish-modal-grid" class="loot-summary-grid"></div>
+          <div class="menu-actions pet-modal-actions">
+            <button id="fish-modal-close-btn" type="button">Herlig! (Enter)</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Feiring / oppsummering når du kommer tilbake til byen fra en loot-tur -->
+      <div id="loot-summary-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="loot-summary-title" hidden>
+        <div class="market-dialog menu-dialog loot-summary-dialog">
+          <div id="loot-summary-icon" class="pet-hero-icon loot-summary-icon" aria-hidden="true">🏆</div>
+          <h2 id="loot-summary-title">Flott loot-tur!</h2>
+          <p id="loot-summary-district" class="market-subtitle"></p>
+          <div id="loot-summary-bonus" class="loot-bonus-pill" hidden></div>
+          <div id="loot-summary-grid" class="loot-summary-grid"></div>
+          <div id="loot-summary-next" class="loot-next-pill" hidden></div>
+          <div class="menu-actions pet-modal-actions">
+            <button id="loot-summary-close-btn" type="button">Herlig! (Enter)</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Kjæledyr-opplåsing & feiring -->
+      <div id="pet-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="pet-modal-title" hidden>
+        <div class="market-dialog menu-dialog pet-dialog">
+          <div id="pet-modal-icon" class="pet-hero-icon" aria-hidden="true">🐈</div>
+          <h2 id="pet-modal-title">Du kan nå kjøpe en katt!</h2>
+          <p id="pet-modal-text" class="pet-modal-text"></p>
+          <p id="pet-modal-bonus" class="pet-modal-bonus"></p>
+          <div class="menu-actions pet-modal-actions">
+            <button id="pet-secondary-btn" type="button" class="close-btn">Kanskje senere</button>
+            <button id="pet-primary-btn" type="button">Kjøp nå</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Konfetti-lag for små feiringer -->
+      <div id="confetti-layer" class="confetti-layer" aria-hidden="true"></div>
+
+      <!-- Bunnlinje: minigame, tid, poeng og enkle tastaturtips -->
+      <footer class="hud-bottom">
+        <div class="hud-card action-card" aria-label="Minigame">
+          <div class="round-stats">
+            <span><span data-i18n="timeLabel">Tid</span>: <strong id="game-timer">20</strong> <span data-i18n="secUnit">sek</span></span>
+            <span><span data-i18n="collectedLabel">Samlet</span>: <strong id="round-score">0</strong></span>
+          </div>
+          <span class="btn-with-badge">
+            <button id="start-loot-btn" type="button" data-i18n="startLootBtn">Dra på loot-ekspedisjon (55 sek)</button>
+            <span id="loot-quest-badge" class="badge-dot" hidden>!</span>
+          </span>
+          <button id="start-game-btn" type="button" class="secondary-btn" data-i18n="bonusSlideBtn">Vannsklie (bonus)</button>
+        </div>
+
+        <p id="status-message" class="status-pill" role="status" data-i18n="startHint">
+          Trykk Space for å starte vannsklie eller Enter for chat
+        </p>
+
+        <p class="controls-hint" data-i18n="controlsHint">
+          Piltaster: gå · Space: vannsklie / marked / fiske · Enter: chat (utenfor egen tomt)
+        </p>
+      </footer>
+    </div>
+
+    <!-- Kobler på Three.js (3D-motoren) slik at filene våre kan bruke "import * as THREE from 'three'" -->
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+        }
+      }
+    </script>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
