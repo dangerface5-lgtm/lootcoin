@@ -2400,13 +2400,19 @@ export function createWorld3D(container) {
       if (p.isOnProperty || p.inMinigame) continue;
       visibleIds.add(p.playerId);
 
-      const appKey = JSON.stringify({ a: p.appearance || {}, e: p.equipped || {} });
+      const a = p.appearance || {};
+      const e = p.equipped || {};
+      const appKey = p.appearanceKey || `${a.skinTone || ''}|${a.gender || ''}|${a.outfit || ''}|${a.clothingColor || ''}|${a.hat || ''}|${a.hatColor || ''}|${e.feet || ''}|${e.face || ''}|${e.neck || ''}`;
       const labelText = String(p.displayName || 'Spiller').slice(0, 16);
       let entry = remoteAvatars.get(p.playerId);
 
       if (!entry) {
         const avatar = createPlayerCharacter(normalizeAppearance(p.appearance));
         if (p.equipped) avatar.setEquipped(p.equipped);
+        // Skru av dyre skygger på eksterne spillere for jevn ytelse med mange inne!
+        avatar.root.traverse((obj) => {
+          if (obj.isMesh) obj.castShadow = false;
+        });
         avatar.root.position.set(p.x ?? 0, 0, p.z ?? 2.2);
         avatar.root.rotation.y = p.rotY ?? 0;
 
@@ -2436,6 +2442,9 @@ export function createWorld3D(container) {
           entry.appKey = appKey;
           entry.avatar.setAppearance(normalizeAppearance(p.appearance));
           entry.avatar.setEquipped(p.equipped || {});
+          entry.avatar.root.traverse((obj) => {
+            if (obj.isMesh) obj.castShadow = false;
+          });
         }
         if (entry.labelText !== labelText) {
           entry.labelText = labelText;
@@ -2963,19 +2972,30 @@ export function createWorld3D(container) {
         }
       }
 
-      // Animer andre spillere (multiplayer) mykt i byen
+      // Animer andre spillere (multiplayer) silkemykt i byen
+      const smoothFactor = 1 - Math.exp(-10 * dt);
       for (const entry of remoteAvatars.values()) {
         const rx = entry.avatar.root.position.x;
         const rz = entry.avatar.root.position.z;
         const dxR = entry.targetX - rx;
         const dzR = entry.targetZ - rz;
         const moveDist = Math.hypot(dxR, dzR);
-        const lerp = Math.min(1, dt * 8.5);
-        entry.avatar.root.position.x = rx + dxR * lerp;
-        entry.avatar.root.position.z = rz + dzR * lerp;
-        entry.avatar.root.rotation.y = entry.targetRotY;
 
-        if (moveDist > 0.06) {
+        if (moveDist > 5.0) {
+          entry.avatar.root.position.x = entry.targetX;
+          entry.avatar.root.position.z = entry.targetZ;
+        } else {
+          entry.avatar.root.position.x = rx + dxR * smoothFactor;
+          entry.avatar.root.position.z = rz + dzR * smoothFactor;
+        }
+
+        // Myk rotasjon via korteste vinkel
+        let dRot = entry.targetRotY - entry.avatar.root.rotation.y;
+        while (dRot > Math.PI) dRot -= Math.PI * 2;
+        while (dRot < -Math.PI) dRot += Math.PI * 2;
+        entry.avatar.root.rotation.y += dRot * smoothFactor;
+
+        if (moveDist > 0.08) {
           const walkR = elapsed * 11.5;
           entry.avatar.leftLeg.rotation.x = Math.sin(walkR) * 0.45;
           entry.avatar.rightLeg.rotation.x = -Math.sin(walkR) * 0.45;

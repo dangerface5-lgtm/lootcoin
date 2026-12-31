@@ -1,7 +1,7 @@
 // Samlet multiplayer-tjeneste for LootCoin (posisjon, utseende, server-rom og live chat).
-// - Når Supabase URL + publishable/anon key er fylt ut i src/config/supabaseConfig.js:
-//   bruker den ekte global sanntid (Supabase Realtime Broadcast + Presence) på PC og mobil!
-// - Fallback: BroadcastChannel mellom faner i samme nettleser hvis Supabase ikke er konfigurert.
+// Optimalisert for jevn ytelse med mange spillere:
+// - Sender bare posisjonspakker når du faktisk flytter deg/endrer utseende (rolig keepalive når stille).
+// - Sender bare status-oppdatering til UI når antall spillere eller tilkoblingsstatus endres.
 
 import { SUPABASE_CONFIG, isSupabaseConfigured } from '../config/supabaseConfig.js';
 
@@ -11,8 +11,9 @@ export const SERVER_REGIONS = [
   { id: 'global-1', label: '🌍 Global' },
 ];
 
-const STALE_PLAYER_MS = 9500;
-const HEARTBEAT_MS = 1200;
+const STALE_PLAYER_MS = 12000;
+const HEARTBEAT_MS = 3500;
+const MOVE_INTERVAL_MS = 125;
 
 let localPlayerId = null;
 let currentRoom = 'no-1';
@@ -27,7 +28,10 @@ let broadcastChannel = null;
 let heartbeatTimer = null;
 let cleanupTimer = null;
 let lastPresencePayload = null;
+let lastSentSnapshot = null;
 let lastBroadcastAt = 0;
+let lastNotifyPlayersAt = 0;
+let pendingPlayersNotify = null;
 
 const remotePlayers = new Map();
 let listeners = {
@@ -36,9 +40,28 @@ let listeners = {
   onStatusChange: null,
 };
 
-function notifyPlayers() {
-  if (listeners.onPlayersChange) {
+function notifyPlayers(immediate = false) {
+  if (!listeners.onPlayersChange) return;
+  if (immediate) {
+    if (pendingPlayersNotify) {
+      clearTimeout(pendingPlayersNotify);
+      pendingPlayersNotify = null;
+    }
+    lastNotifyPlayersAt = Date.now();
     listeners.onPlayersChange(Array.from(remotePlayers.values()));
+    return;
+  }
+
+  const elapsed = Date.now() - lastNotifyPlayersAt;
+  if (elapsed >= 60) {
+    lastNotifyPlayersAt = Date.now();
+    listeners.onPlayersChange(Array.from(remotePlayers.values()));
+  } else if (!pendingPlayersNotify) {
+    pendingPlayersNotify = setTimeout(() => {
+      pendingPlayersNotify = null;
+      lastNotifyPlayersAt = Date.now();
+      listeners.onPlayersChange(Array.from(remotePlayers.values()));
+    }, 60 - elapsed);
   }
 }
 
@@ -58,17 +81,20 @@ function notifyStatus(extra = {}) {
 
 function upsertRemote(playerData) {
   if (!playerData || !playerData.playerId || playerData.playerId === localPlayerId) return;
+  const isNew = !remotePlayers.has(playerData.playerId);
   remotePlayers.set(playerData.playerId, {
     ...playerData,
     lastSeen: Date.now(),
   });
-  notifyPlayers();
-  notifyStatus();
+  notifyPlayers(isNew);
+  if (isNew) {
+    notifyStatus();
+  }
 }
 
 function removeRemote(playerId) {
   if (remotePlayers.delete(playerId)) {
-    notifyPlayers();
+    notifyPlayers(true);
     notifyStatus();
   }
 }
@@ -85,14 +111,17 @@ function startCleanupLoop() {
       }
     }
     if (changed) {
-      notifyPlayers();
+      notifyPlayers(true);
       notifyStatus();
     }
-  }, 2000);
+  }, 3000);
 }
 
 function sendCurrentPresenceNow() {
   if (!lastPresencePayload) return;
+  lastBroadcastAt = Date.now();
+  lastSentSnapshot = lastPresencePayload;
+
   if (mode === 'local' && broadcastChannel) {
     broadcastChannel.postMessage({
       type: 'presence',
@@ -114,9 +143,27 @@ function sendCurrentPresenceNow() {
   }
 }
 
+function hasMeaningfulChange(prev, next) {
+  if (!prev) return true;
+  if (Math.abs((next.x || 0) - (prev.x || 0)) > 0.08) return true;
+  if (Math.abs((next.z || 0) - (prev.z || 0)) > 0.08) return true;
+  if (Math.abs((next.rotY || 0) - (prev.rotY || 0)) > 0.14) return true;
+  if (next.isOnProperty !== prev.isOnProperty) return true;
+  if (next.inMinigame !== prev.inMinigame) return true;
+  if (next.zoneId !== prev.zoneId) return true;
+  if (next.displayName !== prev.displayName) return true;
+  if (next.appearanceKey !== prev.appearanceKey) return true;
+  return false;
+}
+
 function teardown() {
   channelSubscribed = false;
   hasTrackedPresence = false;
+  lastSentSnapshot = null;
+  if (pendingPlayersNotify) {
+    clearTimeout(pendingPlayersNotify);
+    pendingPlayersNotify = null;
+  }
   if (heartbeatTimer) {
     clearInterval(heartbeatTimer);
     heartbeatTimer = null;
@@ -144,7 +191,7 @@ function teardown() {
     channel = null;
   }
   remotePlayers.clear();
-  notifyPlayers();
+  notifyPlayers(true);
 }
 
 function startLocalChannel(roomId) {
@@ -195,7 +242,7 @@ async function startSupabaseChannel(roomId) {
     const mod = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
     if (!supabaseClient) {
       supabaseClient = mod.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey, {
-        realtime: { params: { eventsPerSecond: 15 } },
+        realtime: { params: { eventsPerSecond: 10 } },
       });
     }
 
@@ -236,8 +283,6 @@ async function startSupabaseChannel(roomId) {
         const latest = Array.isArray(list) ? list[list.length - 1] : null;
         if (latest) upsertRemote(latest);
       }
-      // Merk: vi sletter IKKE spillere her som nettopp sendte en broadcast-melding!
-      // Stale spillere ryddes trygt ut av cleanupTimer etter 9,5 sek uten livstegn.
     });
 
     channel.subscribe(async (status, err) => {
@@ -247,7 +292,6 @@ async function startSupabaseChannel(roomId) {
         connectionDetail = '';
         notifyStatus();
 
-        // Be alle som allerede er online om å svare med posisjonen sin med én gang!
         channel.send({
           type: 'broadcast',
           event: 'hello',
@@ -301,15 +345,21 @@ export async function connectMultiplayer({
 
 export function updateLocalPresence(payload) {
   if (!localPlayerId) return;
-  lastPresencePayload = {
+  const a = payload.appearance || {};
+  const e = payload.equipped || {};
+  const appearanceKey = `${a.skinTone || ''}|${a.gender || ''}|${a.outfit || ''}|${a.clothingColor || ''}|${a.hat || ''}|${a.hatColor || ''}|${e.feet || ''}|${e.face || ''}|${e.neck || ''}`;
+
+  const next = {
     ...payload,
+    appearanceKey,
     playerId: localPlayerId,
     updatedAt: Date.now(),
   };
+  lastPresencePayload = next;
 
   const now = Date.now();
-  if (now - lastBroadcastAt < 110) return; // Maks ~9 oppdateringer/sek for silkemyk ytelse
-  lastBroadcastAt = now;
+  if (now - lastBroadcastAt < MOVE_INTERVAL_MS) return;
+  if (!hasMeaningfulChange(lastSentSnapshot, next)) return;
 
   sendCurrentPresenceNow();
 }

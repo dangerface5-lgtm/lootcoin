@@ -3086,8 +3086,16 @@ function startMinigame() {
   }, 1000);
 }
 
-// Oppdaterer minikartet og hvilket område du står i
+// Oppdaterer minikartet (jevne ~16 FPS for høy ytelse!), multiplayer og hvilket område du står i
+let lastMinimapDrawAt = 0;
+let lastZoneText = '';
+let lastObjectiveText = '';
+let lastMobileLabel = '';
+let lastMobileReady = null;
+let lastMobileBite = null;
+
 function updateHudLoop() {
+  const now = performance.now();
   const snapshot = world.getWorldSnapshot();
   const npcStatuses = getNpcStatusMap();
   const activeObjective = getActiveNpcObjective();
@@ -3095,12 +3103,16 @@ function updateHudLoop() {
     !activeRealm && activeObjective && activeObjective.kind === 'active'
       ? activeObjective.district.id
       : null;
-  minimap.draw({
-    ...snapshot,
-    npcStatuses,
-    targetPortalDistrictId,
-    remotePlayers: remotePlayersList,
-  });
+
+  if (now - lastMinimapDrawAt >= 62) {
+    lastMinimapDrawAt = now;
+    minimap.draw({
+      ...snapshot,
+      npcStatuses,
+      targetPortalDistrictId,
+      remotePlayers: remotePlayersList,
+    });
+  }
 
   updateLocalPresence({
     displayName: state.player.displayName || 'Gjest',
@@ -3116,15 +3128,20 @@ function updateHudLoop() {
 
   const activeLootQuestCount = getActiveQuestItemIds().length;
   if (lootQuestBadgeEl) {
-    lootQuestBadgeEl.hidden = activeLootQuestCount === 0;
-    lootQuestBadgeEl.textContent = String(activeLootQuestCount);
+    const shouldHide = activeLootQuestCount === 0;
+    if (lootQuestBadgeEl.hidden !== shouldHide) lootQuestBadgeEl.hidden = shouldHide;
+    const countStr = String(activeLootQuestCount);
+    if (lootQuestBadgeEl.textContent !== countStr) lootQuestBadgeEl.textContent = countStr;
   }
   if (minimapObjectiveEl) {
     if (!activeRealm && activeObjective) {
-      minimapObjectiveEl.hidden = false;
-      minimapObjectiveEl.textContent = activeObjective.text;
+      if (minimapObjectiveEl.hidden) minimapObjectiveEl.hidden = false;
+      if (lastObjectiveText !== activeObjective.text) {
+        lastObjectiveText = activeObjective.text;
+        minimapObjectiveEl.textContent = activeObjective.text;
+      }
       minimapObjectiveEl.classList.toggle('is-ready', activeObjective.kind === 'ready');
-    } else {
+    } else if (!minimapObjectiveEl.hidden) {
       minimapObjectiveEl.hidden = true;
     }
   }
@@ -3192,7 +3209,10 @@ function updateHudLoop() {
               : snapshot.isOnProperty
                 ? t('myProperty')
                 : getZoneDisplayName(snapshot.zone.id, snapshot.zone.name);
-    zoneNameEl.textContent = currentPlaceName;
+    if (lastZoneText !== currentPlaceName) {
+      lastZoneText = currentPlaceName;
+      zoneNameEl.textContent = currentPlaceName;
+    }
 
     if (nextNpcId && nextNpcId !== prevNpcId && !npcOpen && !roundActive) {
       setStatus(`${nearNpc.icon} ${nearNpc.name}! Trykk Enter eller Space for å prate.`);
@@ -3216,6 +3236,62 @@ function updateHudLoop() {
 
   if (propertyChanged || prevPortalId !== nextPortalId) {
     render();
+  }
+
+  // Oppdater mobilknappene inne i samme loop (én loop i stedet for to!)
+  if (mobileControlsEl) {
+    const anyModal = Boolean(getActiveModalEl() || confirmSlideOpen || chatOpen || activeRealm === 'slide');
+    const vis = anyModal ? 'hidden' : 'visible';
+    if (mobileControlsEl.style.visibility !== vis) mobileControlsEl.style.visibility = vis;
+    if (anyModal && activeTouchId !== null) {
+      stopTouchJoystick();
+    }
+  }
+  if (mobileActionBtn) {
+    const isBite = !activeRealm && nearFishing && fishing.getState() === 'bite';
+    let label = t('mobileActionBtn');
+    let ready = false;
+    if (activeRealm === 'loot') {
+      label = 'Loote';
+      ready = true;
+    } else if (isBite) {
+      label = 'NAPP!';
+      ready = true;
+    } else if (nearNpc) {
+      label = 'Prat';
+      ready = true;
+    } else if (nearPortal) {
+      label = 'Gå inn';
+      ready = true;
+    } else if (nearMarket || nearGearShop || nearCasino) {
+      label = 'Åpne';
+      ready = true;
+    } else if (nearFishing) {
+      label = 'Fisk';
+      ready = true;
+    } else if (isOnProperty && !upgradeBtn.disabled) {
+      label = 'Bygg';
+      ready = true;
+    }
+    if (label !== lastMobileLabel) {
+      lastMobileLabel = label;
+      mobileActionBtn.textContent = label;
+    }
+    if (isBite !== lastMobileBite) {
+      lastMobileBite = isBite;
+      mobileActionBtn.classList.toggle('is-bite', isBite);
+    }
+    const showReady = ready && !isBite;
+    if (showReady !== lastMobileReady) {
+      lastMobileReady = showReady;
+      mobileActionBtn.classList.toggle('is-ready', showReady);
+      mobileActionBtn.classList.toggle('is-dim', !ready && !isBite);
+    }
+  }
+  if (mobileChatBtn) {
+    const hideChat = Boolean(activeRealm);
+    if (mobileChatBtn.hidden !== hideChat) mobileChatBtn.hidden = hideChat;
+    mobileChatBtn.classList.toggle('is-dim', isOnProperty);
   }
 
   requestAnimationFrame(updateHudLoop);
@@ -4192,54 +4268,6 @@ if (mobileActionBtn) {
   mobileActionBtn.addEventListener('touchend', triggerMobileAction, { passive: false });
   mobileActionBtn.addEventListener('click', triggerMobileAction);
 }
-
-// Skjul mobilkontroller når et vindu eller vannsklien er oppe, og vis tydelig tekst på Handl-knappen
-const origUpdateHudVisibility = () => {
-  if (mobileControlsEl) {
-    const anyModal = Boolean(getActiveModalEl() || confirmSlideOpen || chatOpen || activeRealm === 'slide');
-    mobileControlsEl.style.visibility = anyModal ? 'hidden' : 'visible';
-    if (anyModal && activeTouchId !== null) {
-      stopTouchJoystick();
-    }
-  }
-  if (mobileActionBtn) {
-    const isBite = !activeRealm && nearFishing && fishing.getState() === 'bite';
-    let label = t('mobileActionBtn');
-    let ready = false;
-    if (activeRealm === 'loot') {
-      label = 'Loote';
-      ready = true;
-    } else if (isBite) {
-      label = 'NAPP!';
-      ready = true;
-    } else if (nearNpc) {
-      label = 'Prat';
-      ready = true;
-    } else if (nearPortal) {
-      label = 'Gå inn';
-      ready = true;
-    } else if (nearMarket || nearGearShop || nearCasino) {
-      label = 'Åpne';
-      ready = true;
-    } else if (nearFishing) {
-      label = 'Fisk';
-      ready = true;
-    } else if (isOnProperty && !upgradeBtn.disabled) {
-      label = 'Bygg';
-      ready = true;
-    }
-    mobileActionBtn.textContent = label;
-    mobileActionBtn.classList.toggle('is-bite', isBite);
-    mobileActionBtn.classList.toggle('is-ready', ready && !isBite);
-    mobileActionBtn.classList.toggle('is-dim', !ready && !isBite);
-  }
-  if (mobileChatBtn) {
-    mobileChatBtn.hidden = Boolean(activeRealm);
-    mobileChatBtn.classList.toggle('is-dim', isOnProperty);
-  }
-  requestAnimationFrame(origUpdateHudVisibility);
-};
-origUpdateHudVisibility();
 
 // Starter spillet, 3D-loopen og minikartet
 world.startLoop();
