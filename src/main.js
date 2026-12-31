@@ -2628,24 +2628,26 @@ async function submitChat() {
   }
 }
 
-function addChatFeedMessage(senderName, text, isSelf = false) {
+const CHAT_TTL_MS = 10000;
+
+function renderChatFeed() {
   if (!chatFeedEl) return;
-  const cleanText = String(text || '').trim();
-  if (!cleanText) return;
-  chatHistory.push({
-    sender: String(senderName || 'Gjest').slice(0, 16),
-    text: cleanText,
-    isSelf,
-    at: Date.now(),
-  });
-  if (chatHistory.length > 5) {
-    chatHistory = chatHistory.slice(-5);
+  const now = Date.now();
+  chatHistory = chatHistory.filter((m) => m.expiresAt > now);
+  if (chatHistory.length === 0) {
+    chatFeedEl.innerHTML = '';
+    chatFeedEl.hidden = true;
+    return;
   }
+
   chatFeedEl.hidden = false;
   chatFeedEl.innerHTML = '';
   for (const m of chatHistory) {
     const line = document.createElement('div');
     line.className = m.isSelf ? 'chat-msg is-self' : 'chat-msg';
+    if (m.expiresAt - now <= 700) {
+      line.classList.add('is-fading');
+    }
     const strong = document.createElement('strong');
     strong.textContent = `${m.sender}:`;
     const span = document.createElement('span');
@@ -2653,6 +2655,33 @@ function addChatFeedMessage(senderName, text, isSelf = false) {
     line.append(strong, span);
     chatFeedEl.appendChild(line);
   }
+}
+
+function addChatFeedMessage(senderName, text, isSelf = false) {
+  if (!chatFeedEl) return;
+  const cleanText = String(text || '').trim();
+  if (!cleanText) return;
+  const entry = {
+    id: `${Date.now()}-${Math.random()}`,
+    sender: String(senderName || 'Gjest').slice(0, 16),
+    text: cleanText,
+    isSelf,
+    expiresAt: Date.now() + CHAT_TTL_MS,
+  };
+  chatHistory.push(entry);
+  if (chatHistory.length > 5) {
+    chatHistory = chatHistory.slice(-5);
+  }
+  renderChatFeed();
+
+  // Myk utfading rett før meldingen fjernes etter 10 sekunder
+  setTimeout(() => {
+    renderChatFeed();
+  }, CHAT_TTL_MS - 650);
+  setTimeout(() => {
+    chatHistory = chatHistory.filter((m) => m.id !== entry.id);
+    renderChatFeed();
+  }, CHAT_TTL_MS);
 }
 
 function describePlayerLocation(p) {
