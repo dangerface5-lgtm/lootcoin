@@ -123,6 +123,23 @@ body {
   color: #496652;
 }
 
+.online-pill-wrap {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e5f8ed;
+  border: 1px solid #9bd8b3;
+  font-size: 0.82rem;
+  color: #14532d;
+}
+
+.online-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 6px #22c55e;
+}
+
 /* Ressurskort */
 .resource-card {
   display: flex;

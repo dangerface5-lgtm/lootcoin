@@ -378,6 +378,22 @@ export function createMinimap(canvas) {
       ctx.stroke();
     }
 
+    // Andre spillere i offentlige områder (turkise prikker med hvit kant)
+    if (Array.isArray(snapshot.remotePlayers)) {
+      for (const rp of snapshot.remotePlayers) {
+        if (rp.isOnProperty || rp.inMinigame) continue;
+        const rpx = toX(rp.x);
+        const rpy = toY(rp.z);
+        ctx.fillStyle = '#06b6d4';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(rpx, rpy, 5.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
     // Spilleren (hvit kant og blå prikk)
     ctx.fillStyle = '#2563eb';
     ctx.strokeStyle = '#ffffff';

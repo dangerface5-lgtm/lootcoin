@@ -233,6 +233,12 @@ export const TRANSLATIONS = {
     mobileChatBtn: 'Chat',
     mobileActionBtn: 'Handl',
 
+    // Multiplayer
+    serverLabel: 'Server / land',
+    playerNameLabel: 'Navn i byen',
+    mpLocalStatus: 'Lokal test (åpne 2 faner for å teste). Legg inn Supabase-nøkler for global online!',
+    mpLiveStatus: 'Live online ({count} i {room})!',
+
     // Loot-feiring & fiske-feiring
     lootSumAllCleared: 'ALT FUNNET! Råbra! 🎉',
     lootSumGreat: 'Flott loot-tur! ✨',
@@ -503,6 +509,12 @@ export const TRANSLATIONS = {
     // Mobile buttons
     mobileChatBtn: 'Chat',
     mobileActionBtn: 'Act',
+
+    // Multiplayer
+    serverLabel: 'Server / region',
+    playerNameLabel: 'Name in town',
+    mpLocalStatus: 'Local test (open 2 tabs to test). Add Supabase keys for global online!',
+    mpLiveStatus: 'Live online ({count} in {room})!',
 
     // Loot & fishing celebrations
     lootSumAllCleared: 'ALL FOUND! Awesome! 🎉',

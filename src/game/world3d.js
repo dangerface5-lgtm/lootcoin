@@ -2377,6 +2377,102 @@ export function createWorld3D(container) {
     }
   }
 
+  // Andre spillere i offentlige områder (multiplayer)
+  const remoteAvatars = new Map();
+
+  function removeRemoteAvatar(playerId) {
+    const entry = remoteAvatars.get(playerId);
+    if (!entry) return;
+    if (entry.chatBubble) {
+      entry.avatar.root.remove(entry.chatBubble.sprite);
+      entry.chatBubble.texture.dispose();
+      entry.chatBubble.material.dispose();
+    }
+    overworldGroup.remove(entry.avatar.root);
+    remoteAvatars.delete(playerId);
+  }
+
+  function syncRemotePlayers(list = []) {
+    const visibleIds = new Set();
+    for (const p of list) {
+      if (!p || !p.playerId) continue;
+      // Privat tomt og minigames vises ikke i det offentlige byrommet
+      if (p.isOnProperty || p.inMinigame) continue;
+      visibleIds.add(p.playerId);
+
+      const appKey = JSON.stringify({ a: p.appearance || {}, e: p.equipped || {} });
+      const labelText = String(p.displayName || 'Spiller').slice(0, 16);
+      let entry = remoteAvatars.get(p.playerId);
+
+      if (!entry) {
+        const avatar = createPlayerCharacter(normalizeAppearance(p.appearance));
+        if (p.equipped) avatar.setEquipped(p.equipped);
+        avatar.root.position.set(p.x ?? 0, 0, p.z ?? 2.2);
+        avatar.root.rotation.y = p.rotY ?? 0;
+
+        const nameSprite = createLabelSprite(labelText, '#0e7490');
+        nameSprite.scale.set(2.3, 0.62, 1);
+        nameSprite.position.set(0, 2.38, 0);
+        avatar.root.add(nameSprite);
+
+        overworldGroup.add(avatar.root);
+        entry = {
+          avatar,
+          nameSprite,
+          labelText,
+          appKey,
+          targetX: p.x ?? 0,
+          targetZ: p.z ?? 2.2,
+          targetRotY: p.rotY ?? 0,
+          chatBubble: null,
+          chatTimer: 0,
+        };
+        remoteAvatars.set(p.playerId, entry);
+      } else {
+        entry.targetX = p.x ?? entry.targetX;
+        entry.targetZ = p.z ?? entry.targetZ;
+        entry.targetRotY = p.rotY ?? entry.targetRotY;
+        if (entry.appKey !== appKey) {
+          entry.appKey = appKey;
+          entry.avatar.setAppearance(normalizeAppearance(p.appearance));
+          entry.avatar.setEquipped(p.equipped || {});
+        }
+        if (entry.labelText !== labelText) {
+          entry.labelText = labelText;
+          entry.avatar.root.remove(entry.nameSprite);
+          entry.nameSprite = createLabelSprite(labelText, '#0e7490');
+          entry.nameSprite.scale.set(2.3, 0.62, 1);
+          entry.nameSprite.position.set(0, 2.38, 0);
+          entry.avatar.root.add(entry.nameSprite);
+        }
+      }
+    }
+
+    for (const id of Array.from(remoteAvatars.keys())) {
+      if (!visibleIds.has(id)) {
+        removeRemoteAvatar(id);
+      }
+    }
+  }
+
+  function showRemoteChatBubble(playerId, text, durationSeconds = 6) {
+    const entry = remoteAvatars.get(playerId);
+    if (!entry) return;
+    const trimmed = String(text || '').trim();
+    if (!trimmed) return;
+    if (entry.chatBubble) {
+      entry.avatar.root.remove(entry.chatBubble.sprite);
+      entry.chatBubble.texture.dispose();
+      entry.chatBubble.material.dispose();
+      entry.chatBubble = null;
+    }
+    const bubble = createChatBubbleSprite(trimmed);
+    bubble.sprite.position.set(0, 3.08, 0);
+    entry.avatar.root.add(bubble.sprite);
+    entry.chatBubble = bubble;
+    entry.chatTimer = durationSeconds;
+  }
+
   // Samlebare ressurser, overraskelseskister og partikler
   const collectibles = [];
   const surprises = [];
@@ -2718,6 +2814,7 @@ export function createWorld3D(container) {
     return {
       playerX: x,
       playerZ: z,
+      playerRotY: player.root.rotation.y,
       zone: getZoneAt(x, z),
       isOnProperty: !activeRealm && isInsideProperty(x, z),
       nearMarket: !activeRealm && isZoneUnlocked('village', currentCabinLevel) && isNearMarket(x, z),
@@ -2863,6 +2960,44 @@ export function createWorld3D(container) {
         }
         if (chatBubbleTimer <= 0) {
           clearChatBubble();
+        }
+      }
+
+      // Animer andre spillere (multiplayer) mykt i byen
+      for (const entry of remoteAvatars.values()) {
+        const rx = entry.avatar.root.position.x;
+        const rz = entry.avatar.root.position.z;
+        const dxR = entry.targetX - rx;
+        const dzR = entry.targetZ - rz;
+        const moveDist = Math.hypot(dxR, dzR);
+        const lerp = Math.min(1, dt * 8.5);
+        entry.avatar.root.position.x = rx + dxR * lerp;
+        entry.avatar.root.position.z = rz + dzR * lerp;
+        entry.avatar.root.rotation.y = entry.targetRotY;
+
+        if (moveDist > 0.06) {
+          const walkR = elapsed * 11.5;
+          entry.avatar.leftLeg.rotation.x = Math.sin(walkR) * 0.45;
+          entry.avatar.rightLeg.rotation.x = -Math.sin(walkR) * 0.45;
+          entry.avatar.bodyGroup.position.y = Math.abs(Math.sin(walkR)) * 0.08;
+        } else {
+          entry.avatar.leftLeg.rotation.x *= 0.85;
+          entry.avatar.rightLeg.rotation.x *= 0.85;
+          entry.avatar.bodyGroup.position.y = Math.sin(elapsed * 2.5) * 0.03;
+        }
+
+        if (entry.chatBubble) {
+          entry.chatTimer -= dt;
+          entry.chatBubble.sprite.position.y = 3.08 + Math.sin(elapsed * 3.0) * 0.05;
+          if (entry.chatTimer <= 0.8) {
+            entry.chatBubble.material.opacity = Math.max(0, entry.chatTimer / 0.8);
+          }
+          if (entry.chatTimer <= 0) {
+            entry.avatar.root.remove(entry.chatBubble.sprite);
+            entry.chatBubble.texture.dispose();
+            entry.chatBubble.material.dispose();
+            entry.chatBubble = null;
+          }
         }
       }
 
@@ -3110,6 +3245,8 @@ export function createWorld3D(container) {
     showCaughtFish,
     showChatBubble,
     clearChatBubble,
+    syncRemotePlayers,
+    showRemoteChatBubble,
     enterMinigameWorld,
     exitMinigameWorld,
     spawnResource,

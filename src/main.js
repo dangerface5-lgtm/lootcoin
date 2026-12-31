@@ -55,6 +55,13 @@ import { GATES, LOOT_PORTALS, SURPRISE_SPOTS, getPortalByDistrict, getZoneById }
 import { createAudioEngine } from './services/audio.js';
 import { sendChatMessage, subscribeToChat } from './services/chat.js';
 import {
+  SERVER_REGIONS,
+  broadcastChatMessage,
+  connectMultiplayer,
+  getMultiplayerInfo,
+  updateLocalPresence,
+} from './services/multiplayer.js';
+import {
   getLanguagePreference,
   setLanguagePreference,
   t,
@@ -133,6 +140,10 @@ const resumeGameBtn = document.getElementById('resume-game-btn');
 const menuCharacterBtn = document.getElementById('menu-character-btn');
 const musicToggleEl = document.getElementById('music-toggle');
 const languageSelectEl = document.getElementById('language-select');
+const serverSelectEl = document.getElementById('server-select');
+const playerNameInputEl = document.getElementById('player-name-input');
+const mpStatusTextEl = document.getElementById('mp-status-text');
+const onlineCountEl = document.getElementById('online-count');
 const sfxToggleEl = document.getElementById('sfx-toggle');
 const volumeSliderEl = document.getElementById('volume-slider');
 const volumeValueEl = document.getElementById('volume-value');
@@ -265,6 +276,18 @@ let pendingPetOfferId = null;
 let pendingActivity = 'loot'; // 'loot' eller 'slide'
 let chatOpen = false;
 let activeRealm = null;
+let remotePlayersList = [];
+const sessionPlayerId = (() => {
+  try {
+    const existing = window.sessionStorage.getItem('lootcoin_mp_session_id');
+    if (existing) return existing;
+    const created = `p-${Math.random().toString(36).slice(2, 10)}`;
+    window.sessionStorage.setItem('lootcoin_mp_session_id', created);
+    return created;
+  } catch {
+    return `p-${Math.random().toString(36).slice(2, 10)}`;
+  }
+})();
 const lootMapCtx = lootMapCanvasEl.getContext('2d');
 
 // Holder styr på hvilke taster som holdes inne akkurat nå
@@ -2556,7 +2579,7 @@ function closeChat() {
 
 async function submitChat() {
   const result = await sendChatMessage({
-    playerId: state.player.id,
+    playerId: sessionPlayerId,
     displayName: state.player.displayName || 'Gjest',
     text: chatInputEl.value,
     zoneId: lastZoneId,
@@ -2571,10 +2594,51 @@ async function submitChat() {
   }
 }
 
-// Tegn chatboble når en melding sendes gjennom chat-tjenesten
+// Tegn chatboble lokalt og send den videre til andre spillere i samme server-rom
 subscribeToChat((message) => {
   world.showChatBubble(message.text, 6);
+  broadcastChatMessage(message);
 });
+
+function updateMultiplayerStatusUI(info = getMultiplayerInfo()) {
+  if (onlineCountEl) {
+    onlineCountEl.textContent = String(info.onlineCount || 1);
+  }
+  if (mpStatusTextEl) {
+    if (info.mode === 'supabase') {
+      const region = SERVER_REGIONS.find((r) => r.id === info.room);
+      mpStatusTextEl.textContent = t('mpLiveStatus', {
+        count: info.onlineCount || 1,
+        room: region ? region.label : info.room,
+      });
+    } else {
+      mpStatusTextEl.textContent = t('mpLocalStatus');
+    }
+  }
+}
+
+async function startMultiplayerConnection() {
+  const room = state.player.serverRoom || 'no-1';
+  if (serverSelectEl) serverSelectEl.value = room;
+  if (playerNameInputEl) playerNameInputEl.value = state.player.displayName || '';
+  await connectMultiplayer({
+    playerId: sessionPlayerId,
+    serverRoom: room,
+    onPlayersChange: (players) => {
+      remotePlayersList = players;
+      world.syncRemotePlayers(players);
+    },
+    onChatMessage: (message) => {
+      if (!message || !message.text) return;
+      if (isOnProperty || activeRealm) return;
+      world.showRemoteChatBubble(message.playerId, message.text, 6);
+    },
+    onStatusChange: (info) => {
+      updateMultiplayerStatusUI(info);
+    },
+  });
+  updateMultiplayerStatusUI();
+}
 
 // Utfører en byttehandel og lagrer de oppdaterte ressursene i db.js
 async function executeTrade(trade) {
@@ -2781,6 +2845,7 @@ async function loadGame() {
   world.setPropertyDecor(getPropertyDecor());
   syncSurprises();
   render();
+  startMultiplayerConnection();
 
   // Gi tydelig beskjed hvis spilleren allerede har låst opp et kjæledyr som ikke er kjøpt ennå
   const seenNotices = getPetNoticeSeen();
@@ -3005,7 +3070,24 @@ function updateHudLoop() {
     !activeRealm && activeObjective && activeObjective.kind === 'active'
       ? activeObjective.district.id
       : null;
-  minimap.draw({ ...snapshot, npcStatuses, targetPortalDistrictId });
+  minimap.draw({
+    ...snapshot,
+    npcStatuses,
+    targetPortalDistrictId,
+    remotePlayers: remotePlayersList,
+  });
+
+  updateLocalPresence({
+    displayName: state.player.displayName || 'Gjest',
+    x: snapshot.playerX,
+    z: snapshot.playerZ,
+    rotY: snapshot.playerRotY || 0,
+    zoneId: snapshot.zone.id,
+    isOnProperty: snapshot.isOnProperty,
+    inMinigame: Boolean(activeRealm),
+    appearance: state.player.appearance,
+    equipped: getEquipped(),
+  });
 
   const activeLootQuestCount = getActiveQuestItemIds().length;
   if (lootQuestBadgeEl) {
@@ -3746,9 +3828,28 @@ languageSelectEl.addEventListener('change', async () => {
   state.player.language = pref;
   applyStaticTranslations();
   render();
+  updateMultiplayerStatusUI();
   setStatus(t('startHint'));
   await savePlayer(state.player);
 });
+
+if (serverSelectEl) {
+  serverSelectEl.addEventListener('change', async () => {
+    state.player.serverRoom = serverSelectEl.value;
+    await savePlayer(state.player);
+    await startMultiplayerConnection();
+    setStatus(`Koblet til server ${serverSelectEl.options[serverSelectEl.selectedIndex].text}!`);
+  });
+}
+
+if (playerNameInputEl) {
+  playerNameInputEl.addEventListener('change', async () => {
+    const clean = playerNameInputEl.value.trim().slice(0, 16) || 'Gjest';
+    state.player.displayName = clean;
+    playerNameInputEl.value = clean;
+    await savePlayer(state.player);
+  });
+}
 
 musicToggleEl.addEventListener('change', () => {
   saveAudioSettings({ musicEnabled: musicToggleEl.checked });

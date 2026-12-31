@@ -23,5 +23,5 @@ Endringer her lagres i skyen uten at du trenger PC.
 - [ ] **Supabase & innlogging:** lagre fremgang i skyen så PC og mobil deler samme konto
 - [x] **Engelsk oversettelse:** oversatt kasino, NPC-oppdrag, portaler, kjæledyr-feiring, loot-feiring, fiske-feiring og mobilknapper (`i18n.js`)
 - [ ] **LootCoin (LT) & reklame (klargjøring):** egen tabell/balanse-skisse og reklameplass (uten ekte penger/krypto før senere)
-- [ ] **Multiplayer:** se andre spillere i byen og chatte i felles offentlig rom
+- [x] **Multiplayer (grunnmur + lokal test klar!):** se andre spillere i 3D med klær/navn, turkis prikk på kartet, live chatbobler, land-servere (`Norge`, `Europe`, `Global`) og klar **Supabase Realtime**-kobling (`src/config/supabaseConfig.js`)
 - [ ] *(Skriv nye ideer rett under her fra mobilen!)*
