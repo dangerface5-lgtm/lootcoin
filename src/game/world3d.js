@@ -2991,6 +2991,26 @@ export function createWorld3D(container) {
   player.root.position.set(0, 0, 2.2);
   scene.add(player.root);
 
+  // Kallenavn over egen karakter (vises automatisk når du er nær andre spillere!)
+  let localNameText = 'Gjest';
+  let localNameSprite = createLabelSprite(localNameText, '#2f7d4d');
+  localNameSprite.scale.set(2.3, 0.62, 1);
+  localNameSprite.position.set(0, 2.38, 0);
+  localNameSprite.visible = false;
+  player.root.add(localNameSprite);
+
+  function setLocalDisplayName(name) {
+    const clean = String(name || 'Gjest').trim().slice(0, 16) || 'Gjest';
+    if (clean === localNameText) return;
+    localNameText = clean;
+    player.root.remove(localNameSprite);
+    localNameSprite = createLabelSprite(localNameText, '#2f7d4d');
+    localNameSprite.scale.set(2.3, 0.62, 1);
+    localNameSprite.position.set(0, 2.38, 0);
+    localNameSprite.visible = false;
+    player.root.add(localNameSprite);
+  }
+
   // Chatboble over hodet på spilleren
   let activeChatBubble = null;
   let chatBubbleTimer = 0;
@@ -3119,6 +3139,7 @@ export function createWorld3D(container) {
         const nameSprite = createLabelSprite(labelText, '#0e7490');
         nameSprite.scale.set(2.3, 0.62, 1);
         nameSprite.position.set(0, 2.38, 0);
+        nameSprite.visible = false;
         avatar.root.add(nameSprite);
 
         overworldGroup.add(avatar.root);
@@ -3812,7 +3833,9 @@ export function createWorld3D(container) {
         }
       }
 
-      // Animer andre spillere (multiplayer) silkemykt i byen
+      // Animer andre spillere (multiplayer) silkemykt i byen + vis kallenavn når dere er nær hverandre!
+      const NAME_PROXIMITY_DIST = 12.0;
+      let anyRemoteNearby = false;
       const smoothFactor = 1 - Math.exp(-10 * dt);
       for (const entry of remoteAvatars.values()) {
         const rx = entry.avatar.root.position.x;
@@ -3828,6 +3851,14 @@ export function createWorld3D(container) {
           entry.avatar.root.position.x = rx + dxR * smoothFactor;
           entry.avatar.root.position.z = rz + dzR * smoothFactor;
         }
+
+        const distToMe = Math.hypot(
+          entry.avatar.root.position.x - player.root.position.x,
+          entry.avatar.root.position.z - player.root.position.z
+        );
+        const showNick = !activeRealm && distToMe <= NAME_PROXIMITY_DIST;
+        entry.nameSprite.visible = showNick;
+        if (showNick) anyRemoteNearby = true;
 
         // Myk rotasjon via korteste vinkel
         let dRot = entry.targetRotY - entry.avatar.root.rotation.y;
@@ -3860,6 +3891,7 @@ export function createWorld3D(container) {
           }
         }
       }
+      localNameSprite.visible = !activeRealm && anyRemoteNearby;
 
       // Lys opp markedsringen når du står nær Byttemarkedet (ingen klipping mot torget)
       const nearM = !activeRealm && isZoneUnlocked('village', currentCabinLevel) && isNearMarket(player.root.position.x, player.root.position.z);
@@ -4162,6 +4194,7 @@ export function createWorld3D(container) {
     setNpcStatuses,
     setQuestTarget,
     setPlayerAppearance,
+    setLocalDisplayName,
     setPlayerEquipped,
     setActivePet,
     celebratePet,

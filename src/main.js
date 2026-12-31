@@ -53,7 +53,7 @@ import {
   getUpgradeButtonLabel,
   getUpgradeCost,
 } from './game/state.js?v=23';
-import { createWorld3D } from './game/world3d.js?v=31';
+import { createWorld3D } from './game/world3d.js?v=32';
 import { GATES, ISLAND_UNLOCK, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=28';
 import { clearAdminLog, getAdminLog, recordAdminPlayerSeen } from './services/adminLog.js?v=24';
 import { createAudioEngine } from './services/audio.js?v=20';
@@ -3791,7 +3791,7 @@ async function submitChat() {
   }
 }
 
-const CHAT_TTL_MS = 10000;
+const CHAT_TTL_MS = 60000;
 
 function renderChatFeed() {
   if (!chatFeedEl) return;
@@ -4274,6 +4274,9 @@ async function applyCloudStoreToGame() {
 
   try {
     world.setPlayerAppearance(state.player.appearance);
+    if (typeof world.setLocalDisplayName === 'function') {
+      world.setLocalDisplayName(state.player.displayName || 'Gjest');
+    }
     if (typeof world.setIslandUnlocked === 'function') {
       world.setIslandUnlocked(hasIslandPass());
     }
@@ -4352,6 +4355,9 @@ async function loadGame() {
 
   try {
     world.setPlayerAppearance(state.player.appearance);
+    if (typeof world.setLocalDisplayName === 'function') {
+      world.setLocalDisplayName(state.player.displayName || 'Gjest');
+    }
     if (typeof world.setIslandUnlocked === 'function') {
       world.setIslandUnlocked(hasIslandPass());
     }
@@ -6105,6 +6111,9 @@ if (playerNameInputEl) {
     const clean = sanitizeDisplayName(playerNameInputEl.value, 'Gjest');
     state.player.displayName = clean;
     playerNameInputEl.value = clean;
+    if (typeof world.setLocalDisplayName === 'function') {
+      world.setLocalDisplayName(clean);
+    }
     await savePlayer(state.player);
   });
 }
