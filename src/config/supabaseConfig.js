@@ -10,8 +10,8 @@
 // slik at du kan teste flere spillere samtidig i to faner i nettleseren med én gang.
 
 export const SUPABASE_CONFIG = {
-  url: '',
-  anonKey: '',
+  url: 'https://tkpnoxhxybpbcxpulqok.supabase.co',
+  anonKey: 'sb_publishable_MtSo2C-LxMOZ2oXS3oX27A_OSnixwMb',
 };
 
 export function isSupabaseConfigured() {
