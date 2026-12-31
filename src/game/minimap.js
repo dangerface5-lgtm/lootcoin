@@ -3,6 +3,7 @@
 
 import { TOWN_NPCS } from './npcConfig.js';
 import {
+  ARCADE_SPOT,
   CASINO_SPOT,
   FISHING_SPOT,
   FOUNTAIN_POS,
@@ -245,6 +246,21 @@ export function createMinimap(canvas) {
       ctx.fillStyle = '#ffe066';
       ctx.font = 'bold 11px system-ui, sans-serif';
       ctx.fillText('K', kx, ky + 0.5);
+
+      // Spillhallen (blå/lilla sirkel med G for Games)
+      const gx = toX(ARCADE_SPOT.x);
+      const gy = toY(ARCADE_SPOT.z);
+      ctx.fillStyle = '#4338ca';
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(gx, gy, 8.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 11px system-ui, sans-serif';
+      ctx.fillText('G', gx, gy + 0.5);
 
       // Fiskeplassen ved parkdammen (blå sirkel med F)
       const fx = toX(FISHING_SPOT.x);

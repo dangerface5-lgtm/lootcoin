@@ -147,6 +147,19 @@ export function isNearCasino(x, z) {
   return Math.hypot(x - CASINO_SPOT.x, z - CASINO_SPOT.z) <= CASINO_SPOT.radius;
 }
 
+// Spillhallen rett øst for Rådhusgata (overfor Kasinoet — aldri gjemt bak et hus!)
+export const ARCADE_SPOT = {
+  id: 'town-arcade',
+  name: 'Spillhallen',
+  x: 32.8,
+  z: -7.2,
+  radius: 3.1,
+};
+
+export function isNearArcade(x, z) {
+  return Math.hypot(x - ARCADE_SPOT.x, z - ARCADE_SPOT.z) <= ARCADE_SPOT.radius;
+}
+
 // Byparken i østre del av byen (dam og parkområde)
 export const PARK_POND = {
   x: 52.0,

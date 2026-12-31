@@ -13,7 +13,8 @@ Endringer her lagres i skyen uten at du trenger PC.
 - [x] Boligoppgradering: `Telt` → `Hytte` → `Hus` → `Herregård` → `Slott` + egen tomtepynt
 - [x] **3D Loot-ekspedisjoner** med tilfeldige løkker, 3 fysiske portaler (`P` på kartet) og fangst-feiring
 - [x] **NPC-oppdrag** hos **Bakeren Mia**, **Smeden Tor** og **Gartneren Nora** med tydelige kartpiler
-- [x] **Byttemarkedet (`M`)**, **Utstyrsbutikken (`U`)** og **Gullkasinoet (`K`)**
+- [x] **Byttemarkedet (`M`)**, **Utstyrsbutikken (`U`)**, **Gullkasinoet (`K`)** og **Spillhallen (`G`)** (3 enkle minispill: Huskepar, Reaksjon, Treff stjernen!)
+- [x] **Administrator-panel** (Meny → Admin: online spillere, historikk, klokkeslett, søk, JSON-eksport + `admin_player_logs` skisse for server/IP senere)
 - [x] **Fiskeplass (`F`)** med hoppende 3D-fisk, vannringer og sjelden **1-av-50 bonus**
 - [x] **Kjæledyr**: 🐈 **Katt** (nivå 10, 200 mynter) og 🐕 **Hund** (nivå 20, 450 mynter) med kjøp-feiring og mat
 - [x] **3D-vannsklie** (bonusrunde med sveip på mobil og turbo/kombo)

@@ -12,6 +12,7 @@ import {
 } from './characterConfig.js';
 import { TOWN_NPCS } from './npcConfig.js';
 import {
+  ARCADE_SPOT,
   CASINO_SPOT,
   FISHING_SPOT,
   FOUNTAIN_POS,
@@ -32,6 +33,7 @@ import {
   getZoneAt,
   isHiddenBehindBuilding,
   isInsideProperty,
+  isNearArcade,
   isNearCasino,
   isNearFishing,
   isNearGearShop,
@@ -1617,6 +1619,89 @@ export function createWorld3D(container) {
   casinoSign.position.set(CASINO_SPOT.x, 4.35, CASINO_SPOT.z);
   overworldGroup.add(casinoSign);
 
+  // Spillhallen (ny bygning med 3 enkle minispill — rett overfor Kasinoet!)
+  const arcadeBuilding = new THREE.Group();
+  const aBase = new THREE.Mesh(
+    new THREE.BoxGeometry(3.6, 0.25, 2.8),
+    createSoftMaterial(0x28215c, 0.7)
+  );
+  aBase.position.y = 0.125;
+  arcadeBuilding.add(aBase);
+
+  const aBody = new THREE.Mesh(
+    new THREE.BoxGeometry(3.2, 2.35, 2.3),
+    createSoftMaterial(0x4338ca, 0.6)
+  );
+  aBody.position.y = 1.42;
+  aBody.castShadow = true;
+  aBody.receiveShadow = true;
+  arcadeBuilding.add(aBody);
+
+  const aTrim = new THREE.Mesh(
+    new THREE.BoxGeometry(3.55, 0.34, 2.65),
+    createSoftMaterial(0x38bdf8, 0.25, 0.4)
+  );
+  aTrim.position.y = 2.68;
+  arcadeBuilding.add(aTrim);
+
+  const aRoof = new THREE.Mesh(
+    new THREE.ConeGeometry(2.55, 1.0, 4),
+    createSoftMaterial(0x312e81, 0.55)
+  );
+  aRoof.rotation.y = Math.PI / 4;
+  aRoof.position.y = 3.3;
+  aRoof.castShadow = true;
+  arcadeBuilding.add(aRoof);
+
+  const aDoorFrame = new THREE.Mesh(
+    new THREE.BoxGeometry(1.36, 1.66, 0.08),
+    createSoftMaterial(0x38bdf8, 0.25, 0.5)
+  );
+  aDoorFrame.position.set(0, 1.0, 1.13);
+  arcadeBuilding.add(aDoorFrame);
+
+  const aDoor = new THREE.Mesh(
+    new THREE.BoxGeometry(1.1, 1.5, 0.14),
+    createSoftMaterial(0x161233, 0.5)
+  );
+  aDoor.position.set(0, 0.98, 1.16);
+  arcadeBuilding.add(aDoor);
+
+  const arcadeBulbs = [];
+  for (let i = 0; i < 6; i += 1) {
+    const bulbMat = new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0x38bdf8 : 0x4ade80 });
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), bulbMat);
+    bulb.position.set(-1.35 + i * 0.54, 2.68, 1.38);
+    arcadeBuilding.add(bulb);
+    arcadeBulbs.push(bulb);
+  }
+
+  arcadeBuilding.position.set(ARCADE_SPOT.x, 0, ARCADE_SPOT.z);
+  overworldGroup.add(arcadeBuilding);
+
+  const arcadeRing = new THREE.Mesh(
+    new THREE.RingGeometry(1.85, 2.22, 32),
+    new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.82,
+      depthWrite: false,
+    })
+  );
+  arcadeRing.rotation.x = -Math.PI / 2;
+  arcadeRing.position.set(ARCADE_SPOT.x, 0.11, ARCADE_SPOT.z + 1.0);
+  overworldGroup.add(arcadeRing);
+
+  const arcadeSign = createLabelSprite('🎮 Spillhallen', '#4338ca');
+  arcadeSign.scale.set(3.25, 0.92, 1);
+  arcadeSign.position.set(ARCADE_SPOT.x, 4.35, ARCADE_SPOT.z);
+  overworldGroup.add(arcadeSign);
+
+  if (isHiddenBehindBuilding(ARCADE_SPOT.x, ARCADE_SPOT.z)) {
+    console.warn(`Spillhallen står gjemt bak et hus (${ARCADE_SPOT.x}, ${ARCADE_SPOT.z})`);
+  }
+
   // Sikkerhetssjekk: advar hvis en NPC eller portal noen gang skulle havne gjemt bak et hus
   for (const npcDef of TOWN_NPCS) {
     if (isHiddenBehindBuilding(npcDef.x, npcDef.z)) {
@@ -2827,6 +2912,11 @@ export function createWorld3D(container) {
         return { casino: true };
       }
 
+      const arcadeHits = raycaster.intersectObject(arcadeBuilding, true);
+      if (arcadeHits.length > 0) {
+        return { arcade: true };
+      }
+
       for (const npc of npcs) {
         const npcHits = raycaster.intersectObject(npc.root, true);
         if (npcHits.length > 0) {
@@ -2868,6 +2958,7 @@ export function createWorld3D(container) {
       nearMarket: !activeRealm && isZoneUnlocked('village', currentCabinLevel) && isNearMarket(x, z),
       nearGearShop: !activeRealm && isZoneUnlocked('village', currentCabinLevel) && isNearGearShop(x, z),
       nearCasino: !activeRealm && isZoneUnlocked('village', currentCabinLevel) && isNearCasino(x, z),
+      nearArcade: !activeRealm && isZoneUnlocked('village', currentCabinLevel) && isNearArcade(x, z),
       nearFishing: !activeRealm && isZoneUnlocked('village', currentCabinLevel) && isNearFishing(x, z),
       nearPortal: !activeRealm ? findNearestPortal(x, z, currentCabinLevel) : null,
       nearSlidePortal: !activeRealm ? isNearSlidePortal(x, z, currentCabinLevel) : false,
@@ -2977,6 +3068,15 @@ export function createWorld3D(container) {
           if (cDist < 2.2 && cDist > 0.001) {
             nextX = CASINO_SPOT.x + (dxC / cDist) * 2.2;
             nextZ = CASINO_SPOT.z + (dzC / cDist) * 2.2;
+          }
+
+          // Kollisjon med spillhallen
+          const dxA = nextX - ARCADE_SPOT.x;
+          const dzA = nextZ - ARCADE_SPOT.z;
+          const aDist = Math.hypot(dxA, dzA);
+          if (aDist < 2.2 && aDist > 0.001) {
+            nextX = ARCADE_SPOT.x + (dxA / aDist) * 2.2;
+            nextZ = ARCADE_SPOT.z + (dzA / aDist) * 2.2;
           }
         }
 
@@ -3131,6 +3231,19 @@ export function createWorld3D(container) {
         const bright = (i + bulbBeat) % 2 === 0;
         casinoBulbs[i].material.color.setHex(bright ? 0xffe066 : 0xff5ee5);
         casinoBulbs[i].scale.setScalar(bright ? 1.2 : 0.85);
+      }
+
+      // Lys opp spillhall-ringen og blinkende neonlys
+      const nearA =
+        !activeRealm &&
+        isZoneUnlocked('village', currentCabinLevel) &&
+        isNearArcade(player.root.position.x, player.root.position.z);
+      arcadeRing.scale.setScalar(nearA ? 1.14 * pulse : pulse);
+      arcadeRing.material.opacity = nearA ? 1.0 : 0.74;
+      for (let i = 0; i < arcadeBulbs.length; i += 1) {
+        const brightA = (i + bulbBeat + 1) % 2 === 0;
+        arcadeBulbs[i].material.color.setHex(brightA ? 0x38bdf8 : 0x4ade80);
+        arcadeBulbs[i].scale.setScalar(brightA ? 1.2 : 0.85);
       }
 
       // Animer de fysiske loot-portalene i hver bydel

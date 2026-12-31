@@ -1,6 +1,7 @@
 // Hovedfilen som kobler sammen 3D-verdenen, minikartet, tastatur/mus,
 // skjulte overraskelser, spillregler og db.js.
 
+import { createMemoryDeck, getMemoryReward, getReactionReward, getStarCatchReward } from './game/arcade.js?v=23';
 import { CASINO_BETS, SLOT_SYMBOLS, flipCasinoCoin, spinSlotMachine } from './game/casino.js';
 import { createFishingController } from './game/fishing.js?v=20';
 import { DECOR_ITEMS, DEFAULT_DECOR, LT_PRESTIGE_PREVIEW } from './game/decorConfig.js?v=20';
@@ -41,17 +42,18 @@ import {
   getEquippedSpeedMultiplier,
   getPetBonus,
 } from './game/shopConfig.js';
-import { createMinimap } from './game/minimap.js?v=21';
-import { createSlide3D } from './game/slide3d.js?v=21';
+import { createMinimap } from './game/minimap.js?v=23';
+import { createSlide3D } from './game/slide3d.js?v=23';
 import {
   createInitialState,
   formatUpgradeCost,
   getBuildingName,
   getUpgradeButtonLabel,
   getUpgradeCost,
-} from './game/state.js?v=21';
-import { createWorld3D } from './game/world3d.js?v=21';
-import { GATES, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=21';
+} from './game/state.js?v=23';
+import { createWorld3D } from './game/world3d.js?v=23';
+import { GATES, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=23';
+import { clearAdminLog, getAdminLog, recordAdminPlayerSeen } from './services/adminLog.js?v=23';
 import { createAudioEngine } from './services/audio.js?v=20';
 import { sendChatMessage, subscribeToChat } from './services/chat.js?v=20';
 import { censorText, sanitizeDisplayName } from './services/moderation.js?v=20';
@@ -143,6 +145,33 @@ const menuModalEl = document.getElementById('menu-modal');
 const closeMenuBtn = document.getElementById('close-menu-btn');
 const resumeGameBtn = document.getElementById('resume-game-btn');
 const menuCharacterBtn = document.getElementById('menu-character-btn');
+const menuAdminBtn = document.getElementById('menu-admin-btn');
+const arcadeModalEl = document.getElementById('arcade-modal');
+const closeArcadeBtn = document.getElementById('close-arcade-btn');
+const arcadeTabMemoryBtn = document.getElementById('arcade-tab-memory');
+const arcadeTabReactionBtn = document.getElementById('arcade-tab-reaction');
+const arcadeTabStarsBtn = document.getElementById('arcade-tab-stars');
+const arcadeMemoryViewEl = document.getElementById('arcade-memory-view');
+const arcadeReactionViewEl = document.getElementById('arcade-reaction-view');
+const arcadeStarsViewEl = document.getElementById('arcade-stars-view');
+const memoryMovesEl = document.getElementById('memory-moves');
+const memoryPairsEl = document.getElementById('memory-pairs');
+const memoryGridEl = document.getElementById('memory-grid');
+const memoryRestartBtn = document.getElementById('memory-restart-btn');
+const reactionPadEl = document.getElementById('reaction-pad');
+const reactionBestEl = document.getElementById('reaction-best');
+const starsTimeEl = document.getElementById('stars-time');
+const starsScoreEl = document.getElementById('stars-score');
+const starsGridEl = document.getElementById('stars-grid');
+const starsStartBtn = document.getElementById('stars-start-btn');
+const arcadeResultEl = document.getElementById('arcade-result');
+const adminModalEl = document.getElementById('admin-modal');
+const closeAdminBtn = document.getElementById('close-admin-btn');
+const adminStatsEl = document.getElementById('admin-stats');
+const adminSearchEl = document.getElementById('admin-search');
+const adminExportBtn = document.getElementById('admin-export-btn');
+const adminClearBtn = document.getElementById('admin-clear-btn');
+const adminTableWrapEl = document.getElementById('admin-table-wrap');
 const musicToggleEl = document.getElementById('music-toggle');
 const languageSelectEl = document.getElementById('language-select');
 const serverSelectEl = document.getElementById('server-select');
@@ -278,6 +307,7 @@ let isOnProperty = true;
 let nearMarket = false;
 let nearGearShop = false;
 let nearCasino = false;
+let nearArcade = false;
 let nearFishing = false;
 let nearPortal = null;
 let nearSlidePortal = false;
@@ -285,6 +315,23 @@ let nearNpc = null;
 let marketOpen = false;
 let gearShopOpen = false;
 let casinoOpen = false;
+let arcadeOpen = false;
+let adminOpen = false;
+let arcadeTab = 'memory';
+let memoryDeck = [];
+let memoryFlipped = [];
+let memoryLock = false;
+let memoryMoves = 0;
+let memoryPairs = 0;
+let reactionState = 'idle'; // 'idle' | 'wait' | 'go'
+let reactionTimer = null;
+let reactionStartAt = 0;
+let starsActive = false;
+let starsTimeLeft = 15;
+let starsHits = 0;
+let starsTimer = null;
+let starsActiveIndex = -1;
+let lastAdminRecordAt = 0;
 let casinoTab = 'slots'; // 'slots' | 'coin'
 let casinoBet = 10;
 let casinoGuess = 'heads';
@@ -2088,6 +2135,386 @@ function closeCasino() {
   casinoModalEl.hidden = true;
 }
 
+// --- Spillhallen (Issue #1: 3 enkle minispill!) ---
+function switchArcadeTab(tab) {
+  arcadeTab = tab;
+  arcadeTabMemoryBtn.classList.toggle('is-active', tab === 'memory');
+  arcadeTabReactionBtn.classList.toggle('is-active', tab === 'reaction');
+  arcadeTabStarsBtn.classList.toggle('is-active', tab === 'stars');
+  arcadeMemoryViewEl.hidden = tab !== 'memory';
+  arcadeReactionViewEl.hidden = tab !== 'reaction';
+  arcadeStarsViewEl.hidden = tab !== 'stars';
+  if (tab === 'memory' && memoryDeck.length === 0) initMemoryGame();
+  if (tab === 'stars' && starsGridEl.children.length === 0) renderStarsGrid();
+}
+
+function initMemoryGame() {
+  memoryDeck = createMemoryDeck();
+  memoryFlipped = [];
+  memoryLock = false;
+  memoryMoves = 0;
+  memoryPairs = 0;
+  arcadeResultEl.textContent = 'Finn alle 4 parene!';
+  renderMemoryGrid();
+}
+
+function renderMemoryGrid() {
+  memoryMovesEl.textContent = String(memoryMoves);
+  memoryPairsEl.textContent = `${memoryPairs} / 4`;
+  memoryGridEl.innerHTML = '';
+
+  memoryDeck.forEach((card, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'memory-card';
+    if (card.matched) {
+      btn.classList.add('is-matched');
+      btn.textContent = card.icon;
+      btn.disabled = true;
+    } else if (card.flipped) {
+      btn.classList.add('is-open');
+      btn.textContent = card.icon;
+    } else {
+      btn.textContent = '?';
+    }
+    btn.addEventListener('click', () => handleMemoryFlip(idx));
+    memoryGridEl.appendChild(btn);
+  });
+}
+
+async function handleMemoryFlip(idx) {
+  if (memoryLock) return;
+  const card = memoryDeck[idx];
+  if (!card || card.flipped || card.matched) return;
+  card.flipped = true;
+  memoryFlipped.push(idx);
+  audio.playSfx('click');
+  renderMemoryGrid();
+
+  if (memoryFlipped.length === 2) {
+    memoryMoves += 1;
+    const [i1, i2] = memoryFlipped;
+    const c1 = memoryDeck[i1];
+    const c2 = memoryDeck[i2];
+    if (c1.icon === c2.icon) {
+      c1.matched = true;
+      c2.matched = true;
+      memoryPairs += 1;
+      memoryFlipped = [];
+      audio.playSfx('coin');
+      renderMemoryGrid();
+      if (memoryPairs === 4) {
+        const reward = getMemoryReward(memoryMoves);
+        state.player.coins = (state.player.coins ?? 0) + reward.coins;
+        grantXp(reward.xp, true);
+        audio.playSfx('upgrade');
+        launchConfetti();
+        arcadeResultEl.textContent = reward.perfect
+          ? `Perfekt (${memoryMoves} trekk)! +${reward.coins} mynter & +${reward.xp} XP!`
+          : `Vunnet på ${memoryMoves} trekk! +${reward.coins} mynter & +${reward.xp} XP!`;
+        render();
+        await savePlayer(state.player);
+      }
+    } else {
+      memoryLock = true;
+      setTimeout(() => {
+        c1.flipped = false;
+        c2.flipped = false;
+        memoryFlipped = [];
+        memoryLock = false;
+        renderMemoryGrid();
+      }, 650);
+    }
+  }
+}
+
+function resetReactionGame() {
+  if (reactionTimer) {
+    clearTimeout(reactionTimer);
+    reactionTimer = null;
+  }
+  reactionState = 'idle';
+  reactionPadEl.className = 'reaction-pad';
+  reactionPadEl.textContent = 'Trykk her for å starte!';
+}
+
+async function handleReactionClick() {
+  if (reactionState === 'idle') {
+    reactionState = 'wait';
+    reactionPadEl.className = 'reaction-pad is-wait';
+    reactionPadEl.textContent = 'VENT...';
+    arcadeResultEl.textContent = 'Ikke trykk ennå!';
+    const delay = 1400 + Math.random() * 2400;
+    reactionTimer = setTimeout(() => {
+      reactionTimer = null;
+      reactionState = 'go';
+      reactionStartAt = performance.now();
+      reactionPadEl.className = 'reaction-pad is-go';
+      reactionPadEl.textContent = 'TRYKK NÅ!';
+      audio.playSfx('coin');
+    }, delay);
+    return;
+  }
+
+  if (reactionState === 'wait') {
+    resetReactionGame();
+    arcadeResultEl.textContent = 'For tidlig! Prøv igjen.';
+    return;
+  }
+
+  if (reactionState === 'go') {
+    const ms = Math.round(performance.now() - reactionStartAt);
+    const reward = getReactionReward(ms);
+    resetReactionGame();
+    state.player.coins = (state.player.coins ?? 0) + reward.coins;
+    grantXp(reward.xp, true);
+    audio.playSfx('upgrade');
+    reactionBestEl.textContent = `Siste tid: ${ms} ms (${reward.label})`;
+    arcadeResultEl.textContent = `${ms} ms! ${reward.label} +${reward.coins} mynter & +${reward.xp} XP!`;
+    render();
+    await savePlayer(state.player);
+  }
+}
+
+function renderStarsGrid() {
+  starsGridEl.innerHTML = '';
+  for (let i = 0; i < 12; i += 1) {
+    const cell = document.createElement('button');
+    cell.type = 'button';
+    const isStar = starsActive && i === starsActiveIndex;
+    cell.className = isStar ? 'star-cell is-star' : 'star-cell';
+    cell.textContent = isStar ? '⭐' : '·';
+    cell.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      if (!starsActive || i !== starsActiveIndex) return;
+      starsHits += 1;
+      starsScoreEl.textContent = String(starsHits);
+      audio.playSfx('collect');
+      moveStarTarget();
+    });
+    starsGridEl.appendChild(cell);
+  }
+}
+
+function moveStarTarget() {
+  let next = Math.floor(Math.random() * 12);
+  if (next === starsActiveIndex) next = (next + 1) % 12;
+  starsActiveIndex = next;
+  renderStarsGrid();
+}
+
+function stopStarsGame() {
+  starsActive = false;
+  starsActiveIndex = -1;
+  if (starsTimer) {
+    clearInterval(starsTimer);
+    starsTimer = null;
+  }
+  starsStartBtn.disabled = false;
+  renderStarsGrid();
+}
+
+function startStarsGame() {
+  if (starsActive) return;
+  starsActive = true;
+  starsTimeLeft = 15;
+  starsHits = 0;
+  starsTimeEl.textContent = '15';
+  starsScoreEl.textContent = '0';
+  starsStartBtn.disabled = true;
+  arcadeResultEl.textContent = 'Treff så mange stjerner du klarer!';
+  moveStarTarget();
+
+  starsTimer = setInterval(async () => {
+    starsTimeLeft -= 1;
+    starsTimeEl.textContent = String(Math.max(0, starsTimeLeft));
+    if (starsTimeLeft <= 0) {
+      stopStarsGame();
+      const reward = getStarCatchReward(starsHits);
+      if (reward.coins > 0) {
+        state.player.coins = (state.player.coins ?? 0) + reward.coins;
+        grantXp(reward.xp, true);
+        audio.playSfx('upgrade');
+        render();
+        await savePlayer(state.player);
+      }
+      arcadeResultEl.textContent = `Ferdig! ${reward.hits} treff → +${reward.coins} mynter & +${reward.xp} XP!`;
+    }
+  }, 1000);
+}
+
+function openArcade() {
+  if (activeRealm) return;
+  if (menuOpen) closeMenuModal();
+  if (questsOpen) closeQuestsModal();
+  if (characterOpen) closeCharacterModal();
+  if (decorOpen) closeDecorModal();
+  if (marketOpen) closeMarket();
+  if (gearShopOpen) closeGearShop();
+  if (casinoOpen) closeCasino();
+  if (npcOpen) closeNpcModal();
+  if (chatOpen) closeChat();
+
+  arcadeOpen = true;
+  pressedKeys.clear();
+  updateMovement();
+  arcadeModalEl.hidden = false;
+  switchArcadeTab(arcadeTab);
+  audio.playSfx('click');
+  focusFirstInModal(arcadeModalEl, closeArcadeBtn);
+}
+
+function closeArcade() {
+  arcadeOpen = false;
+  arcadeModalEl.hidden = true;
+  resetReactionGame();
+  stopStarsGame();
+}
+
+// --- Administrator-panel (Issue #6) ---
+function formatClock(iso) {
+  if (!iso) return '—';
+  try {
+    return new Date(iso).toLocaleString('no-NO', {
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+  } catch {
+    return iso;
+  }
+}
+
+function recordLocalAndRemoteAdminStats() {
+  const now = Date.now();
+  if (now - lastAdminRecordAt < 4000) return;
+  lastAdminRecordAt = now;
+
+  const meLoc = describePlayerLocation({
+    inMinigame: Boolean(activeRealm),
+    realm: activeRealm,
+    districtId: activeRealm === 'loot' ? selectedDistrictId : null,
+    isOnProperty,
+    zoneId: lastZoneId,
+  });
+  recordAdminPlayerSeen({
+    playerId: sessionPlayerId,
+    displayName: sanitizeDisplayName(state.player.displayName, 'Gjest'),
+    serverRoom: state.player.serverRoom || 'no-1',
+    locationLabel: meLoc,
+    level: state.player.level ?? 1,
+    cabinLevel: getCabin().level,
+    coins: state.player.coins ?? 0,
+  });
+
+  for (const rp of remotePlayersList) {
+    recordAdminPlayerSeen({
+      playerId: rp.playerId,
+      displayName: sanitizeDisplayName(rp.displayName, 'Spiller'),
+      serverRoom: state.player.serverRoom || 'no-1',
+      locationLabel: describePlayerLocation(rp),
+      level: rp.level ?? 1,
+      cabinLevel: rp.cabinLevel ?? 1,
+      coins: rp.coins ?? 0,
+    });
+  }
+}
+
+function renderAdminPanel() {
+  recordLocalAndRemoteAdminStats();
+  const entries = getAdminLog();
+  const query = String(adminSearchEl?.value || '').trim().toLowerCase();
+  const onlineIds = new Set([sessionPlayerId, ...remotePlayersList.map((p) => p.playerId)]);
+  const highestLevel = entries.reduce((max, e) => Math.max(max, e.level ?? 1), 1);
+
+  adminStatsEl.innerHTML = '';
+  for (const [val, label] of [
+    [String(onlineIds.size), 'Online nå'],
+    [String(entries.length), 'Registrerte økter'],
+    [`Nivå ${highestLevel}`, 'Høyeste nivå'],
+    [`+${getHouseProfit()}`, 'Kasino profitt'],
+  ]) {
+    const box = document.createElement('div');
+    box.className = 'admin-stat-box';
+    const s = document.createElement('strong');
+    s.textContent = val;
+    const sp = document.createElement('span');
+    sp.textContent = label;
+    box.append(s, sp);
+    adminStatsEl.appendChild(box);
+  }
+
+  const filtered = entries.filter((e) => {
+    if (!query) return true;
+    return `${e.displayName} ${e.serverRoom} ${e.locationLabel} ${e.playerId}`
+      .toLowerCase()
+      .includes(query);
+  });
+
+  adminTableWrapEl.innerHTML = '';
+  if (filtered.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'trade-detail';
+    empty.textContent = 'Ingen spillere matcher søket ennå.';
+    adminTableWrapEl.appendChild(empty);
+    return;
+  }
+
+  for (const e of filtered) {
+    const isOnline = onlineIds.has(e.playerId);
+    const row = document.createElement('div');
+    row.className = isOnline ? 'admin-row is-online' : 'admin-row';
+
+    const top = document.createElement('div');
+    top.className = 'admin-row-top';
+    const nameEl = document.createElement('span');
+    nameEl.textContent = `${isOnline ? '🟢' : '⚪'} ${e.displayName} · ${e.serverRoom}`;
+    const lvlEl = document.createElement('span');
+    lvlEl.textContent = `Nv ${e.level ?? 1} · 🪙 ${e.coins ?? 0} · Bolig ${e.cabinLevel ?? 1}`;
+    top.append(nameEl, lvlEl);
+
+    const meta1 = document.createElement('div');
+    meta1.className = 'admin-row-meta';
+    meta1.textContent = `Sted: ${e.locationLabel || '—'} · ID: ${e.playerId}`;
+
+    const meta2 = document.createElement('div');
+    meta2.className = 'admin-row-meta';
+    meta2.textContent = `Først sett: ${formatClock(e.firstSeenAt)} · Sist sett: ${formatClock(e.lastSeenAt)} · IP: ${e.ipNote || 'Krever server/backend'}`;
+
+    row.append(top, meta1, meta2);
+    adminTableWrapEl.appendChild(row);
+  }
+}
+
+function openAdminPanel() {
+  if (menuOpen) closeMenuModal();
+  if (questsOpen) closeQuestsModal();
+  if (characterOpen) closeCharacterModal();
+  if (decorOpen) closeDecorModal();
+  if (marketOpen) closeMarket();
+  if (gearShopOpen) closeGearShop();
+  if (casinoOpen) closeCasino();
+  if (arcadeOpen) closeArcade();
+  if (playersModalOpen) closePlayersModal();
+  if (npcOpen) closeNpcModal();
+  if (chatOpen) closeChat();
+
+  adminOpen = true;
+  pressedKeys.clear();
+  updateMovement();
+  adminModalEl.hidden = false;
+  renderAdminPanel();
+  audio.playSfx('click');
+  focusFirstInModal(adminModalEl, closeAdminBtn);
+}
+
+function closeAdminPanel() {
+  adminOpen = false;
+  adminModalEl.hidden = true;
+}
+
 async function playCasinoRound() {
   if (casinoSpinning) return;
   const coins = state.player.coins ?? 0;
@@ -2713,7 +3140,7 @@ function openChat() {
     setStatus('Chatten er bare åpen i byen og under looting.');
     return;
   }
-  if (marketOpen || gearShopOpen || casinoOpen || playersModalOpen || npcOpen || characterOpen || decorOpen || menuOpen || confirmSlideOpen || questsOpen || petModalOpen || lootSummaryOpen || slideSummaryOpen || fishModalOpen || questNoticeOpen) return;
+  if (marketOpen || gearShopOpen || casinoOpen || arcadeOpen || adminOpen || playersModalOpen || npcOpen || characterOpen || decorOpen || menuOpen || confirmSlideOpen || questsOpen || petModalOpen || lootSummaryOpen || slideSummaryOpen || fishModalOpen || questNoticeOpen) return;
 
   chatOpen = true;
   pressedKeys.clear();
@@ -3521,9 +3948,13 @@ function updateHudLoop() {
     inMinigame: Boolean(activeRealm),
     realm: activeRealm,
     districtId: activeRealm === 'loot' ? selectedDistrictId : null,
+    level: state.player.level ?? 1,
+    cabinLevel: getCabin().level,
+    coins: state.player.coins ?? 0,
     appearance: state.player.appearance,
     equipped: getEquipped(),
   });
+  recordLocalAndRemoteAdminStats();
 
   const activeLootQuestCount = getActiveQuestItemIds().length;
   if (lootQuestBadgeEl) {
@@ -3549,6 +3980,7 @@ function updateHudLoop() {
   const marketChanged = snapshot.nearMarket !== nearMarket;
   const gearChanged = snapshot.nearGearShop !== nearGearShop;
   const casinoChanged = snapshot.nearCasino !== nearCasino;
+  const arcadeChanged = snapshot.nearArcade !== nearArcade;
   const fishingChanged = snapshot.nearFishing !== nearFishing;
   const prevPortalId = nearPortal ? nearPortal.id : null;
   const nextPortalId = snapshot.nearPortal ? snapshot.nearPortal.id : null;
@@ -3560,6 +3992,7 @@ function updateHudLoop() {
   nearMarket = snapshot.nearMarket;
   nearGearShop = snapshot.nearGearShop;
   nearCasino = snapshot.nearCasino;
+  nearArcade = snapshot.nearArcade;
   nearFishing = snapshot.nearFishing;
   nearPortal = snapshot.nearPortal;
   nearSlidePortal = nextSlidePortal;
@@ -3608,7 +4041,9 @@ function updateHudLoop() {
             ? t('gearShopTitle')
             : snapshot.nearCasino
               ? 'Gullkasinoet'
-              : snapshot.nearFishing
+              : snapshot.nearArcade
+                ? 'Spillhallen'
+                : snapshot.nearFishing
               ? t('fishingSpot')
               : snapshot.isOnProperty
                 ? t('myProperty')
@@ -3630,6 +4065,8 @@ function updateHudLoop() {
       setStatus(t('msgGearNear'));
     } else if (casinoChanged && nearCasino && !casinoOpen && !roundActive) {
       setStatus(t('casinoNearMsg'));
+    } else if (arcadeChanged && nearArcade && !arcadeOpen && !roundActive) {
+      setStatus('🎮 Spillhallen! Trykk Enter eller Space for enkle minispill!');
     } else if (fishingChanged && nearFishing && !roundActive && fishing.getState() === 'idle') {
       setStatus(t('msgFishingNear'));
     } else if (snapshot.zone.id !== lastZoneId) {
@@ -3669,7 +4106,7 @@ function updateHudLoop() {
     } else if (nearPortal || nearSlidePortal) {
       label = 'Gå inn';
       ready = true;
-    } else if (nearMarket || nearGearShop || nearCasino) {
+    } else if (nearMarket || nearGearShop || nearCasino || nearArcade) {
       label = 'Åpne';
       ready = true;
     } else if (nearFishing) {
@@ -3724,6 +4161,8 @@ function closeExitLootConfirm() {
 
 function getActiveModalEl() {
   if (confirmExitLootOpen) return confirmExitLootModalEl;
+  if (adminOpen) return adminModalEl;
+  if (arcadeOpen) return arcadeModalEl;
   if (slideSummaryOpen) return slideSummaryModalEl;
   if (questNoticeOpen) return questNoticeModalEl;
   if (playersModalOpen) return playersModalEl;
@@ -3804,6 +4243,11 @@ function tryInteractNearby() {
     return true;
   }
 
+  if (!roundActive && nearArcade) {
+    openArcade();
+    return true;
+  }
+
   if (!roundActive && nearPortal) {
     openActivityConfirm('loot', nearPortal);
     return true;
@@ -3865,6 +4309,18 @@ window.addEventListener('keydown', (event) => {
       event.preventDefault();
       closeSlideConfirm();
     }
+    return;
+  }
+
+  if (event.code === 'Escape' && adminOpen) {
+    event.preventDefault();
+    closeAdminPanel();
+    return;
+  }
+
+  if (event.code === 'Escape' && arcadeOpen) {
+    event.preventDefault();
+    closeArcade();
     return;
   }
 
@@ -4202,7 +4658,7 @@ slideDuckBtn.addEventListener('pointerdown', (event) => {
 
 // Klikk eller trykk direkte på 3D-ressurser, skattekister eller Byttemarkedet
 worldContainer.addEventListener('pointerdown', (event) => {
-  if (marketOpen || gearShopOpen || casinoOpen || playersModalOpen || npcOpen || characterOpen || decorOpen || menuOpen || confirmSlideOpen || questsOpen || petModalOpen || lootSummaryOpen || slideSummaryOpen || fishModalOpen || questNoticeOpen) return;
+  if (marketOpen || gearShopOpen || casinoOpen || arcadeOpen || adminOpen || playersModalOpen || npcOpen || characterOpen || decorOpen || menuOpen || confirmSlideOpen || questsOpen || petModalOpen || lootSummaryOpen || slideSummaryOpen || fishModalOpen || questNoticeOpen) return;
   const result = world.handlePointerClick(event.clientX, event.clientY);
   if (!result) return;
 
@@ -4238,6 +4694,15 @@ worldContainer.addEventListener('pointerdown', (event) => {
       openCasino();
     } else {
       setStatus('Gå bort til Gullkasinoet nordvest for torget for å spille!');
+    }
+    return;
+  }
+
+  if (result.arcade) {
+    if (nearArcade) {
+      openArcade();
+    } else {
+      setStatus('Gå bort til Spillhallen (merket med G på kartet) for å spille!');
     }
     return;
   }
@@ -4299,6 +4764,69 @@ npcModalEl.addEventListener('click', (event) => {
     closeNpcModal();
   }
 });
+
+if (menuAdminBtn) {
+  menuAdminBtn.addEventListener('click', () => {
+    menuAdminBtn.blur();
+    openAdminPanel();
+  });
+}
+
+if (closeAdminBtn) {
+  closeAdminBtn.addEventListener('click', () => {
+    closeAdminBtn.blur();
+    closeAdminPanel();
+  });
+}
+
+if (adminModalEl) {
+  adminModalEl.addEventListener('click', (event) => {
+    if (event.target === adminModalEl) closeAdminPanel();
+  });
+}
+
+if (adminSearchEl) {
+  adminSearchEl.addEventListener('input', renderAdminPanel);
+}
+
+if (adminExportBtn) {
+  adminExportBtn.addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(getAdminLog(), null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'lootcoin-admin-log.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+}
+
+if (adminClearBtn) {
+  adminClearBtn.addEventListener('click', () => {
+    clearAdminLog();
+    renderAdminPanel();
+  });
+}
+
+if (closeArcadeBtn) {
+  closeArcadeBtn.addEventListener('click', () => {
+    closeArcadeBtn.blur();
+    closeArcade();
+  });
+}
+
+if (arcadeModalEl) {
+  arcadeModalEl.addEventListener('click', (event) => {
+    if (event.target === arcadeModalEl) closeArcade();
+  });
+}
+
+arcadeTabMemoryBtn.addEventListener('click', () => switchArcadeTab('memory'));
+arcadeTabReactionBtn.addEventListener('click', () => switchArcadeTab('reaction'));
+arcadeTabStarsBtn.addEventListener('click', () => switchArcadeTab('stars'));
+memoryRestartBtn.addEventListener('click', initMemoryGame);
+reactionPadEl.addEventListener('click', handleReactionClick);
+starsStartBtn.addEventListener('click', startStarsGame);
 
 if (slideSummaryCloseBtn) {
   slideSummaryCloseBtn.addEventListener('click', () => {

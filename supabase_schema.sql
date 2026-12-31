@@ -75,3 +75,22 @@ CREATE INDEX idx_entitlements_player_id ON entitlements (player_id);
 
 -- Husk å aktivere Row Level Security (RLS) og lage policies i Supabase
 -- før spillet tas i bruk med ekte spillere.
+
+-- Fremtidig server-side tabell for Administrator-panelet (Issue #6).
+-- VIKTIG: IP-adresse bør KUN skrives via en sikker Supabase Edge Function
+-- (med samtykke/personvernerklæring i tråd med GDPR) og kun leses av brukere med admin-rolle.
+CREATE TABLE admin_player_logs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  player_id text NOT NULL,
+  display_name text,
+  server_room text NOT NULL DEFAULT 'no-1',
+  location_label text,
+  level integer NOT NULL DEFAULT 1,
+  cabin_level integer NOT NULL DEFAULT 1,
+  coins integer NOT NULL DEFAULT 0,
+  ip_address text, -- Kun fra server/Edge Function senere (aldri fra nettleser)
+  first_seen_at timestamptz NOT NULL DEFAULT now(),
+  last_seen_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_admin_player_logs_last_seen ON admin_player_logs (last_seen_at DESC);

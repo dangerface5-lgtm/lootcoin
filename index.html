@@ -9,7 +9,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./assets/images/icon.svg" type="image/svg+xml" />
     <title>LootCoin</title>
-    <link rel="stylesheet" href="./src/styles.css?v=22" />
+    <link rel="stylesheet" href="./src/styles.css?v=23" />
   </head>
   <body>
     <div class="game-shell">
@@ -181,6 +181,7 @@
           </div>
 
           <div class="menu-actions">
+            <button id="menu-admin-btn" type="button" class="close-btn">🛡️ Admin</button>
             <button id="menu-character-btn" type="button" class="secondary-btn" data-i18n="customizeCharacter">Tilpass karakter</button>
             <button id="resume-game-btn" type="button" data-i18n="resumeGame">Fortsett å spille</button>
           </div>
@@ -212,6 +213,72 @@
             <button id="close-character-btn" type="button" class="close-btn" data-i18n="close">Lukk</button>
           </div>
           <div id="character-options" class="character-options"></div>
+        </div>
+      </div>
+
+      <!-- Spillhallen (Issue #1: ny bygning med 3 enkle minispill!) -->
+      <div id="arcade-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="arcade-title" hidden>
+        <div class="market-dialog arcade-dialog">
+          <div class="market-header">
+            <div>
+              <h2 id="arcade-title">🎮 Spillhallen</h2>
+              <p class="market-subtitle arcade-subtitle">3 enkle minispill – vinn ekstra mynter og XP!</p>
+            </div>
+            <button id="close-arcade-btn" type="button" class="close-btn" data-i18n="close">Lukk</button>
+          </div>
+
+          <div class="casino-tabs">
+            <button id="arcade-tab-memory" type="button" class="choice-btn is-active">🧠 Huskepar</button>
+            <button id="arcade-tab-reaction" type="button" class="choice-btn">⚡ Reaksjon</button>
+            <button id="arcade-tab-stars" type="button" class="choice-btn">🎯 Stjerner</button>
+          </div>
+
+          <div id="arcade-memory-view" class="arcade-stage">
+            <div class="arcade-meta">Trekk: <strong id="memory-moves">0</strong> · Par: <strong id="memory-pairs">0 / 4</strong></div>
+            <div id="memory-grid" class="memory-grid"></div>
+            <button id="memory-restart-btn" type="button" class="secondary-btn">Nytt spill</button>
+          </div>
+
+          <div id="arcade-reaction-view" class="arcade-stage" hidden>
+            <button id="reaction-pad" type="button" class="reaction-pad">Trykk her for å starte!</button>
+            <p class="arcade-meta" id="reaction-best">Vent til boksen blir GRØNN – trykk lynraskt!</p>
+          </div>
+
+          <div id="arcade-stars-view" class="arcade-stage" hidden>
+            <div class="arcade-meta">Tid: <strong id="stars-time">15</strong> sek · Treff: <strong id="stars-score">0</strong></div>
+            <div id="stars-grid" class="stars-grid"></div>
+            <button id="stars-start-btn" type="button" class="secondary-btn">Start (15 sek)</button>
+          </div>
+
+          <p id="arcade-result" class="arcade-result">Velg et minispill og ha det gøy!</p>
+        </div>
+      </div>
+
+      <!-- Administrator-panel (Issue #6: spilleroversikt, logg og sikkerhetsinfo) -->
+      <div id="admin-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="admin-title" hidden>
+        <div class="market-dialog admin-dialog">
+          <div class="market-header">
+            <div>
+              <h2 id="admin-title">🛡️ Administrator-panel</h2>
+              <p class="market-subtitle">Oversikt over spillere, tidspunkt, server og aktivitet</p>
+            </div>
+            <button id="close-admin-btn" type="button" class="close-btn" data-i18n="close">Lukk</button>
+          </div>
+
+          <div id="admin-stats" class="admin-stats"></div>
+
+          <div class="admin-toolbar">
+            <input id="admin-search" type="text" class="lang-select admin-search" placeholder="Søk etter navn eller server..." />
+            <button id="admin-export-btn" type="button" class="secondary-btn">Eksporter JSON</button>
+            <button id="admin-clear-btn" type="button" class="close-btn">Tøm lokal logg</button>
+          </div>
+
+          <p class="admin-note">
+            ℹ️ <strong>Om IP og sikkerhet:</strong> Nettleseren lagrer navn, nivå, mynter, server og klokkeslett lokalt.
+            Ekte IP-logging og låst admin-tilgang for alle spillere krever <strong>Supabase Auth (admin-rolle) + Edge Function</strong> (skisse ligger i <code>supabase_schema.sql</code>) og personvernerklæring (GDPR).
+          </p>
+
+          <div id="admin-table-wrap" class="admin-table-wrap"></div>
         </div>
       </div>
 
@@ -521,6 +588,6 @@
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=22"></script>
+    <script type="module" src="./src/main.js?v=23"></script>
   </body>
 </html>

@@ -897,6 +897,226 @@ button:disabled {
   overflow: hidden;
 }
 
+/* Spillhallen (Issue #1) */
+.arcade-dialog {
+  background: linear-gradient(180deg, #1e1b4b 0%, #0f172a 100%);
+  border: 2.5px solid #38bdf8;
+  color: #f0f9ff;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.55), 0 0 28px rgba(56, 189, 248, 0.25);
+  max-width: 460px;
+}
+
+.arcade-subtitle {
+  color: #93c5fd;
+}
+
+.arcade-dialog .choice-btn {
+  background: rgba(255, 255, 255, 0.14);
+  color: #f0f9ff;
+  border-color: rgba(56, 189, 248, 0.35);
+}
+
+.arcade-dialog .choice-btn.is-active {
+  background: #38bdf8;
+  color: #0f172a;
+  border-color: #e0f2fe;
+}
+
+.arcade-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.34);
+  border: 2px solid rgba(56, 189, 248, 0.42);
+  margin-bottom: 10px;
+}
+
+.arcade-stage[hidden] {
+  display: none;
+}
+
+.arcade-meta {
+  font-size: 0.86rem;
+  color: #bae6fd;
+  margin: 0;
+  text-align: center;
+}
+
+.memory-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 62px);
+  gap: 8px;
+}
+
+.memory-card {
+  width: 62px;
+  height: 62px;
+  padding: 0;
+  font-size: 1.7rem;
+  border-radius: 12px;
+  background: #334155;
+  color: #f8fafc;
+  border: 2px solid #64748b;
+}
+
+.memory-card.is-open,
+.memory-card.is-matched {
+  background: #fef9c3;
+  color: #1e293b;
+  border-color: #facc15;
+}
+
+.memory-card.is-matched {
+  background: #dcfce7;
+  border-color: #22c55e;
+}
+
+.reaction-pad {
+  width: 100%;
+  min-height: 118px;
+  border-radius: 16px;
+  font-size: 1.05rem;
+  font-weight: 800;
+  background: #334155;
+  color: #ffffff;
+  border: 3px solid #94a3b8;
+}
+
+.reaction-pad.is-wait {
+  background: #b91c1c;
+  border-color: #fca5a5;
+}
+
+.reaction-pad.is-go {
+  background: #16a34a;
+  border-color: #86efac;
+  box-shadow: 0 0 24px rgba(34, 197, 94, 0.55);
+}
+
+.stars-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 58px);
+  gap: 8px;
+}
+
+.star-cell {
+  width: 58px;
+  height: 52px;
+  padding: 0;
+  font-size: 1.5rem;
+  border-radius: 12px;
+  background: #1e293b;
+  border: 2px solid #475569;
+  color: #ffd54f;
+}
+
+.star-cell.is-star {
+  background: #fef08a;
+  border-color: #f59e0b;
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.55);
+}
+
+.arcade-result {
+  margin: 4px 0 0;
+  min-height: 1.3em;
+  text-align: center;
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: #7dd3fc;
+}
+
+/* Administrator-panel (Issue #6) */
+.admin-dialog {
+  max-width: 680px;
+}
+
+.admin-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.admin-stat-box {
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: #f0f6f2;
+  border: 1px solid #cce0d1;
+  text-align: center;
+}
+
+.admin-stat-box strong {
+  display: block;
+  font-size: 1.12rem;
+  color: #14532d;
+}
+
+.admin-stat-box span {
+  font-size: 0.72rem;
+  color: #496652;
+}
+
+.admin-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.admin-search {
+  flex: 1;
+  min-width: 160px;
+}
+
+.admin-note {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #fff8e1;
+  border: 1px solid #f2b705;
+  font-size: 0.76rem;
+  color: #4a3700;
+  line-height: 1.35;
+}
+
+.admin-table-wrap {
+  display: grid;
+  gap: 6px;
+  max-height: 44vh;
+  overflow-y: auto;
+}
+
+.admin-row {
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: #f5f8f6;
+  border: 1px solid #d5e2d8;
+  font-size: 0.8rem;
+  display: grid;
+  gap: 3px;
+}
+
+.admin-row.is-online {
+  border-color: #22c55e;
+  background: #ecfdf3;
+}
+
+.admin-row-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+}
+
+.admin-row-meta {
+  color: #496652;
+  font-size: 0.74rem;
+}
+
 /* Kasino-vindu */
 .casino-dialog {
   background: linear-gradient(180deg, #3c0e20 0%, #240915 100%);
