@@ -1,8 +1,7 @@
 // Samlet multiplayer-tjeneste for LootCoin (posisjon, utseende, server-rom og live chat).
-// - Når Supabase URL + anon key er fylt ut i src/config/supabaseConfig.js:
-//   bruker den ekte global sanntid (Supabase Realtime Presence + Broadcast) på PC og mobil!
-// - Mens feltene er tomme:
-//   bruker den BroadcastChannel mellom faner i samme nettleser (0 oppsett, gratis lokal test!).
+// - Når Supabase URL + publishable/anon key er fylt ut i src/config/supabaseConfig.js:
+//   bruker den ekte global sanntid (Supabase Realtime Broadcast + Presence) på PC og mobil!
+// - Fallback: BroadcastChannel mellom faner i samme nettleser hvis Supabase ikke er konfigurert.
 
 import { SUPABASE_CONFIG, isSupabaseConfigured } from '../config/supabaseConfig.js';
 
@@ -12,13 +11,17 @@ export const SERVER_REGIONS = [
   { id: 'global-1', label: '🌍 Global' },
 ];
 
-const STALE_PLAYER_MS = 9000;
-const HEARTBEAT_MS = 1800;
+const STALE_PLAYER_MS = 9500;
+const HEARTBEAT_MS = 1200;
 
 let localPlayerId = null;
 let currentRoom = 'no-1';
 let mode = 'local'; // 'supabase' | 'local'
+let connectionState = 'connecting'; // 'connecting' | 'connected' | 'error'
+let connectionDetail = '';
 let channel = null;
+let channelSubscribed = false;
+let hasTrackedPresence = false;
 let supabaseClient = null;
 let broadcastChannel = null;
 let heartbeatTimer = null;
@@ -39,9 +42,17 @@ function notifyPlayers() {
   }
 }
 
-function notifyStatus(status) {
+function notifyStatus(extra = {}) {
   if (listeners.onStatusChange) {
-    listeners.onStatusChange({ mode, room: currentRoom, onlineCount: remotePlayers.size + 1, ...status });
+    listeners.onStatusChange({
+      mode,
+      room: currentRoom,
+      connected: connectionState === 'connected',
+      connectionState,
+      detail: connectionDetail,
+      onlineCount: remotePlayers.size + 1,
+      ...extra,
+    });
   }
 }
 
@@ -52,17 +63,60 @@ function upsertRemote(playerData) {
     lastSeen: Date.now(),
   });
   notifyPlayers();
-  notifyStatus({});
+  notifyStatus();
 }
 
 function removeRemote(playerId) {
   if (remotePlayers.delete(playerId)) {
     notifyPlayers();
-    notifyStatus({});
+    notifyStatus();
+  }
+}
+
+function startCleanupLoop() {
+  if (cleanupTimer) clearInterval(cleanupTimer);
+  cleanupTimer = setInterval(() => {
+    const now = Date.now();
+    let changed = false;
+    for (const [id, p] of remotePlayers.entries()) {
+      if (now - p.lastSeen > STALE_PLAYER_MS) {
+        remotePlayers.delete(id);
+        changed = true;
+      }
+    }
+    if (changed) {
+      notifyPlayers();
+      notifyStatus();
+    }
+  }, 2000);
+}
+
+function sendCurrentPresenceNow() {
+  if (!lastPresencePayload) return;
+  if (mode === 'local' && broadcastChannel) {
+    broadcastChannel.postMessage({
+      type: 'presence',
+      playerId: localPlayerId,
+      payload: lastPresencePayload,
+    });
+  } else if (mode === 'supabase' && channel && channelSubscribed) {
+    channel.send({
+      type: 'broadcast',
+      event: 'move',
+      payload: lastPresencePayload,
+    });
+    if (!hasTrackedPresence) {
+      hasTrackedPresence = true;
+      channel.track(lastPresencePayload).catch(() => {
+        hasTrackedPresence = false;
+      });
+    }
   }
 }
 
 function teardown() {
+  channelSubscribed = false;
+  hasTrackedPresence = false;
   if (heartbeatTimer) {
     clearInterval(heartbeatTimer);
     heartbeatTimer = null;
@@ -82,6 +136,7 @@ function teardown() {
   }
   if (channel && supabaseClient) {
     try {
+      channel.send({ type: 'broadcast', event: 'leave', payload: { playerId: localPlayerId } });
       supabaseClient.removeChannel(channel);
     } catch {
       // Ignorer ved lukking
@@ -95,7 +150,9 @@ function teardown() {
 function startLocalChannel(roomId) {
   mode = 'local';
   if (typeof BroadcastChannel === 'undefined') {
-    notifyStatus({ connected: false });
+    connectionState = 'error';
+    connectionDetail = 'Nettleseren støtter ikke lokal synk.';
+    notifyStatus();
     return;
   }
 
@@ -106,6 +163,8 @@ function startLocalChannel(roomId) {
 
     if (data.type === 'presence') {
       upsertRemote(data.payload);
+    } else if (data.type === 'hello') {
+      sendCurrentPresenceNow();
     } else if (data.type === 'leave') {
       removeRemote(data.playerId);
     } else if (data.type === 'chat' && listeners.onChatMessage) {
@@ -113,61 +172,51 @@ function startLocalChannel(roomId) {
     }
   };
 
-  if (lastPresencePayload) {
-    broadcastChannel.postMessage({
-      type: 'presence',
-      playerId: localPlayerId,
-      payload: lastPresencePayload,
-    });
-  }
+  connectionState = 'connected';
+  connectionDetail = '';
+  broadcastChannel.postMessage({ type: 'hello', playerId: localPlayerId });
+  sendCurrentPresenceNow();
 
   heartbeatTimer = setInterval(() => {
-    if (broadcastChannel && lastPresencePayload) {
-      broadcastChannel.postMessage({
-        type: 'presence',
-        playerId: localPlayerId,
-        payload: lastPresencePayload,
-      });
-    }
+    sendCurrentPresenceNow();
   }, HEARTBEAT_MS);
 
-  cleanupTimer = setInterval(() => {
-    const now = Date.now();
-    let changed = false;
-    for (const [id, p] of remotePlayers.entries()) {
-      if (now - p.lastSeen > STALE_PLAYER_MS) {
-        remotePlayers.delete(id);
-        changed = true;
-      }
-    }
-    if (changed) {
-      notifyPlayers();
-      notifyStatus({});
-    }
-  }, 2500);
-
-  notifyStatus({ connected: true });
+  startCleanupLoop();
+  notifyStatus();
 }
 
 async function startSupabaseChannel(roomId) {
+  mode = 'supabase';
+  connectionState = 'connecting';
+  connectionDetail = 'Kobler til Supabase...';
+  notifyStatus();
+
   try {
     const mod = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
     if (!supabaseClient) {
       supabaseClient = mod.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey, {
-        realtime: { params: { eventsPerSecond: 10 } },
+        realtime: { params: { eventsPerSecond: 15 } },
       });
     }
 
-    mode = 'supabase';
     channel = supabaseClient.channel(`lootcoin:${roomId}`, {
       config: {
-        broadcast: { self: false },
+        broadcast: { self: false, ack: false },
         presence: { key: localPlayerId },
       },
     });
 
     channel.on('broadcast', { event: 'move' }, ({ payload }) => {
       if (payload) upsertRemote(payload);
+    });
+
+    channel.on('broadcast', { event: 'hello' }, ({ payload }) => {
+      if (!payload || payload.playerId === localPlayerId) return;
+      sendCurrentPresenceNow();
+    });
+
+    channel.on('broadcast', { event: 'leave' }, ({ payload }) => {
+      if (payload && payload.playerId) removeRemote(payload.playerId);
     });
 
     channel.on('broadcast', { event: 'chat' }, ({ payload }) => {
@@ -182,34 +231,51 @@ async function startSupabaseChannel(roomId) {
 
     channel.on('presence', { event: 'sync' }, () => {
       const state = channel.presenceState();
-      const aliveIds = new Set();
       for (const [key, list] of Object.entries(state)) {
         if (key === localPlayerId) continue;
-        aliveIds.add(key);
         const latest = Array.isArray(list) ? list[list.length - 1] : null;
         if (latest) upsertRemote(latest);
       }
-      for (const existingId of Array.from(remotePlayers.keys())) {
-        if (!aliveIds.has(existingId)) removeRemote(existingId);
-      }
+      // Merk: vi sletter IKKE spillere her som nettopp sendte en broadcast-melding!
+      // Stale spillere ryddes trygt ut av cleanupTimer etter 9,5 sek uten livstegn.
     });
 
-    channel.subscribe(async (status) => {
+    channel.subscribe(async (status, err) => {
       if (status === 'SUBSCRIBED') {
-        notifyStatus({ connected: true });
-        if (lastPresencePayload) {
-          await channel.track(lastPresencePayload);
-        }
+        channelSubscribed = true;
+        connectionState = 'connected';
+        connectionDetail = '';
+        notifyStatus();
+
+        // Be alle som allerede er online om å svare med posisjonen sin med én gang!
+        channel.send({
+          type: 'broadcast',
+          event: 'hello',
+          payload: { playerId: localPlayerId },
+        });
+        sendCurrentPresenceNow();
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        channelSubscribed = false;
+        connectionState = 'error';
+        connectionDetail = err?.message || status;
+        console.warn('Supabase Realtime-status:', status, err);
+        notifyStatus();
+      } else if (status === 'CLOSED') {
+        channelSubscribed = false;
+        notifyStatus();
       }
     });
 
     heartbeatTimer = setInterval(() => {
-      if (channel && lastPresencePayload) {
-        channel.send({ type: 'broadcast', event: 'move', payload: lastPresencePayload });
-      }
+      sendCurrentPresenceNow();
     }, HEARTBEAT_MS);
+
+    startCleanupLoop();
   } catch (err) {
     console.warn('Supabase Realtime utilgjengelig, faller tilbake til lokal modus:', err);
+    connectionState = 'error';
+    connectionDetail = err?.message || 'Kunne ikke koble til Supabase';
+    notifyStatus();
     startLocalChannel(roomId);
   }
 }
@@ -245,19 +311,7 @@ export function updateLocalPresence(payload) {
   if (now - lastBroadcastAt < 110) return; // Maks ~9 oppdateringer/sek for silkemyk ytelse
   lastBroadcastAt = now;
 
-  if (mode === 'local' && broadcastChannel) {
-    broadcastChannel.postMessage({
-      type: 'presence',
-      playerId: localPlayerId,
-      payload: lastPresencePayload,
-    });
-  } else if (mode === 'supabase' && channel) {
-    channel.send({
-      type: 'broadcast',
-      event: 'move',
-      payload: lastPresencePayload,
-    });
-  }
+  sendCurrentPresenceNow();
 }
 
 export function broadcastChatMessage(message) {
@@ -268,7 +322,7 @@ export function broadcastChatMessage(message) {
       playerId: localPlayerId,
       message,
     });
-  } else if (mode === 'supabase' && channel) {
+  } else if (mode === 'supabase' && channel && channelSubscribed) {
     channel.send({
       type: 'broadcast',
       event: 'chat',
@@ -281,6 +335,8 @@ export function getMultiplayerInfo() {
   return {
     mode,
     room: currentRoom,
+    connectionState,
+    detail: connectionDetail,
     onlineCount: remotePlayers.size + 1,
   };
 }

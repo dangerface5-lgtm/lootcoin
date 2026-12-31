@@ -2624,10 +2624,17 @@ function updateMultiplayerStatusUI(info = getMultiplayerInfo()) {
   if (mpStatusTextEl) {
     if (info.mode === 'supabase') {
       const region = SERVER_REGIONS.find((r) => r.id === info.room);
-      mpStatusTextEl.textContent = t('mpLiveStatus', {
-        count: info.onlineCount || 1,
-        room: region ? region.label : info.room,
-      });
+      const roomLabel = region ? region.label : info.room;
+      if (info.connectionState === 'error') {
+        mpStatusTextEl.textContent = `⚠️ Multiplayer-feil: ${info.detail || 'Prøv å laste på nytt'}`;
+      } else if (info.connectionState === 'connecting') {
+        mpStatusTextEl.textContent = `⏳ Kobler til ${roomLabel}...`;
+      } else {
+        mpStatusTextEl.textContent = t('mpLiveStatus', {
+          count: info.onlineCount || 1,
+          room: roomLabel,
+        });
+      }
     } else {
       mpStatusTextEl.textContent = t('mpLocalStatus');
     }
