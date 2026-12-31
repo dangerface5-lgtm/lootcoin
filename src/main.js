@@ -43,7 +43,8 @@ import {
   getEquippedSpeedMultiplier,
   getPetBonus,
 } from './game/shopConfig.js';
-import { createMinimap } from './game/minimap.js?v=28';
+import { createMinimap } from './game/minimap.js?v=30';
+import { getHolidayInfo } from './game/seasons.js?v=30';
 import { createSlide3D } from './game/slide3d.js?v=23';
 import {
   createInitialState,
@@ -52,7 +53,7 @@ import {
   getUpgradeButtonLabel,
   getUpgradeCost,
 } from './game/state.js?v=23';
-import { createWorld3D } from './game/world3d.js?v=28';
+import { createWorld3D } from './game/world3d.js?v=30';
 import { GATES, ISLAND_UNLOCK, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=28';
 import { clearAdminLog, getAdminLog, recordAdminPlayerSeen } from './services/adminLog.js?v=24';
 import { createAudioEngine } from './services/audio.js?v=20';
@@ -218,6 +219,12 @@ const adminExportBtn = document.getElementById('admin-export-btn');
 const adminClearBtn = document.getElementById('admin-clear-btn');
 const adminTableWrapEl = document.getElementById('admin-table-wrap');
 const musicToggleEl = document.getElementById('music-toggle');
+const seasonSelectEl = document.getElementById('season-select');
+const holidayBannerEl = document.getElementById('holiday-banner');
+const holidayBannerIconEl = document.getElementById('holiday-banner-icon');
+const holidayBannerTitleEl = document.getElementById('holiday-banner-title');
+const holidayBannerSubEl = document.getElementById('holiday-banner-sub');
+const holidayBannerCloseBtn = document.getElementById('holiday-banner-close');
 const languageSelectEl = document.getElementById('language-select');
 const serverSelectEl = document.getElementById('server-select');
 const playerNameInputEl = document.getElementById('player-name-input');
@@ -1787,6 +1794,54 @@ function getPetNoticeSeen() {
     state.player.petNoticeSeen = [];
   }
   return state.player.petNoticeSeen;
+}
+
+let activeHolidayInfo = getHolidayInfo(new Date(), 'auto');
+let holidayBannerDismissed = false;
+let lastCelebratedHolidayKey = null;
+
+function applySeasonAndHoliday(override = null, showBanner = true) {
+  const chosen = override !== null ? override : (state.player.seasonOverride || 'auto');
+  activeHolidayInfo = getHolidayInfo(new Date(), chosen);
+  if (seasonSelectEl) seasonSelectEl.value = chosen;
+
+  if (typeof world.setSeasonTheme === 'function') {
+    world.setSeasonTheme(activeHolidayInfo.season);
+  }
+
+  if (holidayBannerEl) {
+    if (!activeHolidayInfo.greeting || !showBanner || holidayBannerDismissed) {
+      holidayBannerEl.hidden = true;
+    } else {
+      holidayBannerEl.hidden = false;
+      holidayBannerEl.className = `holiday-banner ${activeHolidayInfo.bannerTheme || ''}`;
+      if (holidayBannerIconEl) holidayBannerIconEl.textContent = activeHolidayInfo.icon || '✨';
+      if (holidayBannerTitleEl) holidayBannerTitleEl.textContent = activeHolidayInfo.greeting;
+      if (holidayBannerSubEl) holidayBannerSubEl.textContent = activeHolidayInfo.sub || '';
+    }
+  }
+
+  const celebKey = `${activeHolidayInfo.holidayId || ''}-${chosen}`;
+  if (activeHolidayInfo.celebrate && lastCelebratedHolidayKey !== celebKey) {
+    lastCelebratedHolidayKey = celebKey;
+    launchHolidayConfetti(activeHolidayInfo.colors);
+  }
+}
+
+function launchHolidayConfetti(colors) {
+  if (!confettiLayerEl) return;
+  const palette = colors && colors.length > 0 ? colors : ['#ffd54f', '#38bdf8', '#f472b6', '#ffffff'];
+  for (let i = 0; i < 36; i += 1) {
+    const piece = document.createElement('span');
+    piece.className = 'confetti-piece';
+    piece.style.left = `${Math.random() * 100}%`;
+    piece.style.backgroundColor = palette[i % palette.length];
+    piece.style.setProperty('--drift-x', `${(Math.random() - 0.5) * 180}px`);
+    piece.style.animationDuration = `${2.0 + Math.random() * 1.4}s`;
+    piece.style.animationDelay = `${Math.random() * 0.45}s`;
+    confettiLayerEl.appendChild(piece);
+    setTimeout(() => piece.remove(), 3800);
+  }
 }
 
 function launchConfetti() {
@@ -4222,6 +4277,7 @@ async function applyCloudStoreToGame() {
     if (typeof world.setIslandUnlocked === 'function') {
       world.setIslandUnlocked(hasIslandPass());
     }
+    applySeasonAndHoliday(state.player.seasonOverride || 'auto', true);
     syncGearAndPet();
     syncNpcMarkers();
     world.setCabinLevel(getCabin().level, false);
@@ -4299,6 +4355,7 @@ async function loadGame() {
     if (typeof world.setIslandUnlocked === 'function') {
       world.setIslandUnlocked(hasIslandPass());
     }
+    applySeasonAndHoliday(state.player.seasonOverride || 'auto', true);
     syncGearAndPet();
     syncNpcMarkers();
     world.setCabinLevel(getCabin().level, false);
@@ -4659,6 +4716,7 @@ function updateHudLoop() {
     lastMinimapDrawAt = now;
     minimap.draw({
       ...snapshot,
+      season: activeHolidayInfo.season,
       islandUnlocked: hasIslandPass(),
       npcStatuses,
       targetPortalDistrictId,
@@ -6004,6 +6062,23 @@ menuModalEl.addEventListener('click', (event) => {
     closeMenuModal();
   }
 });
+
+if (seasonSelectEl) {
+  seasonSelectEl.addEventListener('change', async () => {
+    state.player.seasonOverride = seasonSelectEl.value || 'auto';
+    holidayBannerDismissed = false;
+    lastCelebratedHolidayKey = null;
+    applySeasonAndHoliday(state.player.seasonOverride, true);
+    await savePlayer(state.player);
+  });
+}
+
+if (holidayBannerCloseBtn) {
+  holidayBannerCloseBtn.addEventListener('click', () => {
+    holidayBannerDismissed = true;
+    if (holidayBannerEl) holidayBannerEl.hidden = true;
+  });
+}
 
 languageSelectEl.addEventListener('change', async () => {
   const pref = languageSelectEl.value;

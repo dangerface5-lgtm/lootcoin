@@ -87,11 +87,20 @@ export function createMinimap(canvas) {
       const b = zoneBlobs[zone.id];
       const cx = toX((zone.bounds.minX + zone.bounds.maxX) / 2);
       const cy = toY((zone.bounds.minZ + zone.bounds.maxZ) / 2);
+      const isWinter = Boolean(snapshot.season && snapshot.season.snow);
+      const mainlandFill =
+        zone.id === 'home'
+          ? isWinter ? '#eef5fc' : zone.mapColor
+          : zone.id === 'village'
+            ? isWinter ? '#e4eef7' : zone.mapColor
+            : zone.id === 'forest'
+              ? isWinter ? '#d5e8ed' : zone.mapColor
+              : zone.mapColor; // Gulløya er ALLTID varm tropisk sand!
 
       if (zone.id === 'island') {
         drawOrganicZone(b.cx, b.cz, b.rx + 4.4, b.rz + 3.8, b.seed, b.lobes, 0.13, '#36c7d9');
       }
-      drawOrganicZone(b.cx, b.cz, b.rx + 1.25, b.rz + 1.15, b.seed + 0.25, b.lobes, b.amp, unlocked ? b.sand : '#a9a28d');
+      drawOrganicZone(b.cx, b.cz, b.rx + 1.25, b.rz + 1.15, b.seed + 0.25, b.lobes, b.amp, unlocked ? (zone.id === 'island' ? b.sand : isWinter ? '#d6e3ef' : b.sand) : '#a9a28d');
       drawOrganicZone(
         b.cx,
         b.cz,
@@ -100,7 +109,7 @@ export function createMinimap(canvas) {
         b.seed,
         b.lobes,
         b.amp,
-        unlocked ? zone.mapColor : zone.id === 'island' ? '#c8bfa4' : '#8e9996'
+        unlocked ? mainlandFill : zone.id === 'island' ? '#c8bfa4' : '#8e9996'
       );
       if (zone.id === 'island' && unlocked) {
         drawOrganicZone(94.5, 0, 12.8, 8.8, 1.4, 3, 0.12, '#6bc45b');

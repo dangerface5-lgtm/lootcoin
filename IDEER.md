@@ -22,6 +22,7 @@ Endringer her lagres i skyen uten at du trenger PC.
 
 ## Planlagt videre
 - [x] **Supabase & innlogging:** lagre fremgang i skyen så PC og mobil deler samme konto *(klikk **`☁️ Logg inn`** øverst til venstre eller i `Meny` — husk å kjøre `supabase_schema.sql` i Supabase SQL Editor én gang!)*
+- [x] **Norske høytider & årstider:** automatisk **🎆 Godt nyttår**, **🎄 God jul**, **🐣 God påske**, **🇳🇴 17. mai**, **🔥 Sankthans**, **🎃 Halloween** + **❄️ vintersnø på fastlandet** *(mens **Gulløya** alltid har sol, strand og palmer!)* + forhåndsvisning i `Meny`
 - [x] **Engelsk oversettelse:** oversatt kasino, NPC-oppdrag, portaler, kjæledyr-feiring, loot-feiring, fiske-feiring og mobilknapper (`i18n.js`)
 - [ ] **LootCoin (LT) & reklame (klargjøring):** egen tabell/balanse-skisse og reklameplass (uten ekte penger/krypto før senere)
 - [x] **Multiplayer (grunnmur + lokal test klar!):** se andre spillere i 3D med klær/navn, turkis prikk på kartet, live chatbobler, land-servere (`Norge`, `Europe`, `Global`) og klar **Supabase Realtime**-kobling (`src/config/supabaseConfig.js`)

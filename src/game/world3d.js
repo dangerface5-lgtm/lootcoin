@@ -1443,6 +1443,11 @@ export function createWorld3D(container) {
     island: { cx: 94.0, cz: 0, rx: 19.2, rz: 14.8, seed: 2.3, lobes: 4, amp: 0.11, top: 0xf4d58d, sand: 0xecd086 },
   };
 
+  // Lagrer material-referanser til fastlandet så årstider (snø på vinteren!) kan byttes live.
+  // VIKTIG: Gulløya blir ALDRI vinter — den er alltid sol, varm strand og grønne palmer!
+  const mainlandTopMats = {};
+  const mainlandSandMats = [];
+
   for (const zone of ZONES) {
     const cfg = zoneLandConfigs[zone.id];
     if (!cfg) continue;
@@ -1452,11 +1457,16 @@ export function createWorld3D(container) {
       // Turkis lagune rundt Gulløya
       overworldGroup.add(createOrganicPlate(cfg.cx, cfg.cz, cfg.rx + 4.4, cfg.rz + 3.8, cfg.seed, 0.16, -0.56, 0x36c7d9, 0.28, cfg.lobes, 0.13));
     }
-    overworldGroup.add(createOrganicPlate(cfg.cx, cfg.cz, cfg.rx + 1.25, cfg.rz + 1.15, cfg.seed + 0.25, 0.85, -0.22, cfg.sand, 0.94, cfg.lobes, cfg.amp));
+    const sandPlate = createOrganicPlate(cfg.cx, cfg.cz, cfg.rx + 1.25, cfg.rz + 1.15, cfg.seed + 0.25, 0.85, -0.22, cfg.sand, 0.94, cfg.lobes, cfg.amp);
+    overworldGroup.add(sandPlate);
+    if (zone.id !== 'island') mainlandSandMats.push(sandPlate.material);
+
     // Jordklippe under strandkanten
     overworldGroup.add(createOrganicPlate(cfg.cx, cfg.cz, cfg.rx + 1.65, cfg.rz + 1.5, cfg.seed + 0.1, 1.05, -0.92, 0x8a6b4d, 0.95, cfg.lobes, cfg.amp));
     // Selve toppflaten (gress / sand)
-    overworldGroup.add(createOrganicPlate(cfg.cx, cfg.cz, cfg.rx, cfg.rz, cfg.seed, 0.55, 0.0, cfg.top, 0.9, cfg.lobes, cfg.amp));
+    const topPlate = createOrganicPlate(cfg.cx, cfg.cz, cfg.rx, cfg.rz, cfg.seed, 0.55, 0.0, cfg.top, 0.9, cfg.lobes, cfg.amp);
+    overworldGroup.add(topPlate);
+    if (zone.id !== 'island') mainlandTopMats[zone.id] = topPlate.material;
   }
 
   // Avrundet steintorg rundt fontenen + små organiske busker & gressflekker i byen
@@ -1468,6 +1478,48 @@ export function createWorld3D(container) {
   plazaDisc.position.set(FOUNTAIN_POS.x, 0.036, FOUNTAIN_POS.z - 0.3);
   plazaDisc.receiveShadow = true;
   overworldGroup.add(plazaDisc);
+
+  // Vinter-snøpartikler som BARE faller over fastlandet (x: -29 .. 66), aldri over Gulløya!
+  const SNOW_COUNT = 280;
+  const snowPositions = new Float32Array(SNOW_COUNT * 3);
+  const snowSpeeds = new Float32Array(SNOW_COUNT);
+  for (let i = 0; i < SNOW_COUNT; i += 1) {
+    snowPositions[i * 3] = -29 + Math.random() * 95; // stopper før havet & Gulløya!
+    snowPositions[i * 3 + 1] = 0.4 + Math.random() * 19;
+    snowPositions[i * 3 + 2] = -24 + Math.random() * 48;
+    snowSpeeds[i] = 1.6 + Math.random() * 1.9;
+  }
+  const snowGeo = new THREE.BufferGeometry();
+  snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPositions, 3));
+  const snowPoints = new THREE.Points(
+    snowGeo,
+    new THREE.PointsMaterial({
+      color: 0xffffff,
+      size: 0.42,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+    })
+  );
+  snowPoints.visible = false;
+  overworldGroup.add(snowPoints);
+
+  let currentSeasonTheme = null;
+  function setSeasonTheme(season) {
+    if (!season) return;
+    currentSeasonTheme = season;
+    if (mainlandTopMats.home) mainlandTopMats.home.color.setHex(season.homeTop);
+    if (mainlandTopMats.village) mainlandTopMats.village.color.setHex(season.villageTop);
+    if (mainlandTopMats.forest) mainlandTopMats.forest.color.setHex(season.forestTop);
+    for (const m of mainlandSandMats) m.color.setHex(season.sandEdge);
+    plazaDisc.material.color.setHex(season.plazaColor);
+    propGround.material.color.setHex(season.snow ? 0xf2f7fc : season.homeTop);
+    snowPoints.visible = Boolean(season.snow);
+    if (!activeRealm) {
+      scene.background = new THREE.Color(season.sky);
+      scene.fog = new THREE.Fog(season.fog, 28, 72);
+    }
+  }
 
   const bushMatA = createSoftMaterial(0x4c9646);
   const bushMatB = createSoftMaterial(0x63ad54);
@@ -3863,6 +3915,30 @@ export function createWorld3D(container) {
         if (cloud.position.x > 52) cloud.position.x = -32;
       }
 
+      // Animer fallende vintersnø over fastlandet (aldrig over solfylte Gulløya!)
+      if (snowPoints.visible) {
+        const posAttr = snowGeo.attributes.position;
+        for (let i = 0; i < SNOW_COUNT; i += 1) {
+          let sy = posAttr.getY(i) - snowSpeeds[i] * dt;
+          let sx = posAttr.getX(i) + Math.sin(elapsed * 0.9 + i) * 0.35 * dt;
+          if (sy < 0.05) {
+            sy = 16 + Math.random() * 4;
+            sx = -29 + Math.random() * 95;
+          }
+          if (sx > 66) sx = -29;
+          posAttr.setXY(i, sx, sy);
+        }
+        posAttr.needsUpdate = true;
+      }
+
+      // Skift himmelen mykt til varm tropisk sol når du er på Gulløya (selv midt på vinteren!)
+      if (!activeRealm && currentSeasonTheme) {
+        const targetBg = onIsland ? 0x8ad8f8 : currentSeasonTheme.sky;
+        const targetFog = onIsland ? 0xfff3d4 : currentSeasonTheme.fog;
+        scene.background.lerp(new THREE.Color(targetBg), Math.min(1, dt * 2.5));
+        scene.fog.color.lerp(new THREE.Color(targetFog), Math.min(1, dt * 2.5));
+      }
+
       // Partikler
       for (let i = particles.length - 1; i >= 0; i -= 1) {
         const p = particles[i];
@@ -3919,6 +3995,7 @@ export function createWorld3D(container) {
 
   return {
     setCabinLevel,
+    setSeasonTheme,
     setIslandUnlocked,
     startFerryTrip,
     setPropertyDecor,

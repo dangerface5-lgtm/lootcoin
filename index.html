@@ -9,7 +9,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./assets/images/icon.svg" type="image/svg+xml" />
     <title>LootCoin</title>
-    <link rel="stylesheet" href="./src/styles.css?v=29" />
+    <link rel="stylesheet" href="./src/styles.css?v=30" />
   </head>
   <body>
     <div class="game-shell">
@@ -71,6 +71,16 @@
           <button id="menu-btn" type="button" class="menu-btn" data-i18n="menuBtn">Meny</button>
         </div>
       </header>
+
+      <!-- Høytids- og årstidshilsen (Nyttårsaften, Jul, Påske, 17. mai, Sankthans, Vinter m.m.) -->
+      <div id="holiday-banner" class="holiday-banner" role="status" hidden>
+        <span id="holiday-banner-icon" class="holiday-banner-icon" aria-hidden="true">🎆</span>
+        <div class="holiday-banner-copy">
+          <strong id="holiday-banner-title">Godt nyttår!</strong>
+          <span id="holiday-banner-sub">Snø på fastlandet · Alltid sol &amp; palmer på Gulløya</span>
+        </div>
+        <button id="holiday-banner-close" type="button" class="holiday-banner-close" aria-label="Lukk hilsen">×</button>
+      </div>
 
       <!-- Minikart i nedre høyre hjørne -->
       <aside class="hud-card minimap-card" aria-label="Kart">
@@ -182,6 +192,21 @@
           </div>
 
           <div class="menu-section">
+            <label class="setting-row" for="season-select">
+              <span>Årstid / høytid</span>
+              <select id="season-select" class="lang-select">
+                <option value="auto">Automatisk (etter dato)</option>
+                <option value="newyear">🎆 Godt nyttår (vinter)</option>
+                <option value="christmas">🎄 God jul (vinter)</option>
+                <option value="easter">🐣 God påske (vår)</option>
+                <option value="may17">🇳🇴 17. mai (vår)</option>
+                <option value="sankthans">🔥 God sankthans (sommer)</option>
+                <option value="halloween">🎃 God halloween (høst)</option>
+                <option value="winter">❄️ Vanlig vinter</option>
+                <option value="summer">☀️ Vanlig sommer</option>
+              </select>
+            </label>
+
             <label class="setting-row" for="language-select">
               <span data-i18n="languageLabel">Språk</span>
               <select id="language-select" class="lang-select">
@@ -715,6 +740,6 @@
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=29"></script>
+    <script type="module" src="./src/main.js?v=30"></script>
   </body>
 </html>
