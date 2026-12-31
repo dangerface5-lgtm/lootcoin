@@ -121,6 +121,9 @@ const lootScoreEl = document.getElementById('loot-score');
 const lootRemainingEl = document.getElementById('loot-remaining');
 const lootChatBtn = document.getElementById('loot-chat-btn');
 const exitLootBtn = document.getElementById('exit-loot-btn');
+const confirmExitLootModalEl = document.getElementById('confirm-exit-loot-modal');
+const cancelExitLootBtn = document.getElementById('cancel-exit-loot-btn');
+const confirmExitLootBtn = document.getElementById('confirm-exit-loot-btn');
 const marketModalEl = document.getElementById('market-modal');
 const closeMarketBtn = document.getElementById('close-market-btn');
 const marketTradesEl = document.getElementById('market-trades');
@@ -283,6 +286,7 @@ let characterOpen = false;
 let decorOpen = false;
 let menuOpen = false;
 let confirmSlideOpen = false;
+let confirmExitLootOpen = false;
 let petModalOpen = false;
 let petModalMode = 'unlock';
 let petModalPet = null;
@@ -936,6 +940,9 @@ async function endLootExpedition(clearedAll = false) {
   clearInterval(timerId);
   timerId = null;
 
+  if (confirmExitLootOpen) {
+    closeExitLootConfirm();
+  }
   lootWorld.stop();
   lootOverlayEl.hidden = true;
   audio.setMusicMode('adventure');
@@ -3548,7 +3555,27 @@ function updateHudLoop() {
   requestAnimationFrame(updateHudLoop);
 }
 
+function openExitLootConfirm() {
+  if (!roundActive || activeRealm !== 'loot' || confirmExitLootOpen) return;
+  if (chatOpen) closeChat();
+  pressedKeys.clear();
+  lootWorld.setMovement(0, 0);
+  confirmExitLootOpen = true;
+  const mobileNow = document.body.classList.contains('is-mobile');
+  cancelExitLootBtn.textContent = mobileNow ? t('exitLootStayMobile') : t('exitLootStay');
+  confirmExitLootBtn.textContent = mobileNow ? t('exitLootGoMobile') : t('exitLootGo');
+  confirmExitLootModalEl.hidden = false;
+  audio.playSfx('click');
+  focusFirstInModal(confirmExitLootModalEl, cancelExitLootBtn);
+}
+
+function closeExitLootConfirm() {
+  confirmExitLootOpen = false;
+  confirmExitLootModalEl.hidden = true;
+}
+
 function getActiveModalEl() {
+  if (confirmExitLootOpen) return confirmExitLootModalEl;
   if (questNoticeOpen) return questNoticeModalEl;
   if (playersModalOpen) return playersModalEl;
   if (casinoOpen) return casinoModalEl;
@@ -3653,6 +3680,25 @@ window.addEventListener('keydown', (event) => {
     if (event.code === 'Escape' || event.key === 'Escape') {
       event.preventDefault();
       closeChat();
+    }
+    return;
+  }
+
+  if (confirmExitLootOpen) {
+    if (event.code === 'ArrowLeft' || event.code === 'ArrowRight' || event.code === 'KeyA' || event.code === 'KeyD') {
+      event.preventDefault();
+      moveFocusInModal(confirmExitLootModalEl, event.code === 'ArrowLeft' || event.code === 'KeyA' ? -1 : 1);
+    } else if (isEnterKey(event) && !event.repeat) {
+      event.preventDefault();
+      if (document.activeElement === cancelExitLootBtn) {
+        closeExitLootConfirm();
+      } else {
+        closeExitLootConfirm();
+        endLootExpedition();
+      }
+    } else if (event.code === 'Escape' || event.key === 'Escape') {
+      event.preventDefault();
+      closeExitLootConfirm();
     }
     return;
   }
@@ -3855,6 +3901,11 @@ window.addEventListener('keydown', (event) => {
     if (isEnterKey(event) && !event.repeat) {
       event.preventDefault();
       openChat();
+      return;
+    }
+    if ((event.code === 'Escape' || event.key === 'Escape') && !event.repeat) {
+      event.preventDefault();
+      openExitLootConfirm();
       return;
     }
     return;
@@ -4323,9 +4374,32 @@ if (lootChatBtn) {
 exitLootBtn.addEventListener('click', () => {
   exitLootBtn.blur();
   if (activeRealm === 'loot') {
-    endLootExpedition();
+    openExitLootConfirm();
   }
 });
+
+if (cancelExitLootBtn) {
+  cancelExitLootBtn.addEventListener('click', () => {
+    cancelExitLootBtn.blur();
+    closeExitLootConfirm();
+  });
+}
+
+if (confirmExitLootBtn) {
+  confirmExitLootBtn.addEventListener('click', () => {
+    confirmExitLootBtn.blur();
+    closeExitLootConfirm();
+    endLootExpedition();
+  });
+}
+
+if (confirmExitLootModalEl) {
+  confirmExitLootModalEl.addEventListener('click', (event) => {
+    if (event.target === confirmExitLootModalEl) {
+      closeExitLootConfirm();
+    }
+  });
+}
 
 lootStageEl.addEventListener('pointerdown', (event) => {
   if (activeRealm !== 'loot') return;

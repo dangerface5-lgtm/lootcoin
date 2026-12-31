@@ -9,7 +9,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./assets/images/icon.svg" type="image/svg+xml" />
     <title>LootCoin</title>
-    <link rel="stylesheet" href="./src/styles.css?v=17" />
+    <link rel="stylesheet" href="./src/styles.css?v=18" />
   </head>
   <body>
     <div class="game-shell">
@@ -348,6 +348,22 @@
         </div>
       </div>
 
+      <!-- Bekreftelse før du forlater en pågående loot-tur -->
+      <div id="confirm-exit-loot-modal" class="market-modal exit-loot-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-exit-loot-title" hidden>
+        <div class="market-dialog menu-dialog">
+          <div class="market-header">
+            <div>
+              <h2 id="confirm-exit-loot-title" data-i18n="exitLootTitle">Gå tilbake til byen?</h2>
+              <p class="market-subtitle" data-i18n="exitLootSub">Alt du har samlet til nå blir lagret (30 sek pause før neste tur).</p>
+            </div>
+          </div>
+          <div class="menu-actions">
+            <button id="cancel-exit-loot-btn" type="button" class="close-btn" data-i18n="exitLootStay">Bli her (Esc)</button>
+            <button id="confirm-exit-loot-btn" type="button" data-i18n="exitLootGo">Gå hjem (Enter)</button>
+          </div>
+        </div>
+      </div>
+
       <!-- 3D Loot-ekspedisjon (hovedaktivitet med flere veier og best belønning) -->
       <div id="loot-overlay" class="slide-overlay" hidden>
         <div class="loot-shell">
@@ -491,6 +507,6 @@
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=17"></script>
+    <script type="module" src="./src/main.js?v=18"></script>
   </body>
 </html>

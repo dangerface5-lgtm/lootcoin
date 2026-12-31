@@ -1226,6 +1226,11 @@ button:disabled {
   text-align: center;
 }
 
+/* Bekreftelse for å gå ut av loot-tur (må ligge over loot-overlay!) */
+.exit-loot-modal {
+  z-index: 56;
+}
+
 /* 3D Loot-ekspedisjon */
 .loot-shell {
   position: relative;
