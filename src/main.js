@@ -1212,6 +1212,9 @@ function syncMobileMode() {
       petPrimaryBtn.textContent = t('petHurrayBtn');
     }
   }
+  if (lootChatBtn) {
+    lootChatBtn.textContent = mobile ? t('mobileChatBtn') : `💬 ${t('mobileChatBtn')} (Enter)`;
+  }
 }
 
 syncMobileMode();
@@ -3707,14 +3710,15 @@ window.addEventListener('keydown', (event) => {
       lootWorld.setMovement(dx, dz);
       return;
     }
-    if ((event.code === 'Space' || isEnterKey(event)) && !event.repeat) {
+    if (event.code === 'Space' && !event.repeat) {
       event.preventDefault();
       const got = lootWorld.collectNearest();
-      if (got) {
-        handleLootPickup(got);
-      } else if (isEnterKey(event)) {
-        openChat();
-      }
+      if (got) handleLootPickup(got);
+      return;
+    }
+    if (isEnterKey(event) && !event.repeat) {
+      event.preventDefault();
+      openChat();
       return;
     }
     return;
