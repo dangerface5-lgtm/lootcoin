@@ -1392,6 +1392,21 @@ body.is-mobile .controls-hint {
   transform: scale(0.93);
 }
 
+.mobile-action-btn.is-ready {
+  background: linear-gradient(135deg, #ffd54f 0%, #ff9f1c 100%);
+  box-shadow: 0 0 0 4px rgba(255, 213, 79, 0.4), 0 6px 16px rgba(0, 0, 0, 0.3);
+}
+
+.mobile-action-btn.is-bite {
+  background: #e03e36;
+  color: #ffffff;
+  box-shadow: 0 0 0 5px rgba(224, 62, 54, 0.45), 0 6px 16px rgba(0, 0, 0, 0.32);
+}
+
+.mobile-action-btn.is-dim {
+  opacity: 0.62;
+}
+
 /* Trykk på minikartet for å forstørre / forminske det */
 .minimap-card {
   cursor: pointer;

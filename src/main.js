@@ -770,6 +770,19 @@ async function handleLootPickup(result) {
 function startLootExpedition() {
   if (roundActive) return;
 
+  // Streng lås: du kan BARE spille den loot-mappen hvis fysiske portal du står ved!
+  if (!nearPortal) {
+    const activeObj = getActiveNpcObjective();
+    if (activeObj && activeObj.kind === 'active') {
+      const qp = getPortalByDistrict(activeObj.district.id);
+      setStatus(t('portalQuestHint', { icon: qp.icon, name: qp.name }));
+    } else {
+      setStatus(t('portalGoHint'));
+    }
+    return;
+  }
+  selectedDistrictId = nearPortal.districtId;
+
   if (cooldownLeft > 0) {
     setStatus(`Liten pause – neste runde er klar om ${cooldownLeft} sek.`);
     return;
@@ -1312,9 +1325,13 @@ function render() {
   slideScoreEl.textContent = roundScore;
   lootTimerEl.textContent = timeLeft;
   lootScoreEl.textContent = roundScore;
-  startLootBtn.disabled = roundActive || cooldownLeft > 0;
+  startLootBtn.disabled = roundActive || cooldownLeft > 0 || !nearPortal;
   startLootBtn.textContent =
-    cooldownLeft > 0 ? t('cooldownBtn', { sec: cooldownLeft }) : t('startLootBtn');
+    cooldownLeft > 0
+      ? t('cooldownBtn', { sec: cooldownLeft })
+      : nearPortal
+        ? `${nearPortal.icon} ${t(`district_${nearPortal.districtId}`)}`
+        : 'Gå til en P-portal';
   startGameBtn.disabled = roundActive || cooldownLeft > 0;
   startGameBtn.textContent =
     cooldownLeft > 0 ? t('cooldownBtn', { sec: cooldownLeft }) : t('bonusSlideBtn');
@@ -2985,6 +3002,7 @@ function openActivityConfirm(activity = 'loot', portalOverride = null) {
     });
     confirmSlideSubEl.textContent = activeDistrict.description;
     districtPickerEl.hidden = true;
+    districtPickerEl.innerHTML = '';
   } else {
     confirmSlideTitleEl.textContent = t('confirmSlideTitle');
     confirmSlideSubEl.textContent = t('confirmSlideSubShort');
@@ -3189,7 +3207,7 @@ function updateHudLoop() {
     }
   }
 
-  if (propertyChanged) {
+  if (propertyChanged || prevPortalId !== nextPortalId) {
     render();
   }
 
@@ -3289,10 +3307,14 @@ function tryInteractNearby() {
   return false;
 }
 
+function isEnterKey(event) {
+  return event.code === 'Enter' || event.key === 'Enter';
+}
+
 // Tastaturstyring (piltaster + WASD + Space + Enter for handling/menyer/chat + Escape)
 window.addEventListener('keydown', (event) => {
   if (chatOpen) {
-    if (event.code === 'Escape') {
+    if (event.code === 'Escape' || event.key === 'Escape') {
       event.preventDefault();
       closeChat();
     }
@@ -3300,22 +3322,10 @@ window.addEventListener('keydown', (event) => {
   }
 
   if (confirmSlideOpen) {
-    if (event.code === 'Enter' && !event.repeat) {
+    if (isEnterKey(event) && !event.repeat) {
       event.preventDefault();
       confirmAndStartSlide();
-    } else if (
-      pendingActivity === 'loot' &&
-      (event.code === 'ArrowLeft' || event.code === 'ArrowRight' || event.code === 'KeyA' || event.code === 'KeyD')
-    ) {
-      event.preventDefault();
-      const idx = LOOT_DISTRICTS.findIndex((d) => d.id === selectedDistrictId);
-      const step = event.code === 'ArrowLeft' || event.code === 'KeyA' ? -1 : 1;
-      const nextIdx = (idx + step + LOOT_DISTRICTS.length) % LOOT_DISTRICTS.length;
-      const nextDistrict = LOOT_DISTRICTS[nextIdx];
-      selectedDistrictId = nextDistrict.id;
-      confirmSlideSubEl.textContent = nextDistrict.description;
-      renderDistrictPicker();
-    } else if (event.code === 'Escape') {
+    } else if (event.code === 'Escape' || event.key === 'Escape') {
       event.preventDefault();
       closeSlideConfirm();
     }
@@ -3413,7 +3423,7 @@ window.addEventListener('keydown', (event) => {
       return;
     }
 
-    if (event.code === 'Enter' && !event.repeat) {
+    if (isEnterKey(event) && !event.repeat) {
       if (npcOpen) {
         event.preventDefault();
         if (activeEl === closeNpcBtn) {
@@ -3488,7 +3498,7 @@ window.addEventListener('keydown', (event) => {
       lootWorld.setMovement(dx, dz);
       return;
     }
-    if ((event.code === 'Space' || event.code === 'Enter') && !event.repeat) {
+    if ((event.code === 'Space' || isEnterKey(event)) && !event.repeat) {
       event.preventDefault();
       const got = lootWorld.collectNearest();
       if (got) handleLootPickup(got);
@@ -3509,7 +3519,7 @@ window.addEventListener('keydown', (event) => {
       event.code === 'ArrowUp' ||
       event.code === 'KeyW' ||
       event.code === 'Space' ||
-      event.code === 'Enter'
+      isEnterKey(event)
     ) {
       event.preventDefault();
       slideGame.jump();
@@ -3537,7 +3547,7 @@ window.addEventListener('keydown', (event) => {
     return;
   }
 
-  if (event.code === 'Enter') {
+  if (isEnterKey(event)) {
     if (event.repeat) return;
     event.preventDefault();
 
@@ -4145,9 +4155,15 @@ if (mobileChatBtn) {
 }
 
 if (mobileActionBtn) {
-  mobileActionBtn.addEventListener('pointerdown', (event) => {
+  let lastActionAt = 0;
+  const triggerMobileAction = (event) => {
     event.preventDefault();
+    event.stopPropagation();
+    const now = Date.now();
+    if (now - lastActionAt < 220) return;
+    lastActionAt = now;
     audio.unlock();
+
     if (activeRealm === 'loot') {
       const got = lootWorld.collectNearest();
       if (got) handleLootPickup(got);
@@ -4164,10 +4180,13 @@ if (mobileActionBtn) {
         openActivityConfirm('loot');
       }
     }
-  });
+  };
+
+  mobileActionBtn.addEventListener('touchend', triggerMobileAction, { passive: false });
+  mobileActionBtn.addEventListener('click', triggerMobileAction);
 }
 
-// Skjul mobilkontroller når et vindu eller vannsklien er oppe
+// Skjul mobilkontroller når et vindu eller vannsklien er oppe, og vis tydelig tekst på Handl-knappen
 const origUpdateHudVisibility = () => {
   if (mobileControlsEl) {
     const anyModal = Boolean(getActiveModalEl() || confirmSlideOpen || chatOpen || activeRealm === 'slide');
@@ -4175,6 +4194,37 @@ const origUpdateHudVisibility = () => {
     if (anyModal && activeTouchId !== null) {
       stopTouchJoystick();
     }
+  }
+  if (mobileActionBtn) {
+    const isBite = !activeRealm && nearFishing && fishing.getState() === 'bite';
+    let label = t('mobileActionBtn');
+    let ready = false;
+    if (activeRealm === 'loot') {
+      label = 'Loote';
+      ready = true;
+    } else if (isBite) {
+      label = 'NAPP!';
+      ready = true;
+    } else if (nearNpc) {
+      label = 'Prat';
+      ready = true;
+    } else if (nearPortal) {
+      label = 'Gå inn';
+      ready = true;
+    } else if (nearMarket || nearGearShop || nearCasino) {
+      label = 'Åpne';
+      ready = true;
+    } else if (nearFishing) {
+      label = 'Fisk';
+      ready = true;
+    } else if (isOnProperty && !upgradeBtn.disabled) {
+      label = 'Bygg';
+      ready = true;
+    }
+    mobileActionBtn.textContent = label;
+    mobileActionBtn.classList.toggle('is-bite', isBite);
+    mobileActionBtn.classList.toggle('is-ready', ready && !isBite);
+    mobileActionBtn.classList.toggle('is-dim', !ready && !isBite);
   }
   if (mobileChatBtn) {
     mobileChatBtn.hidden = Boolean(activeRealm);
