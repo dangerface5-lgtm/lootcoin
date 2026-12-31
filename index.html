@@ -9,7 +9,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./assets/images/icon.svg" type="image/svg+xml" />
     <title>LootCoin</title>
-    <link rel="stylesheet" href="./src/styles.css?v=2" />
+    <link rel="stylesheet" href="./src/styles.css?v=3" />
   </head>
   <body>
     <div class="game-shell">
@@ -396,14 +396,13 @@
       <!-- Konfetti-lag for små feiringer -->
       <div id="confetti-layer" class="confetti-layer" aria-hidden="true"></div>
 
-      <!-- Berøringskontroller for mobil (kun synlig på touch-skjerm / liten skjerm) -->
+      <!-- Flytende touch-joystick (dukker opp der du setter tommelen!) -->
+      <div id="touch-joystick" class="touch-joystick" aria-hidden="true" hidden>
+        <div id="touch-joystick-knob" class="touch-joystick-knob"></div>
+      </div>
+
+      <!-- Berøringsknapp for mobil (kun synlig på touch-skjerm / liten skjerm) -->
       <div id="mobile-controls" class="mobile-controls" aria-label="Mobilkontroller">
-        <div class="mobile-dpad">
-          <button type="button" class="dpad-btn dpad-up" data-dir="up" aria-label="Opp">↑</button>
-          <button type="button" class="dpad-btn dpad-left" data-dir="left" aria-label="Venstre">←</button>
-          <button type="button" class="dpad-btn dpad-right" data-dir="right" aria-label="Høyre">→</button>
-          <button type="button" class="dpad-btn dpad-down" data-dir="down" aria-label="Ned">↓</button>
-        </div>
         <button id="mobile-action-btn" type="button" class="mobile-action-btn" aria-label="Handling">Handl</button>
       </div>
 
@@ -439,6 +438,6 @@
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=2"></script>
+    <script type="module" src="./src/main.js?v=3"></script>
   </body>
 </html>

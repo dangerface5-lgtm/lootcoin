@@ -3808,7 +3808,7 @@ petModalEl.addEventListener('click', (event) => {
   }
 });
 
-// Berøringskontroller for mobil (D-pad + «Handl»-knapp + trykk på minikart for zoom)
+// Flytende 360° touch-joystick (dra hvor som helst på skjermen for å gå!) + «Handl»-knapp
 const minimapCardEl = minimapCanvas.closest('.minimap-card');
 if (minimapCardEl) {
   minimapCardEl.addEventListener('click', () => {
@@ -3818,41 +3818,158 @@ if (minimapCardEl) {
 
 const mobileControlsEl = document.getElementById('mobile-controls');
 const mobileActionBtn = document.getElementById('mobile-action-btn');
-const touchDirs = { up: false, down: false, left: false, right: false };
+const touchJoystickEl = document.getElementById('touch-joystick');
+const touchJoystickKnobEl = document.getElementById('touch-joystick-knob');
 
-function syncTouchMovement() {
-  const dx = (touchDirs.right ? 1 : 0) - (touchDirs.left ? 1 : 0);
-  const dz = (touchDirs.down ? 1 : 0) - (touchDirs.up ? 1 : 0);
-  if (activeRealm === 'loot') {
-    lootWorld.setMovement(dx, dz);
-  } else if (!activeRealm) {
-    world.setMovement(dx, dz);
+let activeTouchId = null;
+let touchOriginX = 0;
+let touchOriginY = 0;
+let touchMode = null; // 'world' | 'loot'
+const TOUCH_MAX_RADIUS = 38;
+const TOUCH_DEADZONE = 8;
+
+function stopTouchJoystick() {
+  activeTouchId = null;
+  if (touchJoystickEl) touchJoystickEl.hidden = true;
+  if (touchJoystickKnobEl) {
+    touchJoystickKnobEl.style.transform = 'translate(0px, 0px)';
   }
+  if (touchMode === 'loot') {
+    lootWorld.setMovement(0, 0);
+  } else if (touchMode === 'world') {
+    world.setMovement(0, 0);
+  }
+  touchMode = null;
 }
 
-if (mobileControlsEl) {
-  mobileControlsEl.querySelectorAll('.dpad-btn').forEach((btn) => {
-    const dir = btn.getAttribute('data-dir');
-    const setDir = (on) => {
-      touchDirs[dir] = on;
-      btn.classList.toggle('is-pressed', on);
-      syncTouchMovement();
-    };
-    btn.addEventListener('pointerdown', (event) => {
-      event.preventDefault();
+function attachTouchDrag(el, mode) {
+  if (!el) return;
+  el.addEventListener(
+    'touchstart',
+    (event) => {
+      if (mode === 'world' && (getActiveModalEl() || confirmSlideOpen || chatOpen || activeRealm)) {
+        return;
+      }
+      if (mode === 'loot' && activeRealm !== 'loot') return;
+      if (activeTouchId !== null || event.touches.length === 0) return;
+
+      const touch = event.touches[0];
+      activeTouchId = touch.identifier;
+      touchOriginX = touch.clientX;
+      touchOriginY = touch.clientY;
+      touchMode = mode;
       audio.unlock();
-      setDir(true);
-    });
-    btn.addEventListener('pointerup', (event) => {
+
+      if (touchJoystickEl) {
+        touchJoystickEl.style.left = `${touchOriginX}px`;
+        touchJoystickEl.style.top = `${touchOriginY}px`;
+        touchJoystickEl.hidden = false;
+      }
+      if (touchJoystickKnobEl) {
+        touchJoystickKnobEl.style.transform = 'translate(0px, 0px)';
+      }
+    },
+    { passive: true }
+  );
+
+  el.addEventListener(
+    'touchmove',
+    (event) => {
+      if (activeTouchId === null || touchMode !== mode) return;
+      let touch = null;
+      for (const tItem of event.touches) {
+        if (tItem.identifier === activeTouchId) {
+          touch = tItem;
+          break;
+        }
+      }
+      if (!touch) return;
       event.preventDefault();
-      setDir(false);
-    });
-    btn.addEventListener('pointercancel', () => setDir(false));
-    btn.addEventListener('pointerleave', () => {
-      if (touchDirs[dir]) setDir(false);
-    });
-  });
+
+      const dxRaw = touch.clientX - touchOriginX;
+      const dyRaw = touch.clientY - touchOriginY;
+      const dist = Math.hypot(dxRaw, dyRaw);
+      const clamped = Math.min(TOUCH_MAX_RADIUS, dist);
+      const angle = Math.atan2(dyRaw, dxRaw);
+      const knobX = dist > 0.01 ? Math.cos(angle) * clamped : 0;
+      const knobY = dist > 0.01 ? Math.sin(angle) * clamped : 0;
+
+      if (touchJoystickKnobEl) {
+        touchJoystickKnobEl.style.transform = `translate(${knobX}px, ${knobY}px)`;
+      }
+
+      if (dist < TOUCH_DEADZONE) {
+        if (mode === 'loot') lootWorld.setMovement(0, 0);
+        else world.setMovement(0, 0);
+        return;
+      }
+
+      const norm = Math.min(1, clamped / TOUCH_MAX_RADIUS);
+      const moveX = Math.cos(angle) * norm;
+      const moveZ = Math.sin(angle) * norm;
+      if (mode === 'loot') {
+        lootWorld.setMovement(moveX, moveZ);
+      } else {
+        world.setMovement(moveX, moveZ);
+      }
+    },
+    { passive: false }
+  );
+
+  const handleTouchEnd = (event) => {
+    if (activeTouchId === null || touchMode !== mode) return;
+    for (const tItem of event.changedTouches) {
+      if (tItem.identifier === activeTouchId) {
+        stopTouchJoystick();
+        break;
+      }
+    }
+  };
+  el.addEventListener('touchend', handleTouchEnd, { passive: true });
+  el.addEventListener('touchcancel', handleTouchEnd, { passive: true });
 }
+
+attachTouchDrag(worldContainer, 'world');
+attachTouchDrag(lootStageEl, 'loot');
+
+// Sveip (swipe) i 3D-vannsklien for mobil: venstre/høyre/opp/ned!
+let slideSwipeStart = null;
+slideStageEl.addEventListener(
+  'touchstart',
+  (event) => {
+    if (activeRealm !== 'slide' || event.touches.length === 0) return;
+    const t0 = event.touches[0];
+    slideSwipeStart = { x: t0.clientX, y: t0.clientY, done: false };
+  },
+  { passive: true }
+);
+slideStageEl.addEventListener(
+  'touchmove',
+  (event) => {
+    if (!slideSwipeStart || slideSwipeStart.done || activeRealm !== 'slide') return;
+    const t0 = event.touches[0];
+    const dx = t0.clientX - slideSwipeStart.x;
+    const dy = t0.clientY - slideSwipeStart.y;
+    if (Math.hypot(dx, dy) < 28) return;
+    event.preventDefault();
+    slideSwipeStart.done = true;
+    if (Math.abs(dx) > Math.abs(dy)) {
+      if (dx > 0) slideGame.moveRight();
+      else slideGame.moveLeft();
+    } else {
+      if (dy < 0) slideGame.jump();
+      else slideGame.duck();
+    }
+  },
+  { passive: false }
+);
+slideStageEl.addEventListener(
+  'touchend',
+  () => {
+    slideSwipeStart = null;
+  },
+  { passive: true }
+);
 
 if (mobileActionBtn) {
   mobileActionBtn.addEventListener('pointerdown', (event) => {
@@ -3882,6 +3999,9 @@ const origUpdateHudVisibility = () => {
   if (mobileControlsEl) {
     const anyModal = Boolean(getActiveModalEl() || confirmSlideOpen || chatOpen || activeRealm === 'slide');
     mobileControlsEl.style.visibility = anyModal ? 'hidden' : 'visible';
+    if (anyModal && activeTouchId !== null) {
+      stopTouchJoystick();
+    }
   }
   requestAnimationFrame(origUpdateHudVisibility);
 };
