@@ -886,12 +886,6 @@ function startLootExpedition() {
   }
   selectedDistrictId = nearPortal.districtId;
 
-  if (activity === 'slide' && !nearSlidePortal) {
-    setStatus('Gå bort til 🌊 Vannsklie-portalen (merket med S på kartet) for å kjøre vannsklien!');
-    audio.playSfx('click');
-    return;
-  }
-
   if (cooldownLeft > 0) {
     setStatus(`Liten pause – neste runde er klar om ${cooldownLeft} sek.`);
     return;
@@ -3443,7 +3437,7 @@ function confirmAndStartSlide() {
 function startMinigame() {
   if (roundActive) return;
 
-  if (activity === 'slide' && !nearSlidePortal) {
+  if (!nearSlidePortal) {
     setStatus('Gå bort til 🌊 Vannsklie-portalen (merket med S på kartet) for å kjøre vannsklien!');
     audio.playSfx('click');
     return;
