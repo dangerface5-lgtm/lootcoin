@@ -143,7 +143,12 @@ const languageSelectEl = document.getElementById('language-select');
 const serverSelectEl = document.getElementById('server-select');
 const playerNameInputEl = document.getElementById('player-name-input');
 const mpStatusTextEl = document.getElementById('mp-status-text');
+const onlinePillBtn = document.getElementById('online-pill-btn');
 const onlineCountEl = document.getElementById('online-count');
+const playersModalEl = document.getElementById('players-modal');
+const closePlayersBtn = document.getElementById('close-players-btn');
+const playersListEl = document.getElementById('players-list');
+const chatFeedEl = document.getElementById('chat-feed');
 const sfxToggleEl = document.getElementById('sfx-toggle');
 const volumeSliderEl = document.getElementById('volume-slider');
 const volumeValueEl = document.getElementById('volume-value');
@@ -275,6 +280,8 @@ let petModalPet = null;
 let pendingPetOfferId = null;
 let pendingActivity = 'loot'; // 'loot' eller 'slide'
 let chatOpen = false;
+let playersModalOpen = false;
+let chatHistory = [];
 let activeRealm = null;
 let remotePlayersList = [];
 const sessionPlayerId = (() => {
@@ -2578,7 +2585,7 @@ function openChat() {
     setStatus('Chatten er bare åpen i det offentlige rommet.');
     return;
   }
-  if (marketOpen || gearShopOpen || casinoOpen || npcOpen || characterOpen || decorOpen || menuOpen || confirmSlideOpen || questsOpen || petModalOpen || lootSummaryOpen || fishModalOpen) return;
+  if (marketOpen || gearShopOpen || casinoOpen || playersModalOpen || npcOpen || characterOpen || decorOpen || menuOpen || confirmSlideOpen || questsOpen || petModalOpen || lootSummaryOpen || fishModalOpen) return;
 
   chatOpen = true;
   pressedKeys.clear();
@@ -2611,9 +2618,115 @@ async function submitChat() {
   }
 }
 
-// Tegn chatboble lokalt og send den videre til andre spillere i samme server-rom
+function addChatFeedMessage(senderName, text, isSelf = false) {
+  if (!chatFeedEl) return;
+  const cleanText = String(text || '').trim();
+  if (!cleanText) return;
+  chatHistory.push({
+    sender: String(senderName || 'Gjest').slice(0, 16),
+    text: cleanText,
+    isSelf,
+    at: Date.now(),
+  });
+  if (chatHistory.length > 5) {
+    chatHistory = chatHistory.slice(-5);
+  }
+  chatFeedEl.hidden = false;
+  chatFeedEl.innerHTML = '';
+  for (const m of chatHistory) {
+    const line = document.createElement('div');
+    line.className = m.isSelf ? 'chat-msg is-self' : 'chat-msg';
+    const strong = document.createElement('strong');
+    strong.textContent = `${m.sender}:`;
+    const span = document.createElement('span');
+    span.textContent = ` ${m.text}`;
+    line.append(strong, span);
+    chatFeedEl.appendChild(line);
+  }
+}
+
+function describePlayerLocation(p) {
+  if (p.inMinigame) {
+    if (p.realm === 'loot' && p.districtId) {
+      const d = getDistrictById(p.districtId);
+      return `🗺️ Looter i ${d.icon} ${t(`district_${d.id}`)}`;
+    }
+    return `🌊 ${t('slideName')}`;
+  }
+  if (p.isOnProperty) {
+    return `🏠 ${t('myProperty')}`;
+  }
+  return `📍 ${getZoneDisplayName(p.zoneId || 'home', p.zoneId || '')}`;
+}
+
+function renderPlayersList() {
+  if (!playersListEl) return;
+  playersListEl.innerHTML = '';
+
+  const me = {
+    playerId: sessionPlayerId,
+    displayName: state.player.displayName || t('guest'),
+    isOnProperty,
+    inMinigame: Boolean(activeRealm),
+    realm: activeRealm,
+    districtId: activeRealm === 'loot' ? selectedDistrictId : null,
+    zoneId: lastZoneId,
+    isSelf: true,
+  };
+
+  const all = [me, ...remotePlayersList];
+  for (const p of all) {
+    const row = document.createElement('div');
+    row.className = 'trade-row';
+
+    const info = document.createElement('div');
+    info.className = 'trade-info';
+
+    const title = document.createElement('div');
+    title.className = 'trade-title';
+    title.textContent = p.isSelf
+      ? `🟢 ${p.displayName} (deg)`
+      : `🟢 ${p.displayName || 'Spiller'}`;
+
+    const detail = document.createElement('div');
+    detail.className = 'trade-detail';
+    detail.textContent = describePlayerLocation(p);
+
+    info.append(title, detail);
+    row.appendChild(info);
+    playersListEl.appendChild(row);
+  }
+}
+
+function openPlayersModal() {
+  if (menuOpen) closeMenuModal();
+  if (questsOpen) closeQuestsModal();
+  if (characterOpen) closeCharacterModal();
+  if (decorOpen) closeDecorModal();
+  if (marketOpen) closeMarket();
+  if (gearShopOpen) closeGearShop();
+  if (casinoOpen) closeCasino();
+  if (npcOpen) closeNpcModal();
+  if (chatOpen) closeChat();
+
+  playersModalOpen = true;
+  pressedKeys.clear();
+  updateMovement();
+  renderPlayersList();
+  playersModalEl.hidden = false;
+  audio.playSfx('click');
+  focusFirstInModal(playersModalEl, closePlayersBtn);
+}
+
+function closePlayersModal() {
+  playersModalOpen = false;
+  playersModalEl.hidden = true;
+}
+
+// Tegn chatboble lokalt, vis i felles chat-hjørne og send videre til andre spillere
 subscribeToChat((message) => {
   world.showChatBubble(message.text, 6);
+  addChatFeedMessage(message.displayName || state.player.displayName || t('guest'), message.text, true);
   broadcastChatMessage(message);
 });
 
@@ -2651,9 +2764,11 @@ async function startMultiplayerConnection() {
     onPlayersChange: (players) => {
       remotePlayersList = players;
       world.syncRemotePlayers(players);
+      if (playersModalOpen) renderPlayersList();
     },
     onChatMessage: (message) => {
       if (!message || !message.text) return;
+      addChatFeedMessage(message.displayName || 'Spiller', message.text, false);
       if (isOnProperty || activeRealm) return;
       world.showRemoteChatBubble(message.playerId, message.text, 6);
     },
@@ -3122,6 +3237,8 @@ function updateHudLoop() {
     zoneId: snapshot.zone.id,
     isOnProperty: snapshot.isOnProperty,
     inMinigame: Boolean(activeRealm),
+    realm: activeRealm,
+    districtId: activeRealm === 'loot' ? selectedDistrictId : null,
     appearance: state.player.appearance,
     equipped: getEquipped(),
   });
@@ -3298,6 +3415,7 @@ function updateHudLoop() {
 }
 
 function getActiveModalEl() {
+  if (playersModalOpen) return playersModalEl;
   if (casinoOpen) return casinoModalEl;
   if (fishModalOpen) return fishModalEl;
   if (lootSummaryOpen) return lootSummaryModalEl;
@@ -3412,6 +3530,12 @@ window.addEventListener('keydown', (event) => {
       event.preventDefault();
       closeSlideConfirm();
     }
+    return;
+  }
+
+  if (event.code === 'Escape' && playersModalOpen) {
+    event.preventDefault();
+    closePlayersModal();
     return;
   }
 
@@ -3721,7 +3845,7 @@ slideDuckBtn.addEventListener('pointerdown', (event) => {
 
 // Klikk eller trykk direkte på 3D-ressurser, skattekister eller Byttemarkedet
 worldContainer.addEventListener('pointerdown', (event) => {
-  if (marketOpen || gearShopOpen || casinoOpen || npcOpen || characterOpen || decorOpen || menuOpen || confirmSlideOpen || questsOpen || petModalOpen || lootSummaryOpen || fishModalOpen) return;
+  if (marketOpen || gearShopOpen || casinoOpen || playersModalOpen || npcOpen || characterOpen || decorOpen || menuOpen || confirmSlideOpen || questsOpen || petModalOpen || lootSummaryOpen || fishModalOpen) return;
   const result = world.handlePointerClick(event.clientX, event.clientY);
   if (!result) return;
 
@@ -3809,6 +3933,29 @@ npcModalEl.addEventListener('click', (event) => {
     closeNpcModal();
   }
 });
+
+if (onlinePillBtn) {
+  onlinePillBtn.addEventListener('click', () => {
+    onlinePillBtn.blur();
+    if (playersModalOpen) closePlayersModal();
+    else openPlayersModal();
+  });
+}
+
+if (closePlayersBtn) {
+  closePlayersBtn.addEventListener('click', () => {
+    closePlayersBtn.blur();
+    closePlayersModal();
+  });
+}
+
+if (playersModalEl) {
+  playersModalEl.addEventListener('click', (event) => {
+    if (event.target === playersModalEl) {
+      closePlayersModal();
+    }
+  });
+}
 
 closeCasinoBtn.addEventListener('click', () => {
   closeCasinoBtn.blur();

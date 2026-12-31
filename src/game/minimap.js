@@ -378,10 +378,30 @@ export function createMinimap(canvas) {
       ctx.stroke();
     }
 
-    // Andre spillere i offentlige områder (turkise prikker med hvit kant)
+    // Andre spillere (vis navn på kartet i byen, og vis lite merke ved portalen når de looter!)
     if (Array.isArray(snapshot.remotePlayers)) {
       for (const rp of snapshot.remotePlayers) {
-        if (rp.isOnProperty || rp.inMinigame) continue;
+        if (rp.isOnProperty) continue;
+        const shortName = String(rp.displayName || 'Spiller').slice(0, 10);
+
+        if (rp.inMinigame) {
+          const portal =
+            rp.realm === 'loot' && rp.districtId
+              ? LOOT_PORTALS.find((p) => p.districtId === rp.districtId)
+              : null;
+          if (!portal) continue;
+          const lx = toX(portal.x);
+          const ly = toY(portal.z) + 12;
+          ctx.fillStyle = 'rgba(14, 116, 144, 0.9)';
+          ctx.fillRect(lx - 24, ly - 6, 48, 12);
+          ctx.fillStyle = '#e0f7ff';
+          ctx.font = 'bold 8px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(`🗺 ${shortName}`, lx, ly + 0.5);
+          continue;
+        }
+
         const rpx = toX(rp.x);
         const rpy = toY(rp.z);
         ctx.fillStyle = '#06b6d4';
@@ -391,6 +411,15 @@ export function createMinimap(canvas) {
         ctx.arc(rpx, rpy, 5.2, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
+
+        // Lite navneskilt over spillerprikken
+        ctx.fillStyle = 'rgba(12, 42, 54, 0.8)';
+        ctx.fillRect(rpx - 20, rpy - 17, 40, 11);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 8px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(shortName, rpx, rpy - 11.5);
       }
     }
 

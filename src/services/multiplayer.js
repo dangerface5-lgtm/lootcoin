@@ -150,6 +150,8 @@ function hasMeaningfulChange(prev, next) {
   if (Math.abs((next.rotY || 0) - (prev.rotY || 0)) > 0.14) return true;
   if (next.isOnProperty !== prev.isOnProperty) return true;
   if (next.inMinigame !== prev.inMinigame) return true;
+  if (next.realm !== prev.realm) return true;
+  if (next.districtId !== prev.districtId) return true;
   if (next.zoneId !== prev.zoneId) return true;
   if (next.displayName !== prev.displayName) return true;
   if (next.appearanceKey !== prev.appearanceKey) return true;
