@@ -1799,6 +1799,19 @@ function getPetNoticeSeen() {
 let activeHolidayInfo = getHolidayInfo(new Date(), 'auto');
 let holidayBannerDismissed = false;
 let lastCelebratedHolidayKey = null;
+let holidayBannerFadeTimer = null;
+let holidayBannerHideTimer = null;
+
+function clearHolidayBannerTimers() {
+  if (holidayBannerFadeTimer) {
+    clearTimeout(holidayBannerFadeTimer);
+    holidayBannerFadeTimer = null;
+  }
+  if (holidayBannerHideTimer) {
+    clearTimeout(holidayBannerHideTimer);
+    holidayBannerHideTimer = null;
+  }
+}
 
 function applySeasonAndHoliday(override = null, showBanner = true) {
   const chosen = override !== null ? override : (state.player.seasonOverride || 'auto');
@@ -1812,15 +1825,33 @@ function applySeasonAndHoliday(override = null, showBanner = true) {
     world.setHolidayDecor(activeHolidayInfo.holidayId);
   }
 
+  clearHolidayBannerTimers();
   if (holidayBannerEl) {
     if (!activeHolidayInfo.greeting || !showBanner || holidayBannerDismissed) {
       holidayBannerEl.hidden = true;
+      holidayBannerEl.classList.remove('is-fading');
     } else {
       holidayBannerEl.hidden = false;
       holidayBannerEl.className = `holiday-banner ${activeHolidayInfo.bannerTheme || ''}`;
       if (holidayBannerIconEl) holidayBannerIconEl.textContent = activeHolidayInfo.icon || '✨';
       if (holidayBannerTitleEl) holidayBannerTitleEl.textContent = activeHolidayInfo.greeting;
       if (holidayBannerSubEl) holidayBannerSubEl.textContent = activeHolidayInfo.sub || '';
+
+      // Fad ut og skjul automatisk etter 10 sekunder!
+      holidayBannerFadeTimer = setTimeout(() => {
+        holidayBannerFadeTimer = null;
+        if (holidayBannerEl && !holidayBannerEl.hidden) {
+          holidayBannerEl.classList.add('is-fading');
+        }
+      }, 9200);
+      holidayBannerHideTimer = setTimeout(() => {
+        holidayBannerHideTimer = null;
+        holidayBannerDismissed = true;
+        if (holidayBannerEl) {
+          holidayBannerEl.hidden = true;
+          holidayBannerEl.classList.remove('is-fading');
+        }
+      }, 10000);
     }
   }
 
@@ -6104,8 +6135,12 @@ if (seasonSelectEl) {
 
 if (holidayBannerCloseBtn) {
   holidayBannerCloseBtn.addEventListener('click', () => {
+    clearHolidayBannerTimers();
     holidayBannerDismissed = true;
-    if (holidayBannerEl) holidayBannerEl.hidden = true;
+    if (holidayBannerEl) {
+      holidayBannerEl.hidden = true;
+      holidayBannerEl.classList.remove('is-fading');
+    }
   });
 }
 
