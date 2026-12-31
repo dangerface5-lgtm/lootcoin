@@ -2,8 +2,8 @@
 // skjulte overraskelser, spillregler og db.js.
 
 import { CASINO_BETS, SLOT_SYMBOLS, flipCasinoCoin, spinSlotMachine } from './game/casino.js';
-import { createFishingController } from './game/fishing.js';
-import { DECOR_ITEMS, DEFAULT_DECOR, LT_PRESTIGE_PREVIEW } from './game/decorConfig.js';
+import { createFishingController } from './game/fishing.js?v=20';
+import { DECOR_ITEMS, DEFAULT_DECOR, LT_PRESTIGE_PREVIEW } from './game/decorConfig.js?v=20';
 import {
   CLOTHING_COLORS,
   GENDERS,
@@ -41,32 +41,32 @@ import {
   getEquippedSpeedMultiplier,
   getPetBonus,
 } from './game/shopConfig.js';
-import { createMinimap } from './game/minimap.js';
-import { createSlide3D } from './game/slide3d.js';
+import { createMinimap } from './game/minimap.js?v=20';
+import { createSlide3D } from './game/slide3d.js?v=20';
 import {
   createInitialState,
   formatUpgradeCost,
   getBuildingName,
   getUpgradeButtonLabel,
   getUpgradeCost,
-} from './game/state.js';
-import { createWorld3D } from './game/world3d.js';
-import { GATES, LOOT_PORTALS, SURPRISE_SPOTS, getPortalByDistrict, getZoneById } from './game/worldConfig.js';
-import { createAudioEngine } from './services/audio.js';
-import { sendChatMessage, subscribeToChat } from './services/chat.js';
-import { censorText, sanitizeDisplayName } from './services/moderation.js';
+} from './game/state.js?v=20';
+import { createWorld3D } from './game/world3d.js?v=20';
+import { GATES, LOOT_PORTALS, SURPRISE_SPOTS, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=20';
+import { createAudioEngine } from './services/audio.js?v=20';
+import { sendChatMessage, subscribeToChat } from './services/chat.js?v=20';
+import { censorText, sanitizeDisplayName } from './services/moderation.js?v=20';
 import {
   SERVER_REGIONS,
   broadcastChatMessage,
   connectMultiplayer,
   getMultiplayerInfo,
   updateLocalPresence,
-} from './services/multiplayer.js';
+} from './services/multiplayer.js?v=20';
 import {
   getLanguagePreference,
   setLanguagePreference,
   t,
-} from './services/i18n.js';
+} from './services/i18n.js?v=20';
 import {
   getBuildings,
   getEntitlements,
@@ -594,6 +594,7 @@ function closeQuestNotice() {
 }
 
 function syncQuestArrow() {
+  if (typeof world.setQuestTarget !== 'function') return;
   const activeObj = getActiveNpcObjective();
   if (!activeObj) {
     world.setQuestTarget(null);
@@ -3112,12 +3113,19 @@ async function loadGame() {
     startCooldown(remainingCooldown);
   }
 
-  world.setPlayerAppearance(state.player.appearance);
-  syncGearAndPet();
-  syncNpcMarkers();
-  world.setCabinLevel(getCabin().level, false);
-  world.setPropertyDecor(getPropertyDecor());
-  syncSurprises();
+  // Vis lagret nivå, XP, ressurser og bolignivå MED ÉN GANG før 3D-oppdateringer!
+  render();
+
+  try {
+    world.setPlayerAppearance(state.player.appearance);
+    syncGearAndPet();
+    syncNpcMarkers();
+    world.setCabinLevel(getCabin().level, false);
+    world.setPropertyDecor(getPropertyDecor());
+    syncSurprises();
+  } catch (err) {
+    console.warn('Feil under 3D-synk ved oppstart:', err);
+  }
   render();
   startMultiplayerConnection();
 
