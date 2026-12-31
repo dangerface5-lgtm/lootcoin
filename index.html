@@ -9,7 +9,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./assets/images/icon.svg" type="image/svg+xml" />
     <title>LootCoin</title>
-    <link rel="stylesheet" href="./src/styles.css?v=24" />
+    <link rel="stylesheet" href="./src/styles.css?v=25" />
   </head>
   <body>
     <div class="game-shell">
@@ -572,6 +572,25 @@
         </div>
       </div>
 
+      <!-- Ferje-vindu (kjøp Ferje-pass til Gulløya, eller ta ferjen over / tilbake!) -->
+      <div id="ferry-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="ferry-title" hidden>
+        <div class="market-dialog menu-dialog loot-summary-dialog">
+          <div id="ferry-icon" class="pet-hero-icon ferry-hero-icon" aria-hidden="true">⛴️</div>
+          <h2 id="ferry-title">Ferjen til Gulløya</h2>
+          <p id="ferry-sub" class="market-subtitle"></p>
+          <div id="ferry-info" class="ferry-info-box"></div>
+          <div class="menu-actions pet-modal-actions">
+            <button id="ferry-cancel-btn" type="button" class="close-btn">Avbryt</button>
+            <button id="ferry-confirm-btn" type="button">Ta ferjen</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Slank banner under selve ferjeoverfarten -->
+      <div id="ferry-overlay" class="ferry-overlay" hidden>
+        <div id="ferry-overlay-text" class="ferry-banner">⛴️ Seiler til Gulløya...</div>
+      </div>
+
       <!-- Konfetti-lag for små feiringer -->
       <div id="confetti-layer" class="confetti-layer" aria-hidden="true"></div>
 
@@ -618,6 +637,6 @@
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=24"></script>
+    <script type="module" src="./src/main.js?v=25"></script>
   </body>
 </html>

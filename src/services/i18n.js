@@ -31,6 +31,7 @@ export const TRANSLATIONS = {
     zoneHome: 'Hjemmeenga',
     zoneVillage: 'Landsbyen',
     zoneForest: 'Krystallskogen',
+    zoneIsland: 'Gulløya',
 
     // Knapper og paneler
     upgradeTo: 'Oppgrader til {name}',
@@ -304,6 +305,7 @@ export const TRANSLATIONS = {
     district_solenga: 'Solenga',
     district_gruvedalen: 'Gruvedalen',
     district_krystallskogen: 'Krystallskogen',
+    district_skatteoya: 'Skatteøya',
   },
 
   en: {
@@ -324,6 +326,7 @@ export const TRANSLATIONS = {
     zoneHome: 'Home Meadow',
     zoneVillage: 'Town',
     zoneForest: 'Crystal Forest',
+    zoneIsland: 'Gold Island',
 
     upgradeTo: 'Upgrade to {name}',
     upgradeSame: 'Upgrade {name}',
@@ -587,6 +590,7 @@ export const TRANSLATIONS = {
     district_solenga: 'Sun Meadow',
     district_gruvedalen: 'Mine Valley',
     district_krystallskogen: 'Crystal Forest',
+    district_skatteoya: 'Treasure Island',
   },
 };
 

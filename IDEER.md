@@ -9,7 +9,7 @@ Endringer her lagres i skyen uten at du trenger PC.
 ---
 
 ## Ferdig bygget
-- [x] 3D-verden med **Hjemmeenga**, **Landsbyen**, **Markedstorget**, **Byparken** og **Krystallskogen**
+- [x] 3D-verden med **Hjemmeenga**, **Landsbyen**, **Markedstorget**, **Byparken**, **Krystallskogen** og den tropiske ferjeøya **Gulløya** (Nivå 8 + Ferje-pass 350 mynter, ferje 15 mynter ut / gratis hjem, 3 storskatter & `Skatteøya`-portalen!)
 - [x] Boligoppgradering: `Telt` → `Hytte` → `Hus` → `Herregård` → `Slott` + egen tomtepynt
 - [x] **3D Loot-ekspedisjoner** med tilfeldige løkker, 3 fysiske portaler (`P` på kartet) og fangst-feiring
 - [x] **NPC-oppdrag** hos **Bakeren Mia**, **Smeden Tor** og **Gartneren Nora** med tydelige kartpiler

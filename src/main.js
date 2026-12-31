@@ -31,7 +31,7 @@ import {
   QUEST_ITEMS,
   TOWN_NPCS,
   getDistrictById,
-} from './game/npcConfig.js';
+} from './game/npcConfig.js?v=25';
 import { createLootWorld3D } from './game/lootWorld3d.js';
 import {
   GEAR_ITEMS,
@@ -42,7 +42,7 @@ import {
   getEquippedSpeedMultiplier,
   getPetBonus,
 } from './game/shopConfig.js';
-import { createMinimap } from './game/minimap.js?v=23';
+import { createMinimap } from './game/minimap.js?v=25';
 import { createSlide3D } from './game/slide3d.js?v=23';
 import {
   createInitialState,
@@ -51,8 +51,8 @@ import {
   getUpgradeButtonLabel,
   getUpgradeCost,
 } from './game/state.js?v=23';
-import { createWorld3D } from './game/world3d.js?v=23';
-import { GATES, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=23';
+import { createWorld3D } from './game/world3d.js?v=25';
+import { GATES, ISLAND_UNLOCK, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=25';
 import { clearAdminLog, getAdminLog, recordAdminPlayerSeen } from './services/adminLog.js?v=24';
 import { createAudioEngine } from './services/audio.js?v=20';
 import { sendChatMessage, subscribeToChat } from './services/chat.js?v=20';
@@ -68,7 +68,7 @@ import {
   getLanguagePreference,
   setLanguagePreference,
   t,
-} from './services/i18n.js?v=20';
+} from './services/i18n.js?v=25';
 import {
   getBuildings,
   getEntitlements,
@@ -219,6 +219,15 @@ const petModalTextEl = document.getElementById('pet-modal-text');
 const petModalBonusEl = document.getElementById('pet-modal-bonus');
 const petPrimaryBtn = document.getElementById('pet-primary-btn');
 const petSecondaryBtn = document.getElementById('pet-secondary-btn');
+const ferryModalEl = document.getElementById('ferry-modal');
+const ferryIconEl = document.getElementById('ferry-icon');
+const ferryTitleEl = document.getElementById('ferry-title');
+const ferrySubEl = document.getElementById('ferry-sub');
+const ferryInfoEl = document.getElementById('ferry-info');
+const ferryCancelBtn = document.getElementById('ferry-cancel-btn');
+const ferryConfirmBtn = document.getElementById('ferry-confirm-btn');
+const ferryOverlayEl = document.getElementById('ferry-overlay');
+const ferryOverlayTextEl = document.getElementById('ferry-overlay-text');
 const confettiLayerEl = document.getElementById('confetti-layer');
 const lootSummaryModalEl = document.getElementById('loot-summary-modal');
 const lootSummaryIconEl = document.getElementById('loot-summary-icon');
@@ -312,6 +321,12 @@ let nearGearShop = false;
 let nearCasino = false;
 let nearArcade = false;
 let nearFishing = false;
+let nearMainlandFerry = false;
+let nearIslandFerry = false;
+let onIsland = false;
+let ferryActive = false;
+let ferryOpen = false;
+let ferrySide = 'mainland';
 let nearPortal = null;
 let nearSlidePortal = false;
 let nearNpc = null;
@@ -876,13 +891,14 @@ async function handleLootPickup(result) {
   }
 
   if (type === 'coin') {
-    state.player.coins = (state.player.coins ?? 0) + 6;
-    roundCoins += 6;
+    const coinGain = selectedDistrictId === 'skatteoya' ? 9 : 6;
+    state.player.coins = (state.player.coins ?? 0) + coinGain;
+    roundCoins += coinGain;
     roundScore += 1;
     if (grantXp(4)) roundLeveledUp = true;
     roundXp += 4;
     audio.playSfx('coin');
-    setStatus('+6 mynter!');
+    setStatus(selectedDistrictId === 'skatteoya' ? `+${coinGain} mynter! (🌴 Øy-bonus!)` : `+${coinGain} mynter!`);
     render();
     await savePlayer(state.player);
     return;
@@ -932,6 +948,10 @@ function startLootExpedition() {
     } else {
       setStatus(t('portalGoHint'));
     }
+    return;
+  }
+  if (nearPortal.zoneId === 'island' && !hasIslandPass()) {
+    setStatus(`Du trenger Ferje-pass til Gulløya (Nivå ${ISLAND_UNLOCK.requiredLevel} + ${ISLAND_UNLOCK.passPriceCoins} mynter)!`);
     return;
   }
   selectedDistrictId = nearPortal.districtId;
@@ -1414,6 +1434,7 @@ function getZoneDisplayName(zoneId, fallback = '') {
   if (zoneId === 'home') return t('zoneHome');
   if (zoneId === 'village') return t('zoneVillage');
   if (zoneId === 'forest') return t('zoneForest');
+  if (zoneId === 'island') return t('zoneIsland');
   return fallback;
 }
 
@@ -1539,6 +1560,155 @@ function ownsGear(gearId) {
   return state.entitlements.some(
     (entry) => entry.entitlementKey === gearId && entry.isActive !== false
   );
+}
+
+function hasIslandPass() {
+  return ownsGear(ISLAND_UNLOCK.entitlementKey);
+}
+
+function openFerryModal(side = 'mainland') {
+  if (activeRealm || ferryActive) return;
+  if (menuOpen) closeMenuModal();
+  if (questsOpen) closeQuestsModal();
+  if (characterOpen) closeCharacterModal();
+  if (decorOpen) closeDecorModal();
+  if (marketOpen) closeMarket();
+  if (gearShopOpen) closeGearShop();
+  if (casinoOpen) closeCasino();
+  if (arcadeOpen) closeArcade();
+  if (npcOpen) closeNpcModal();
+  if (chatOpen) closeChat();
+
+  ferrySide = side;
+  ferryOpen = true;
+  pressedKeys.clear();
+  updateMovement();
+
+  const level = state.player.level ?? 1;
+  const coins = state.player.coins ?? 0;
+  const unlocked = hasIslandPass();
+
+  if (side === 'island') {
+    ferryIconEl.textContent = '⛴️';
+    ferryTitleEl.textContent = 'Ferje tilbake til fastlandet';
+    ferrySubEl.textContent = 'Hjemreisen fra Gulløya er alltid gratis!';
+    ferryInfoEl.innerHTML =
+      '🌴 Du forlater <strong>Gulløya</strong> og seiler tilbake til Østbyen-kaien.<br/>🎫 Pris: <strong>Gratis (0 mynter)</strong>';
+    ferryConfirmBtn.textContent = 'Seil tilbake (Gratis)';
+    ferryConfirmBtn.disabled = false;
+  } else if (!unlocked) {
+    const reqLvl = ISLAND_UNLOCK.requiredLevel;
+    const passPrice = ISLAND_UNLOCK.passPriceCoins;
+    const lvlOk = level >= reqLvl;
+    const coinsOk = coins >= passPrice;
+    ferryIconEl.textContent = '🏝️';
+    ferryTitleEl.textContent = 'Lås opp Gulløya!';
+    ferrySubEl.textContent = 'Eksklusiv tropisk ferjeøy med 3 storskatter & Skatteøya-portalen!';
+    ferryInfoEl.innerHTML =
+      `${lvlOk ? '✅' : '🔒'} Krav: <strong>Nivå ${reqLvl}</strong> (du er nivå ${level})<br/>` +
+      `${coinsOk ? '✅' : '🪙'} Engangspris Ferje-pass: <strong>${passPrice} mynter</strong> (du har ${coins})<br/>` +
+      `⛴️ Etter opplåsing: <strong>${ISLAND_UNLOCK.ticketPriceCoins} mynter</strong> per overfart · hjemreise alltid <strong>gratis</strong>!<br/>` +
+      `🌴 På Gulløya: <strong>3 store skattekister</strong> + <strong>Skatteøya</strong> (+50 % mynter!)`;
+    ferryConfirmBtn.textContent = lvlOk
+      ? `Kjøp Ferje-pass (${passPrice} mynter)`
+      : `Låst (krever nivå ${reqLvl})`;
+    ferryConfirmBtn.disabled = !lvlOk || !coinsOk;
+  } else {
+    const fare = ISLAND_UNLOCK.ticketPriceCoins;
+    const canPay = coins >= fare;
+    ferryIconEl.textContent = '⛴️';
+    ferryTitleEl.textContent = 'Ferje til Gulløya';
+    ferrySubEl.textContent = 'Ferje-pass er aktivt! Klar for overfart?';
+    ferryInfoEl.innerHTML =
+      `🎫 Billett ut til Gulløya: <strong>${fare} mynter</strong> (du har ${coins})<br/>` +
+      `🏡 Hjemreise til fastlandet: <strong>Gratis (0 mynter)</strong><br/>` +
+      `🌴 Eksklusivt på øya: 3 storskatter &amp; <strong>Skatteøya-portalen</strong>!`;
+    ferryConfirmBtn.textContent = canPay
+      ? `Ta ferjen (${fare} mynter)`
+      : `Trenger ${fare - coins} mynter til`;
+    ferryConfirmBtn.disabled = !canPay;
+  }
+
+  ferryModalEl.hidden = false;
+  audio.playSfx('click');
+  focusFirstInModal(ferryModalEl, ferryConfirmBtn.disabled ? ferryCancelBtn : ferryConfirmBtn);
+}
+
+function closeFerryModal() {
+  ferryOpen = false;
+  ferryModalEl.hidden = true;
+}
+
+function startFerryCrossing(direction) {
+  ferryActive = true;
+  pressedKeys.clear();
+  updateMovement();
+  if (ferryOverlayEl) {
+    ferryOverlayTextEl.textContent =
+      direction === 'toIsland'
+        ? '⛴️ Seiler til Gulløya...'
+        : '⛴️ Seiler tilbake til fastlandet...';
+    ferryOverlayEl.hidden = false;
+  }
+  audio.playSfx('splash');
+  world.startFerryTrip(direction, (arrivedDir) => {
+    ferryActive = false;
+    if (ferryOverlayEl) ferryOverlayEl.hidden = true;
+    if (arrivedDir === 'toIsland') {
+      world.celebrateLoot(true);
+      audio.playSfx('upgrade');
+      setStatus('🌴 Velkommen til Gulløya! Utforsk storskattene og Skatteøya-portalen!');
+    } else {
+      audio.playSfx('collect');
+      setStatus('⚓ Tilbake på fastlandet ved Østbyen-kaien!');
+    }
+    render();
+  });
+}
+
+async function handleFerryConfirm() {
+  if (ferryActive) return;
+  if (ferrySide === 'island') {
+    closeFerryModal();
+    startFerryCrossing('toMainland');
+    return;
+  }
+
+  const level = state.player.level ?? 1;
+  const coins = state.player.coins ?? 0;
+
+  if (!hasIslandPass()) {
+    if (level < ISLAND_UNLOCK.requiredLevel || coins < ISLAND_UNLOCK.passPriceCoins) return;
+    state.player.coins = coins - ISLAND_UNLOCK.passPriceCoins;
+    state.entitlements = await grantEntitlement(ISLAND_UNLOCK.entitlementKey, 'shop');
+    if (typeof world.setIslandUnlocked === 'function') {
+      world.setIslandUnlocked(true);
+    }
+    closeFerryModal();
+    world.celebrateLoot(true);
+    launchConfetti();
+    audio.playSfx('upgrade');
+    setTimeout(() => audio.playSfx('chest'), 220);
+    grantXp(60, true);
+    render();
+    await savePlayer(state.player);
+    openQuestNotice({
+      icon: '🏝️',
+      title: 'Gulløya er låst opp! 🎉',
+      text: 'Gratulerer! Du har nå Ferje-pass til Gulløya! Snakk med ferjekaien igjen for å seile over (15 mynter per tur – alltid gratis hjem).',
+      reward: 'Prestasjon: +60 XP · 3 storskatter & Skatteøya venter!',
+      isComplete: true,
+    });
+    return;
+  }
+
+  const fare = ISLAND_UNLOCK.ticketPriceCoins;
+  if (coins < fare) return;
+  state.player.coins = coins - fare;
+  closeFerryModal();
+  render();
+  await savePlayer(state.player);
+  startFerryCrossing('toIsland');
 }
 
 function getEquipped() {
@@ -3242,7 +3412,7 @@ function openChat() {
     setStatus('Chatten er bare åpen i byen og under looting.');
     return;
   }
-  if (marketOpen || gearShopOpen || casinoOpen || arcadeOpen || adminOpen || playersModalOpen || npcOpen || characterOpen || decorOpen || menuOpen || confirmSlideOpen || questsOpen || petModalOpen || lootSummaryOpen || slideSummaryOpen || fishModalOpen || questNoticeOpen) return;
+  if (marketOpen || gearShopOpen || casinoOpen || arcadeOpen || adminOpen || playersModalOpen || npcOpen || characterOpen || decorOpen || menuOpen || confirmSlideOpen || questsOpen || petModalOpen || ferryOpen || ferryActive || lootSummaryOpen || slideSummaryOpen || fishModalOpen || questNoticeOpen) return;
 
   chatOpen = true;
   pressedKeys.clear();
@@ -3681,6 +3851,9 @@ async function loadGame() {
 
   try {
     world.setPlayerAppearance(state.player.appearance);
+    if (typeof world.setIslandUnlocked === 'function') {
+      world.setIslandUnlocked(hasIslandPass());
+    }
     syncGearAndPet();
     syncNpcMarkers();
     world.setCabinLevel(getCabin().level, false);
@@ -3895,6 +4068,11 @@ function openActivityConfirm(activity = 'loot', portalOverride = null) {
       audio.playSfx('click');
       return;
     }
+    if (portal.zoneId === 'island' && !hasIslandPass()) {
+      setStatus(`Du trenger Ferje-pass til Gulløya (Nivå ${ISLAND_UNLOCK.requiredLevel} + ${ISLAND_UNLOCK.passPriceCoins} mynter)!`);
+      audio.playSfx('click');
+      return;
+    }
     selectedDistrictId = portal.districtId;
   }
 
@@ -4036,6 +4214,7 @@ function updateHudLoop() {
     lastMinimapDrawAt = now;
     minimap.draw({
       ...snapshot,
+      islandUnlocked: hasIslandPass(),
       npcStatuses,
       targetPortalDistrictId,
       remotePlayers: remotePlayersList,
@@ -4088,6 +4267,8 @@ function updateHudLoop() {
   const casinoChanged = snapshot.nearCasino !== nearCasino;
   const arcadeChanged = snapshot.nearArcade !== nearArcade;
   const fishingChanged = snapshot.nearFishing !== nearFishing;
+  const mainlandFerryChanged = Boolean(snapshot.nearMainlandFerry) !== nearMainlandFerry;
+  const islandFerryChanged = Boolean(snapshot.nearIslandFerry) !== nearIslandFerry;
   const prevPortalId = nearPortal ? nearPortal.id : null;
   const nextPortalId = snapshot.nearPortal ? snapshot.nearPortal.id : null;
   const prevSlidePortal = nearSlidePortal;
@@ -4100,6 +4281,10 @@ function updateHudLoop() {
   nearCasino = snapshot.nearCasino;
   nearArcade = snapshot.nearArcade;
   nearFishing = snapshot.nearFishing;
+  nearMainlandFerry = Boolean(snapshot.nearMainlandFerry);
+  nearIslandFerry = Boolean(snapshot.nearIslandFerry);
+  onIsland = Boolean(snapshot.onIsland);
+  ferryActive = Boolean(snapshot.ferryActive);
   nearPortal = snapshot.nearPortal;
   nearSlidePortal = nextSlidePortal;
   nearNpc = snapshot.nearNpc;
@@ -4135,31 +4320,45 @@ function updateHudLoop() {
   } else if (activeRealm) {
     zoneNameEl.textContent = t('slideName');
   } else {
-    const currentPlaceName = snapshot.nearNpc
-      ? snapshot.nearNpc.name
-      : snapshot.nearPortal
-        ? snapshot.nearPortal.name
-        : snapshot.nearSlidePortal
-          ? SLIDE_PORTAL.name
-          : snapshot.nearMarket
-          ? t('marketName')
-          : snapshot.nearGearShop
-            ? t('gearShopTitle')
-            : snapshot.nearCasino
-              ? 'Gullkasinoet'
-              : snapshot.nearArcade
-                ? 'Spillhallen'
-                : snapshot.nearFishing
-              ? t('fishingSpot')
-              : snapshot.isOnProperty
-                ? t('myProperty')
-                : getZoneDisplayName(snapshot.zone.id, snapshot.zone.name);
+    const currentPlaceName = ferryActive
+      ? '⛴️ Ferje'
+      : snapshot.nearMainlandFerry
+        ? 'Ferjekai · Gulløya'
+        : snapshot.nearIslandFerry
+          ? 'Ferjekai · Fastlandet'
+          : snapshot.nearNpc
+            ? snapshot.nearNpc.name
+            : snapshot.nearPortal
+              ? snapshot.nearPortal.name
+              : snapshot.nearSlidePortal
+                ? SLIDE_PORTAL.name
+                : snapshot.nearMarket
+                  ? t('marketName')
+                  : snapshot.nearGearShop
+                    ? t('gearShopTitle')
+                    : snapshot.nearCasino
+                      ? 'Gullkasinoet'
+                      : snapshot.nearArcade
+                        ? 'Spillhallen'
+                        : snapshot.nearFishing
+                          ? t('fishingSpot')
+                          : snapshot.isOnProperty
+                            ? t('myProperty')
+                            : getZoneDisplayName(snapshot.zone.id, snapshot.zone.name);
     if (lastZoneText !== currentPlaceName) {
       lastZoneText = currentPlaceName;
       zoneNameEl.textContent = currentPlaceName;
     }
 
-    if (nextNpcId && nextNpcId !== prevNpcId && !npcOpen && !roundActive) {
+    if (mainlandFerryChanged && nearMainlandFerry && !ferryOpen && !roundActive && !ferryActive) {
+      setStatus(
+        hasIslandPass()
+          ? '⛴️ Ferjekai til Gulløya! Trykk Enter eller Space for å seile (15 mynter).'
+          : `🏝️ Ferjekai til Gulløya! Lås opp ved Nivå ${ISLAND_UNLOCK.requiredLevel} + ${ISLAND_UNLOCK.passPriceCoins} mynter.`
+      );
+    } else if (islandFerryChanged && nearIslandFerry && !ferryOpen && !roundActive && !ferryActive) {
+      setStatus('⛴️ Ferjekai tilbake til fastlandet (Gratis)! Trykk Enter eller Space.');
+    } else if (nextNpcId && nextNpcId !== prevNpcId && !npcOpen && !roundActive) {
       setStatus(`${nearNpc.icon} ${nearNpc.name}! Trykk Enter eller Space for å prate.`);
     } else if (nextPortalId && nextPortalId !== prevPortalId && !confirmSlideOpen && !roundActive) {
       setStatus(t('portalNearMsg', { icon: nearPortal.icon, name: nearPortal.name }));
@@ -4189,7 +4388,7 @@ function updateHudLoop() {
 
   // Oppdater mobilknappene inne i samme loop (én loop i stedet for to!)
   if (mobileControlsEl) {
-    const anyModal = Boolean(getActiveModalEl() || confirmSlideOpen || chatOpen || activeRealm === 'slide');
+    const anyModal = Boolean(getActiveModalEl() || confirmSlideOpen || chatOpen || ferryActive || activeRealm === 'slide');
     const vis = anyModal ? 'hidden' : 'visible';
     if (mobileControlsEl.style.visibility !== vis) mobileControlsEl.style.visibility = vis;
     if (anyModal && activeTouchId !== null) {
@@ -4208,6 +4407,9 @@ function updateHudLoop() {
       ready = true;
     } else if (nearNpc) {
       label = 'Prat';
+      ready = true;
+    } else if (nearMainlandFerry || nearIslandFerry) {
+      label = 'Ferje';
       ready = true;
     } else if (nearPortal || nearSlidePortal) {
       label = 'Gå inn';
@@ -4275,6 +4477,7 @@ function getActiveModalEl() {
   if (casinoOpen) return casinoModalEl;
   if (fishModalOpen) return fishModalEl;
   if (lootSummaryOpen) return lootSummaryModalEl;
+  if (ferryOpen) return ferryModalEl;
   if (petModalOpen) return petModalEl;
   if (npcOpen) return npcModalEl;
   if (marketOpen) return marketModalEl;
@@ -4351,6 +4554,16 @@ function tryInteractNearby() {
 
   if (!roundActive && nearArcade) {
     openArcade();
+    return true;
+  }
+
+  if (!roundActive && !ferryActive && nearMainlandFerry) {
+    openFerryModal('mainland');
+    return true;
+  }
+
+  if (!roundActive && !ferryActive && nearIslandFerry) {
+    openFerryModal('island');
     return true;
   }
 
@@ -4463,6 +4676,12 @@ window.addEventListener('keydown', (event) => {
   if (event.code === 'Escape' && lootSummaryOpen) {
     event.preventDefault();
     closeLootSummaryModal();
+    return;
+  }
+
+  if (event.code === 'Escape' && ferryOpen) {
+    event.preventDefault();
+    closeFerryModal();
     return;
   }
 
@@ -4764,9 +4983,27 @@ slideDuckBtn.addEventListener('pointerdown', (event) => {
 
 // Klikk eller trykk direkte på 3D-ressurser, skattekister eller Byttemarkedet
 worldContainer.addEventListener('pointerdown', (event) => {
-  if (marketOpen || gearShopOpen || casinoOpen || arcadeOpen || adminOpen || playersModalOpen || npcOpen || characterOpen || decorOpen || menuOpen || confirmSlideOpen || questsOpen || petModalOpen || lootSummaryOpen || slideSummaryOpen || fishModalOpen || questNoticeOpen) return;
+  if (marketOpen || gearShopOpen || casinoOpen || arcadeOpen || adminOpen || playersModalOpen || npcOpen || characterOpen || decorOpen || menuOpen || confirmSlideOpen || questsOpen || petModalOpen || ferryOpen || ferryActive || lootSummaryOpen || slideSummaryOpen || fishModalOpen || questNoticeOpen) return;
   const result = world.handlePointerClick(event.clientX, event.clientY);
   if (!result) return;
+
+  if (result.ferry === 'mainland') {
+    if (nearMainlandFerry) {
+      openFerryModal('mainland');
+    } else {
+      setStatus('Gå bort til ferjekaien (⚓) øst i Hovedgaten for å ta ferjen til Gulløya!');
+    }
+    return;
+  }
+
+  if (result.ferry === 'island') {
+    if (nearIslandFerry) {
+      openFerryModal('island');
+    } else {
+      setStatus('Gå bort til ferjekaien (⚓) vest på Gulløya for å seile tilbake!');
+    }
+    return;
+  }
 
   if (result.npc) {
     if (nearNpc && nearNpc.id === result.npc.id) {
@@ -5287,6 +5524,28 @@ petModalEl.addEventListener('click', (event) => {
     closePetModal(petModalMode === 'unlock');
   }
 });
+
+if (ferryCancelBtn) {
+  ferryCancelBtn.addEventListener('click', () => {
+    ferryCancelBtn.blur();
+    closeFerryModal();
+  });
+}
+
+if (ferryConfirmBtn) {
+  ferryConfirmBtn.addEventListener('click', () => {
+    ferryConfirmBtn.blur();
+    handleFerryConfirm();
+  });
+}
+
+if (ferryModalEl) {
+  ferryModalEl.addEventListener('click', (event) => {
+    if (event.target === ferryModalEl) {
+      closeFerryModal();
+    }
+  });
+}
 
 // Flytende 360° touch-joystick (dra hvor som helst på skjermen for å gå!) + «Handl»-knapp
 const minimapCardEl = minimapCanvas.closest('.minimap-card');

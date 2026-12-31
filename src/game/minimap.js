@@ -5,6 +5,8 @@ import { TOWN_NPCS } from './npcConfig.js';
 import {
   ARCADE_SPOT,
   CASINO_SPOT,
+  FERRY_ISLAND,
+  FERRY_MAINLAND,
   FISHING_SPOT,
   FOUNTAIN_POS,
   GATES,
@@ -22,7 +24,7 @@ import {
 } from './worldConfig.js';
 
 const MAP_MIN_X = -27;
-const MAP_MAX_X = 66;
+const MAP_MAX_X = 112;
 const MAP_MIN_Z = -22;
 const MAP_MAX_Z = 24;
 
@@ -45,13 +47,16 @@ export function createMinimap(canvas) {
 
     // Områder / soner
     for (const zone of ZONES) {
-      const unlocked = isZoneUnlocked(zone.id, snapshot.cabinLevel);
+      const unlocked =
+        zone.id === 'island'
+          ? Boolean(snapshot.islandUnlocked)
+          : isZoneUnlocked(zone.id, snapshot.cabinLevel);
       const x = toX(zone.bounds.minX);
       const y = toY(zone.bounds.minZ);
       const zw = scaleW(zone.bounds.maxX - zone.bounds.minX);
       const zh = scaleH(zone.bounds.maxZ - zone.bounds.minZ);
 
-      ctx.fillStyle = unlocked ? zone.mapColor : '#8e9996';
+      ctx.fillStyle = unlocked ? zone.mapColor : zone.id === 'island' ? '#c8bfa4' : '#8e9996';
       ctx.fillRect(x, y, zw, zh);
 
       // Bekken i Krystallskogen
@@ -65,11 +70,44 @@ export function createMinimap(canvas) {
         ctx.fillRect(x, y, zw, zh);
 
         ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 18px system-ui, sans-serif';
+        ctx.font = 'bold 14px system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(`Låst · Nv ${zone.requiredCabinLevel}`, x + zw / 2, y + zh / 2);
+        ctx.fillText(
+          zone.id === 'island' ? 'Gulløya · Nv 8' : `Låst · Nv ${zone.requiredCabinLevel}`,
+          x + zw / 2,
+          y + zh / 2
+        );
       }
+    }
+
+    // Stiplet ferjerute over havet mellom fastlandet og Gulløya!
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = 2.2;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(toX(FERRY_MAINLAND.x), toY(FERRY_MAINLAND.z));
+    ctx.lineTo(toX(FERRY_ISLAND.x), toY(FERRY_ISLAND.z));
+    ctx.stroke();
+    ctx.restore();
+
+    // Ferjekaier (hvit/blå sirkel med ⛴ / F-badge)
+    for (const dock of [FERRY_MAINLAND, FERRY_ISLAND]) {
+      const dx = toX(dock.x);
+      const dy = toY(dock.z);
+      ctx.fillStyle = '#0369a1';
+      ctx.strokeStyle = '#ffd54f';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(dx, dy, 6.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 9px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('⚓', dx, dy + 0.5);
     }
 
     // Veier og gater med tydelige fortauskanter
@@ -115,7 +153,10 @@ export function createMinimap(canvas) {
 
     // Fysiske loot-portaler i hver bydel (alltid synlige, med ekstra puls når mål!)
     for (const portal of LOOT_PORTALS) {
-      const unlocked = isZoneUnlocked(portal.zoneId, snapshot.cabinLevel);
+      const unlocked =
+        portal.zoneId === 'island'
+          ? Boolean(snapshot.islandUnlocked)
+          : isZoneUnlocked(portal.zoneId, snapshot.cabinLevel);
       const lx = toX(portal.x);
       const ly = toY(portal.z);
       const isTarget = portal.districtId === targetPortalDistrictId;
@@ -405,7 +446,11 @@ export function createMinimap(canvas) {
 
     // Skjulte skattekister i åpne soner
     for (const chest of snapshot.surprises) {
-      if (!isZoneUnlocked(chest.zoneId, snapshot.cabinLevel)) continue;
+      const chestOpen =
+        chest.zoneId === 'island'
+          ? Boolean(snapshot.islandUnlocked)
+          : isZoneUnlocked(chest.zoneId, snapshot.cabinLevel);
+      if (!chestOpen) continue;
       ctx.fillStyle = '#ffd54f';
       ctx.strokeStyle = '#704400';
       ctx.lineWidth = 2;

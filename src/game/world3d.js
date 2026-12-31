@@ -14,10 +14,13 @@ import { TOWN_NPCS } from './npcConfig.js';
 import {
   ARCADE_SPOT,
   CASINO_SPOT,
+  FERRY_ISLAND,
+  FERRY_MAINLAND,
   FISHING_SPOT,
   FOUNTAIN_POS,
   GATES,
   GEAR_SHOP_SPOT,
+  ISLAND_BOUNDS,
   LOOT_PORTALS,
   MARKET_SPOT,
   PARK_POND,
@@ -37,6 +40,8 @@ import {
   isNearCasino,
   isNearFishing,
   isNearGearShop,
+  isNearIslandFerry,
+  isNearMainlandFerry,
   isNearMarket,
   isNearSlidePortal,
   isZoneUnlocked,
@@ -1380,7 +1385,7 @@ export function createWorld3D(container) {
   sunLight.shadow.camera.near = 4;
   sunLight.shadow.camera.far = 125;
   sunLight.shadow.camera.left = -45;
-  sunLight.shadow.camera.right = 76;
+  sunLight.shadow.camera.right = 122;
   sunLight.shadow.camera.top = 34;
   sunLight.shadow.camera.bottom = -34;
   scene.add(sunLight);
@@ -1402,7 +1407,13 @@ export function createWorld3D(container) {
     const cz = (zone.bounds.minZ + zone.bounds.maxZ) / 2;
 
     const topColor =
-      zone.id === 'forest' ? 0x529963 : zone.id === 'village' ? 0x91c46d : 0x78be5d;
+      zone.id === 'forest'
+        ? 0x529963
+        : zone.id === 'village'
+          ? 0x91c46d
+          : zone.id === 'island'
+            ? 0xf4d58d
+            : 0x78be5d;
 
     const top = new THREE.Mesh(
       new THREE.BoxGeometry(w, 0.6, d),
@@ -1773,6 +1784,239 @@ export function createWorld3D(container) {
     overworldGroup.add(root);
     lootPortals.push({ def: pDef, root, swirl, innerRing, groundRing });
   }
+
+  // --- Gulløya (tropisk ferjeøy øst for Hovedgaten!) ---
+  const createPalmTree = (scale = 1) => {
+    const pg = new THREE.Group();
+    const trunkMat = createSoftMaterial(0x9c6e3d);
+    let tx = 0;
+    for (let i = 0; i < 4; i += 1) {
+      const seg = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.16 - i * 0.015, 0.2 - i * 0.015, 0.72, 6),
+        trunkMat
+      );
+      seg.position.set(tx, 0.36 + i * 0.65, 0);
+      seg.rotation.z = -0.14 - i * 0.05;
+      seg.castShadow = true;
+      pg.add(seg);
+      tx += 0.1 + i * 0.03;
+    }
+    const crownX = tx + 0.05;
+    const crownY = 2.9;
+    const leafMat = createSoftMaterial(0x3ca34d);
+    for (let i = 0; i < 6; i += 1) {
+      const a = (i / 6) * Math.PI * 2;
+      const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.08, 1.85), leafMat);
+      leaf.position.set(crownX + Math.sin(a) * 0.72, crownY - 0.15, Math.cos(a) * 0.72);
+      leaf.rotation.y = a;
+      leaf.rotation.x = 0.42;
+      leaf.castShadow = true;
+      pg.add(leaf);
+    }
+    const cocoMat = createSoftMaterial(0x6e4726);
+    for (const [cx, cz] of [[-0.14, 0.12], [0.16, 0.08], [0, -0.16]]) {
+      const coco = new THREE.Mesh(new THREE.SphereGeometry(0.13, 6, 6), cocoMat);
+      coco.position.set(crownX + cx, crownY - 0.26, cz);
+      pg.add(coco);
+    }
+    pg.scale.setScalar(scale);
+    return pg;
+  };
+
+  // Turkis lagunekant rundt øya
+  const lagoon = new THREE.Mesh(
+    new THREE.BoxGeometry(36.0, 0.12, 28.0),
+    createSoftMaterial(0x36c7d9, 0.25, 0.1)
+  );
+  lagoon.position.set(94.0, -0.58, 0);
+  overworldGroup.add(lagoon);
+
+  // Grønn tropisk slette midt på Gulløya
+  const islandGrass = new THREE.Mesh(
+    new THREE.BoxGeometry(24.0, 0.06, 16.5),
+    createSoftMaterial(0x6bc45b, 0.9)
+  );
+  islandGrass.position.set(94.5, 0.02, 0);
+  islandGrass.receiveShadow = true;
+  overworldGroup.add(islandGrass);
+
+  // Sandsti fra ferjekaien bort til Skatteøya-portalen
+  const islandPath = new THREE.Mesh(
+    new THREE.BoxGeometry(21.0, 0.07, 2.8),
+    createSoftMaterial(0xf7e3a6, 0.92)
+  );
+  islandPath.position.set(89.5, 0.03, 2.0);
+  islandPath.receiveShadow = true;
+  overworldGroup.add(islandPath);
+
+  // Palmer rundt Gulløya
+  for (const [px, pz, ps] of [
+    [83.5, -8.5, 1.05],
+    [88.0, -9.2, 1.15],
+    [96.5, -9.0, 1.2],
+    [104.5, -8.0, 1.1],
+    [106.5, 6.8, 1.18],
+    [99.5, 8.8, 1.05],
+    [90.5, 8.6, 1.15],
+    [84.0, 7.6, 0.98],
+  ]) {
+    const palm = createPalmTree(ps);
+    palm.position.set(px, 0, pz);
+    palm.rotation.y = Math.random() * Math.PI * 2;
+    overworldGroup.add(palm);
+  }
+
+  // Gyldent sol-totem og tiki-fakler på Gulløya
+  const islandSign = createLabelSprite('🌴 Gulløya', '#d97706');
+  islandSign.scale.set(3.8, 1.05, 1);
+  islandSign.position.set(94.0, 4.9, -4.5);
+  overworldGroup.add(islandSign);
+
+  const totemBase = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.1, 1.3, 0.6, 8),
+    createSoftMaterial(0xc9b48d)
+  );
+  totemBase.position.set(94.0, 0.3, -4.5);
+  overworldGroup.add(totemBase);
+
+  const sunOrb = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.75, 0),
+    new THREE.MeshStandardMaterial({
+      color: 0xffd43b,
+      emissive: 0xf59f00,
+      emissiveIntensity: 0.45,
+      roughness: 0.2,
+      metalness: 0.5,
+      flatShading: true,
+    })
+  );
+  sunOrb.position.set(94.0, 2.0, -4.5);
+  overworldGroup.add(sunOrb);
+
+  for (const [tx, tz] of [
+    [93.2, 0.2],
+    [93.2, 3.8],
+    [102.2, 0.2],
+    [102.2, 3.8],
+  ]) {
+    const pole = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08, 0.11, 1.6, 6),
+      createSoftMaterial(0x6e4726)
+    );
+    pole.position.set(tx, 0.8, tz);
+    overworldGroup.add(pole);
+    const flame = new THREE.Mesh(
+      new THREE.ConeGeometry(0.22, 0.5, 6),
+      new THREE.MeshBasicMaterial({ color: 0xffb703 })
+    );
+    flame.position.set(tx, 1.8, tz);
+    overworldGroup.add(flame);
+  }
+
+  // --- Ferjekaier (Fastlandet & Gulløya) + animert 3D-ferje! ---
+  const createFerryPier = (xCenter, zCenter, signText, signColor) => {
+    const pg = new THREE.Group();
+    const deck = new THREE.Mesh(
+      new THREE.BoxGeometry(5.6, 0.24, 3.2),
+      createSoftMaterial(0x8f6239)
+    );
+    deck.position.set(xCenter, 0.12, zCenter);
+    deck.castShadow = true;
+    deck.receiveShadow = true;
+    pg.add(deck);
+
+    const pMat = createSoftMaterial(0x5c3c22);
+    for (const dx of [-2.3, 0, 2.3]) {
+      for (const dz of [-1.35, 1.35]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 1.4, 6), pMat);
+        post.position.set(xCenter + dx, -0.1, zCenter + dz);
+        pg.add(post);
+      }
+    }
+
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(1.75, 2.18, 28),
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.86,
+        depthWrite: false,
+      })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(xCenter + (xCenter < 70 ? -2.0 : 2.0), 0.11, zCenter);
+    pg.add(ring);
+
+    const sign = createLabelSprite(signText, signColor);
+    sign.scale.set(3.4, 0.9, 1);
+    sign.position.set(xCenter, 3.2, zCenter - 1.5);
+    pg.add(sign);
+
+    overworldGroup.add(pg);
+    return { group: pg, ring };
+  };
+
+  const ferryMainland = createFerryPier(64.2, 2.0, '⛴️ Ferje · Gulløya', '#0284c7');
+  const ferryIsland = createFerryPier(78.4, 2.0, '⛴️ Ferje · Fastland', '#0284c7');
+
+  // 3D-ferjebåt
+  const ferryBoat = new THREE.Group();
+  const hull = new THREE.Mesh(
+    new THREE.BoxGeometry(4.6, 0.68, 2.7),
+    createSoftMaterial(0xf5f5f5)
+  );
+  hull.position.y = 0.0;
+  hull.castShadow = true;
+  ferryBoat.add(hull);
+
+  const stripe = new THREE.Mesh(
+    new THREE.BoxGeometry(4.66, 0.22, 2.76),
+    createSoftMaterial(0x0284c7)
+  );
+  stripe.position.y = 0.08;
+  ferryBoat.add(stripe);
+
+  const boatDeck = new THREE.Mesh(
+    new THREE.BoxGeometry(4.2, 0.14, 2.35),
+    createSoftMaterial(0xc49562)
+  );
+  boatDeck.position.y = 0.38;
+  ferryBoat.add(boatDeck);
+
+  const cabin = new THREE.Mesh(
+    new THREE.BoxGeometry(1.5, 1.15, 1.75),
+    createSoftMaterial(0xfffbeb)
+  );
+  cabin.position.set(0, 1.0, -0.55);
+  cabin.castShadow = true;
+  ferryBoat.add(cabin);
+
+  const cabinRoof = new THREE.Mesh(
+    new THREE.BoxGeometry(1.75, 0.18, 2.0),
+    createSoftMaterial(0xf59f00)
+  );
+  cabinRoof.position.set(0, 1.62, -0.55);
+  ferryBoat.add(cabinRoof);
+
+  const mast = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.06, 0.08, 1.5, 6),
+    createSoftMaterial(0x6e4726)
+  );
+  mast.position.set(0, 2.35, -0.55);
+  ferryBoat.add(mast);
+
+  const ferryFlag = new THREE.Mesh(
+    new THREE.BoxGeometry(0.7, 0.38, 0.06),
+    createSoftMaterial(0xef4444)
+  );
+  ferryFlag.position.set(0.35, 2.85, -0.55);
+  ferryBoat.add(ferryFlag);
+
+  const FERRY_DOCK_MAINLAND_X = 67.2;
+  const FERRY_DOCK_ISLAND_X = 75.4;
+  ferryBoat.position.set(FERRY_DOCK_MAINLAND_X, -0.32, 2.0);
+  overworldGroup.add(ferryBoat);
 
   // Flere pynteboder rundt det store torget
   const stallWest = createMarketStall(0xd96b52, Math.PI / 2);
@@ -2617,6 +2861,33 @@ export function createWorld3D(container) {
   let moveInputZ = 0;
   let activeRealm = null; // null = hovedverdenen, 'forest' = Hogstskogen, 'quarry' = Gruvedalen
   let savedOverworldPos = { x: 0, z: 2.2 };
+  let islandUnlocked = false;
+  let onIsland = false;
+  let ferryTrip = null; // { direction: 'toIsland'|'toMainland', progress: 0..1, duration: 3.6, onArrive }
+
+  function setIslandUnlocked(unlocked) {
+    islandUnlocked = Boolean(unlocked);
+  }
+
+  function startFerryTrip(direction = 'toIsland', onArrive = null) {
+    if (ferryTrip || activeRealm) return;
+    const startX = direction === 'toIsland' ? FERRY_DOCK_MAINLAND_X : FERRY_DOCK_ISLAND_X;
+    const endX = direction === 'toIsland' ? FERRY_DOCK_ISLAND_X : FERRY_DOCK_MAINLAND_X;
+    moveInputX = 0;
+    moveInputZ = 0;
+    ferryTrip = {
+      direction,
+      startX,
+      endX,
+      elapsed: 0,
+      duration: 3.6,
+      onArrive,
+    };
+    ferryBoat.position.x = startX;
+    player.root.position.set(startX, 0.45, 2.45);
+    player.root.rotation.y = direction === 'toIsland' ? Math.PI / 2 : -Math.PI / 2;
+    spawnBurst(startX, 0.5, 2.0, 0x9be7ff, 12);
+  }
 
   function applySkyTheme(realm) {
     if (realm === 'forest') {
@@ -2926,8 +3197,21 @@ export function createWorld3D(container) {
     }
 
     if (!activeRealm) {
+      const mHits = raycaster.intersectObject(ferryMainland.group, true);
+      if (mHits.length > 0) {
+        return { ferry: 'mainland' };
+      }
+      const iHits = raycaster.intersectObject(ferryIsland.group, true);
+      if (iHits.length > 0) {
+        return { ferry: 'island' };
+      }
+
       for (const portal of lootPortals) {
-        if (!isZoneUnlocked(portal.def.zoneId, currentCabinLevel)) continue;
+        const portalOpen =
+          portal.def.zoneId === 'island'
+            ? islandUnlocked && onIsland
+            : isZoneUnlocked(portal.def.zoneId, currentCabinLevel);
+        if (!portalOpen) continue;
         const pHits = raycaster.intersectObject(portal.root, true);
         if (pHits.length > 0) {
           if (portal.def.kind === 'slide') return { slidePortal: portal.def };
@@ -2959,9 +3243,21 @@ export function createWorld3D(container) {
       nearGearShop: !activeRealm && isZoneUnlocked('village', currentCabinLevel) && isNearGearShop(x, z),
       nearCasino: !activeRealm && isZoneUnlocked('village', currentCabinLevel) && isNearCasino(x, z),
       nearArcade: !activeRealm && isZoneUnlocked('village', currentCabinLevel) && isNearArcade(x, z),
-      nearFishing: !activeRealm && isZoneUnlocked('village', currentCabinLevel) && isNearFishing(x, z),
-      nearPortal: !activeRealm ? findNearestPortal(x, z, currentCabinLevel) : null,
-      nearSlidePortal: !activeRealm ? isNearSlidePortal(x, z, currentCabinLevel) : false,
+      nearFishing: !activeRealm && !onIsland && isZoneUnlocked('village', currentCabinLevel) && isNearFishing(x, z),
+      nearMainlandFerry: !activeRealm && !onIsland && !ferryTrip && isZoneUnlocked('village', currentCabinLevel) && isNearMainlandFerry(x, z),
+      nearIslandFerry: !activeRealm && onIsland && !ferryTrip && isNearIslandFerry(x, z),
+      onIsland,
+      islandUnlocked,
+      ferryActive: Boolean(ferryTrip),
+      nearPortal:
+        !activeRealm && !ferryTrip
+          ? (() => {
+              const p = findNearestPortal(x, z, currentCabinLevel);
+              if (p && p.zoneId === 'island' && !islandUnlocked) return null;
+              return p;
+            })()
+          : null,
+      nearSlidePortal: !activeRealm && !onIsland && !ferryTrip ? isNearSlidePortal(x, z, currentCabinLevel) : false,
       nearNpc: !activeRealm && isZoneUnlocked('village', currentCabinLevel) ? findNearestNpc(x, z) : null,
       realm: activeRealm,
       cabinLevel: currentCabinLevel,
@@ -2986,8 +3282,43 @@ export function createWorld3D(container) {
       const dt = Math.min(clock.getDelta(), 0.05);
       const elapsed = clock.elapsedTime;
 
+      // Animer ferjebåten (vugger lett i bølgene) og evt. overfart!
+      ferryBoat.position.y = -0.32 + Math.sin(elapsed * 2.4) * 0.08;
+      ferryBoat.rotation.z = Math.sin(elapsed * 1.9) * 0.03;
+      sunOrb.rotation.y += dt * 1.2;
+      sunOrb.position.y = 2.0 + Math.sin(elapsed * 2.6) * 0.14;
+
+      if (ferryTrip) {
+        ferryTrip.elapsed += dt;
+        const pNorm = Math.min(1, ferryTrip.elapsed / ferryTrip.duration);
+        const eased = pNorm < 0.5 ? 2 * pNorm * pNorm : 1 - ((-2 * pNorm + 2) ** 2) / 2;
+        const boatX = ferryTrip.startX + (ferryTrip.endX - ferryTrip.startX) * eased;
+        ferryBoat.position.x = boatX;
+        player.root.position.set(boatX, ferryBoat.position.y + 0.5, 2.45);
+        player.leftLeg.rotation.x *= 0.8;
+        player.rightLeg.rotation.x *= 0.8;
+        if (Math.random() < 0.35) {
+          spawnBurst(boatX + (ferryTrip.direction === 'toIsland' ? -1.8 : 1.8), -0.1, 2.0 + (Math.random() - 0.5) * 1.2, 0xe0f7ff, 1);
+        }
+        if (pNorm >= 1) {
+          const doneTrip = ferryTrip;
+          ferryTrip = null;
+          if (doneTrip.direction === 'toIsland') {
+            onIsland = true;
+            player.root.position.set(FERRY_ISLAND.x + 1.2, 0, FERRY_ISLAND.z);
+          } else {
+            onIsland = false;
+            player.root.position.set(FERRY_MAINLAND.x - 1.2, 0, FERRY_MAINLAND.z);
+          }
+          spawnBurst(player.root.position.x, 1.0, player.root.position.z, 0xffd43b, 14);
+          if (typeof doneTrip.onArrive === 'function') {
+            doneTrip.onArrive(doneTrip.direction);
+          }
+        }
+      }
+
       // Beveg spillerkarakteren
-      const len = Math.hypot(moveInputX, moveInputZ);
+      const len = ferryTrip ? 0 : Math.hypot(moveInputX, moveInputZ);
       if (len > 0.01) {
         const nx = moveInputX / len;
         const nz = moveInputZ / len;
@@ -3001,6 +3332,10 @@ export function createWorld3D(container) {
             nextX = (nextX / dist) * 7.4;
             nextZ = (nextZ / dist) * 7.4;
           }
+        } else if (onIsland) {
+          // Hold spilleren inne på den tropiske Gulløya
+          nextX = Math.max(ISLAND_BOUNDS.minX, Math.min(ISLAND_BOUNDS.maxX, nextX));
+          nextZ = Math.max(ISLAND_BOUNDS.minZ, Math.min(ISLAND_BOUNDS.maxZ, nextZ));
         } else {
           // Yttergrenser for hvert område (Landsbyen er dypere enn Hjemmeenga/Skogen)
           nextX = Math.max(WORLD_BOUNDS.minX, Math.min(WORLD_BOUNDS.maxX, nextX));
@@ -3252,12 +3587,34 @@ export function createWorld3D(container) {
           player.root.position.x - portal.def.x,
           player.root.position.z - portal.def.z
         );
-        const nearP = !activeRealm && isZoneUnlocked(portal.def.zoneId, currentCabinLevel) && distP <= portal.def.radius;
+        const portalOpen =
+          portal.def.zoneId === 'island'
+            ? islandUnlocked && onIsland
+            : isZoneUnlocked(portal.def.zoneId, currentCabinLevel);
+        const nearP = !activeRealm && portalOpen && distP <= portal.def.radius;
         portal.innerRing.rotation.z += dt * (nearP ? 3.2 : 1.4);
         portal.swirl.material.opacity = nearP ? 0.92 : 0.62 + Math.sin(elapsed * 3.0) * 0.1;
         portal.groundRing.scale.setScalar(nearP ? 1.18 * pulse : pulse);
         portal.groundRing.material.opacity = nearP ? 1.0 : 0.72;
       }
+
+      // Lys opp ferjekai-ringene
+      const nearFM =
+        !activeRealm &&
+        !onIsland &&
+        !ferryTrip &&
+        isZoneUnlocked('village', currentCabinLevel) &&
+        isNearMainlandFerry(player.root.position.x, player.root.position.z);
+      ferryMainland.ring.scale.setScalar(nearFM ? 1.16 * pulse : pulse);
+      ferryMainland.ring.material.opacity = nearFM ? 1.0 : 0.68;
+
+      const nearFI =
+        !activeRealm &&
+        onIsland &&
+        !ferryTrip &&
+        isNearIslandFerry(player.root.position.x, player.root.position.z);
+      ferryIsland.ring.scale.setScalar(nearFI ? 1.16 * pulse : pulse);
+      ferryIsland.ring.material.opacity = nearFI ? 1.0 : 0.68;
 
       // La kjæledyret følge mykt etter spilleren
       if (activePet) {
@@ -3402,7 +3759,7 @@ export function createWorld3D(container) {
       const aspectBoost = camera.aspect < 0.85 ? 5.2 : 0;
       const desiredX = activeRealm
         ? player.root.position.x * 0.45
-        : Math.max(-18.5, Math.min(56.0, player.root.position.x * 0.92));
+        : Math.max(-18.5, Math.min(98.0, player.root.position.x * 0.92));
       const desiredY = activeRealm ? 11.2 + aspectBoost * 0.5 : 11.2 + aspectBoost * 0.5;
       const desiredZ = activeRealm
         ? 14.0 + aspectBoost + player.root.position.z * 0.25
@@ -3438,6 +3795,8 @@ export function createWorld3D(container) {
 
   return {
     setCabinLevel,
+    setIslandUnlocked,
+    startFerryTrip,
     setPropertyDecor,
     setNpcStatuses,
     setQuestTarget,

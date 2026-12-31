@@ -44,6 +44,20 @@ export const LOOT_DISTRICTS = [
     primaryLoot: ['coin', 'copper', 'wood'],
     questItemId: 'star_mushroom',
   },
+  {
+    id: 'skatteoya',
+    name: 'Skatteøya',
+    description: 'Eksklusiv tropisk øyrute! Rikest på kobber, mynter og gullkister.',
+    icon: '🌴',
+    sky: 0x6ecff6,
+    fog: 0xfff3d4,
+    ground: 0xebd088,
+    shoulder: 0x79c979,
+    path: 0xf7e6b5,
+    treeColors: [0x3ca34d, 0x5ac458, 0x2f8f5c, 0xe8b93a],
+    primaryLoot: ['coin', 'copper', 'coin'],
+    questItemId: null,
+  },
 ];
 
 export const QUEST_ITEMS = {

@@ -9,6 +9,45 @@ export const WORLD_BOUNDS = {
   maxZ: 22.8,
 };
 
+// Tropisk øy (Gulløya) — nås med ferje fra østenden av Hovedgaten!
+export const ISLAND_UNLOCK = {
+  entitlementKey: 'island_gold_pass',
+  requiredLevel: 8,
+  passPriceCoins: 350,
+  ticketPriceCoins: 15, // Tur ut (tilbake til fastlandet er alltid gratis så du aldri sitter fast!)
+};
+
+export const ISLAND_BOUNDS = {
+  minX: 79.2,
+  maxX: 108.8,
+  minZ: -10.5,
+  maxZ: 10.5,
+};
+
+export const FERRY_MAINLAND = {
+  id: 'ferry-mainland',
+  name: 'Ferjekai (Fastlandet)',
+  x: 61.8,
+  z: 2.0,
+  radius: 3.1,
+};
+
+export const FERRY_ISLAND = {
+  id: 'ferry-island',
+  name: 'Ferjekai (Gulløya)',
+  x: 80.8,
+  z: 2.0,
+  radius: 3.1,
+};
+
+export function isNearMainlandFerry(x, z) {
+  return Math.hypot(x - FERRY_MAINLAND.x, z - FERRY_MAINLAND.z) <= FERRY_MAINLAND.radius;
+}
+
+export function isNearIslandFerry(x, z) {
+  return Math.hypot(x - FERRY_ISLAND.x, z - FERRY_ISLAND.z) <= FERRY_ISLAND.radius;
+}
+
 // Spillerens egen tomt/eiendom (klargjort så flere spillere kan få hver sin tomt senere)
 export const PLAYER_PROPERTY = {
   id: 'plot-1',
@@ -92,6 +131,19 @@ export const LOOT_PORTALS = [
     radius: 2.7,
     color: 0x4fd1f5,
     mapColor: '#22b8cf',
+  },
+  {
+    id: 'portal-skatteoya',
+    districtId: 'skatteoya',
+    zoneId: 'island',
+    name: 'Skatteøya-portalen',
+    shortName: 'Skatteøya',
+    icon: '🌴',
+    x: 98.0,
+    z: 2.0,
+    radius: 2.9,
+    color: 0xffd43b,
+    mapColor: '#f59f00',
   },
 ];
 
@@ -230,6 +282,15 @@ export const ZONES = [
     mapColor: '#4e8f6b',
     accentColor: '#4fd1f5',
   },
+  {
+    id: 'island',
+    name: 'Gulløya',
+    description: 'Tropisk ferjeøy med palmer, store kister og Skatteøya!',
+    requiredCabinLevel: 1, // Låses opp via spillernivå 8 + Ferje-pass (350 mynter)
+    bounds: { minX: 78, maxX: 110, minZ: -12, maxZ: 12 },
+    mapColor: '#f4d58d',
+    accentColor: '#f59f00',
+  },
 ];
 
 // Veier, torg og fortau som gjør bykartet krystallklart
@@ -327,6 +388,10 @@ export const SURPRISE_SPOTS = [
   // Krystallskogen
   { id: 'chest-forest-1', zoneId: 'forest', x: -23.5, z: -6.2, reward: { wood: 5, stone: 6, coins: 22 } },
   { id: 'chest-forest-2', zoneId: 'forest', x: -18.2, z: 7.2, reward: { wood: 4, stone: 7, coins: 22 } },
+  // Gulløya (eksklusive storskatter!)
+  { id: 'chest-island-1', zoneId: 'island', x: 88.5, z: -6.5, reward: { wood: 8, stone: 8, coins: 45 } },
+  { id: 'chest-island-2', zoneId: 'island', x: 103.5, z: -5.2, reward: { wood: 8, stone: 8, coins: 50 } },
+  { id: 'chest-island-3', zoneId: 'island', x: 93.0, z: 7.8, reward: { wood: 10, stone: 10, coins: 55 } },
 ];
 
 export function getZoneById(zoneId) {
