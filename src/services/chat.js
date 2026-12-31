@@ -3,6 +3,8 @@
 // Senere: kobles direkte mot multiplayer-server (f.eks. Supabase Realtime eller WebSocket)
 // uten å måtte endre resten av spillet.
 
+import { censorText, sanitizeDisplayName } from './moderation.js';
+
 const MAX_CHAT_LENGTH = 80;
 const listeners = new Set();
 
@@ -29,20 +31,22 @@ export async function sendChatMessage({
   if (inMinigame) {
     return {
       ok: false,
-      reason: 'Chatten er bare åpen i det offentlige rommet.',
+      reason: 'Chatten er bare åpen i byen og under looting.',
     };
   }
 
-  const cleanText = String(text || '').trim().slice(0, MAX_CHAT_LENGTH);
-  if (!cleanText) {
+  const rawText = String(text || '').trim().slice(0, MAX_CHAT_LENGTH);
+  if (!rawText) {
     return { ok: false, empty: true };
   }
+
+  const filtered = censorText(rawText);
 
   const message = {
     id: `local-${Date.now()}`,
     playerId,
-    displayName,
-    text: cleanText,
+    displayName: sanitizeDisplayName(displayName, 'Gjest'),
+    text: filtered.text,
     zoneId,
     sentAt: new Date().toISOString(),
   };
@@ -51,5 +55,10 @@ export async function sendChatMessage({
     listener(message);
   }
 
-  return { ok: true, message };
+  return {
+    ok: true,
+    message,
+    censored: filtered.censored,
+    privacyMasked: filtered.privacyMasked,
+  };
 }

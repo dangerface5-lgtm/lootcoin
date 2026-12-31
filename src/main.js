@@ -54,6 +54,7 @@ import { createWorld3D } from './game/world3d.js';
 import { GATES, LOOT_PORTALS, SURPRISE_SPOTS, getPortalByDistrict, getZoneById } from './game/worldConfig.js';
 import { createAudioEngine } from './services/audio.js';
 import { sendChatMessage, subscribeToChat } from './services/chat.js';
+import { censorText, sanitizeDisplayName } from './services/moderation.js';
 import {
   SERVER_REGIONS,
   broadcastChatMessage,
@@ -2620,6 +2621,10 @@ async function submitChat() {
 
   if (!result.ok && !result.empty && result.reason) {
     setStatus(result.reason);
+  } else if (result.privacyMasked) {
+    setStatus('For å beskytte barn ble telefonnummer/e-post skjult i chatten.');
+  } else if (result.censored) {
+    setStatus('Hold en hyggelig tone! Noen ord ble skjult for å holde spillet barnevennlig.');
   }
 }
 
@@ -2689,9 +2694,10 @@ function renderPlayersList() {
 
     const title = document.createElement('div');
     title.className = 'trade-title';
+    const safeDisplayName = sanitizeDisplayName(p.displayName, 'Spiller');
     title.textContent = p.isSelf
-      ? `🟢 ${p.displayName} (deg)`
-      : `🟢 ${p.displayName || 'Spiller'}`;
+      ? `🟢 ${safeDisplayName} (deg)`
+      : `🟢 ${safeDisplayName}`;
 
     const detail = document.createElement('div');
     detail.className = 'trade-detail';
@@ -2767,15 +2773,20 @@ async function startMultiplayerConnection() {
     playerId: sessionPlayerId,
     serverRoom: room,
     onPlayersChange: (players) => {
-      remotePlayersList = players;
-      world.syncRemotePlayers(players);
+      remotePlayersList = players.map((p) => ({
+        ...p,
+        displayName: sanitizeDisplayName(p.displayName, 'Spiller'),
+      }));
+      world.syncRemotePlayers(remotePlayersList);
       if (playersModalOpen) renderPlayersList();
     },
     onChatMessage: (message) => {
       if (!message || !message.text) return;
-      addChatFeedMessage(message.displayName || 'Spiller', message.text, false);
+      const safeName = sanitizeDisplayName(message.displayName, 'Spiller');
+      const safeText = censorText(message.text).text;
+      addChatFeedMessage(safeName, safeText, false);
       if (isOnProperty || activeRealm) return;
-      world.showRemoteChatBubble(message.playerId, message.text, 6);
+      world.showRemoteChatBubble(message.playerId, safeText, 6);
     },
     onStatusChange: (info) => {
       updateMultiplayerStatusUI(info);
@@ -4094,7 +4105,7 @@ if (serverSelectEl) {
 
 if (playerNameInputEl) {
   playerNameInputEl.addEventListener('change', async () => {
-    const clean = playerNameInputEl.value.trim().slice(0, 16) || 'Gjest';
+    const clean = sanitizeDisplayName(playerNameInputEl.value, 'Gjest');
     state.player.displayName = clean;
     playerNameInputEl.value = clean;
     await savePlayer(state.player);
