@@ -21,7 +21,7 @@ Endringer her lagres i skyen uten at du trenger PC.
 
 ## Planlagt videre
 - [ ] **Supabase & innlogging:** lagre fremgang i skyen så PC og mobil deler samme konto
-- [ ] **Engelsk oversettelse:** oversette de nyeste NPC-, kasino-, kjæledyr- og feiringstekstene
+- [x] **Engelsk oversettelse:** oversatt kasino, NPC-oppdrag, portaler, kjæledyr-feiring, loot-feiring, fiske-feiring og mobilknapper (`i18n.js`)
 - [ ] **LootCoin (LT) & reklame (klargjøring):** egen tabell/balanse-skisse og reklameplass (uten ekte penger/krypto før senere)
 - [ ] **Multiplayer:** se andre spillere i byen og chatte i felles offentlig rom
 - [ ] *(Skriv nye ideer rett under her fra mobilen!)*

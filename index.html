@@ -9,7 +9,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./assets/images/icon.svg" type="image/svg+xml" />
     <title>LootCoin</title>
-    <link rel="stylesheet" href="./src/styles.css?v=5" />
+    <link rel="stylesheet" href="./src/styles.css?v=6" />
   </head>
   <body>
     <div class="game-shell">
@@ -183,24 +183,24 @@
         <div class="market-dialog casino-dialog">
           <div class="market-header">
             <div>
-              <h2 id="casino-title">🎰 Gullkasinoet</h2>
-              <p class="market-subtitle casino-subtitle">Kun spillmynter · Husk: huset vinner alltid!</p>
+              <h2 id="casino-title" data-i18n="casinoTitle">🎰 Gullkasinoet</h2>
+              <p class="market-subtitle casino-subtitle" data-i18n="casinoSubtitle">Kun spillmynter · Husk: huset vinner alltid!</p>
             </div>
             <button id="close-casino-btn" type="button" class="close-btn" data-i18n="close">Lukk</button>
           </div>
 
           <div class="casino-stats">
-            <span>🪙 Dine mynter: <strong id="casino-coins">0</strong></span>
-            <span>🏦 Husets profitt: <strong id="casino-house-profit">0</strong></span>
+            <span>🪙 <span data-i18n="casinoCoinsLabel">Dine mynter:</span> <strong id="casino-coins">0</strong></span>
+            <span>🏦 <span data-i18n="casinoHouseProfitLabel">Husets profitt:</span> <strong id="casino-house-profit">0</strong></span>
           </div>
 
           <div class="casino-tabs">
-            <button id="casino-tab-slots" type="button" class="choice-btn is-active">🎰 Spilleautomat</button>
-            <button id="casino-tab-coin" type="button" class="choice-btn">🪙 Myntkast</button>
+            <button id="casino-tab-slots" type="button" class="choice-btn is-active" data-i18n="casinoTabSlots">🎰 Spilleautomat</button>
+            <button id="casino-tab-coin" type="button" class="choice-btn" data-i18n="casinoTabCoin">🪙 Myntkast</button>
           </div>
 
           <div class="casino-bet-row">
-            <span class="casino-label">Innsats:</span>
+            <span class="casino-label" data-i18n="casinoBetLabel">Innsats:</span>
             <div id="casino-bets" class="choice-row"></div>
           </div>
 
@@ -210,16 +210,16 @@
               <div id="slot-reel-1" class="slot-reel">💎</div>
               <div id="slot-reel-2" class="slot-reel">👑</div>
             </div>
-            <p class="casino-odds">3× 👑 = 10× · 3× 💎 = 5× · 3× andre = 2,5× · 2 like = innsatsen tilbake</p>
+            <p class="casino-odds" data-i18n="casinoSlotOdds">3× 👑 = 10× · 3× 💎 = 5× · 3× andre = 2,5× · 2 like = innsatsen tilbake</p>
           </div>
 
           <div id="casino-coin-view" class="casino-stage" hidden>
             <div id="casino-coin-face" class="casino-coin-face">🪙</div>
             <div class="choice-row" style="justify-content: center;">
-              <button id="casino-pick-heads" type="button" class="choice-btn is-active">Krone</button>
-              <button id="casino-pick-tails" type="button" class="choice-btn">Mynt</button>
+              <button id="casino-pick-heads" type="button" class="choice-btn is-active" data-i18n="casinoHeads">Krone</button>
+              <button id="casino-pick-tails" type="button" class="choice-btn" data-i18n="casinoTails">Mynt</button>
             </div>
-            <p class="casino-odds">Riktig gjett gir 2× innsatsen (huset har 58 % fordel!)</p>
+            <p class="casino-odds" data-i18n="casinoCoinOdds">Riktig gjett gir 2× innsatsen (huset har 58 % fordel!)</p>
           </div>
 
           <p id="casino-result" class="casino-result">Velg innsats og trykk Enter for å prøve lykken!</p>
@@ -403,8 +403,8 @@
 
       <!-- Berøringsknapper for mobil (kun synlig på touch-skjerm / liten skjerm) -->
       <div id="mobile-controls" class="mobile-controls" aria-label="Mobilkontroller">
-        <button id="mobile-chat-btn" type="button" class="mobile-chat-btn" aria-label="Chat">Chat</button>
-        <button id="mobile-action-btn" type="button" class="mobile-action-btn" aria-label="Handling">Handl</button>
+        <button id="mobile-chat-btn" type="button" class="mobile-chat-btn" aria-label="Chat" data-i18n="mobileChatBtn">Chat</button>
+        <button id="mobile-action-btn" type="button" class="mobile-action-btn" aria-label="Handling" data-i18n="mobileActionBtn">Handl</button>
       </div>
 
       <!-- Bunnlinje: minigame, tid, poeng og enkle tastaturtips -->
@@ -439,6 +439,6 @@
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=5"></script>
+    <script type="module" src="./src/main.js?v=6"></script>
   </body>
 </html>
