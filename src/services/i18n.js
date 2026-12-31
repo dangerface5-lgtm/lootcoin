@@ -46,7 +46,7 @@ export const TRANSLATIONS = {
     collectedLabel: 'Samlet',
     readyGoHome: 'Klar! Gå til din eiendom ({cost})',
     startHint: 'Trykk Space for å starte vannsklie eller Enter for chat',
-    controlsHint: 'Piltaster: gå · Space: vannsklie / marked / fiske · Enter: chat (utenfor egen tomt)',
+    controlsHint: 'Piltaster: gå · Space / Enter: handling, byttehandler, kjøpesenter, fiske · Enter: chat',
     chatPlaceholder: 'Skriv melding og trykk Enter...',
     chatSend: 'Send',
 
@@ -76,7 +76,7 @@ export const TRANSLATIONS = {
     volumeLabel: 'Volum',
     controlsTitle: 'Kontroller',
     ctrlArrows: 'Piltaster: gå i byen · styre, hoppe og dukke i vannsklien',
-    ctrlSpace: 'Space: samle, starte runde, åpne marked, fiske eller hoppe',
+    ctrlSpace: 'Space: samle, starte runde, åpne byttehandler/kjøpesenter, fiske eller hoppe',
     ctrlEnter: 'Enter: chatboble i offentlig område',
     ctrlEsc: 'Esc: lukk vindu',
     customizeCharacter: 'Tilpass karakter',
@@ -340,7 +340,7 @@ export const TRANSLATIONS = {
     collectedLabel: 'Collected',
     readyGoHome: 'Ready! Go to your property ({cost})',
     startHint: 'Press Space to start the water slide or Enter to chat',
-    controlsHint: 'Arrow keys: walk · Space: slide / market / fish · Enter: chat (public areas)',
+    controlsHint: 'Arrow keys: walk · Space / Enter: interact, trading post, mall, fish · Enter: chat',
     chatPlaceholder: 'Type a message and press Enter...',
     chatSend: 'Send',
 

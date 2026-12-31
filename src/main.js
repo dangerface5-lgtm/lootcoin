@@ -43,7 +43,7 @@ import {
   getEquippedSpeedMultiplier,
   getPetBonus,
 } from './game/shopConfig.js';
-import { createMinimap } from './game/minimap.js?v=26';
+import { createMinimap } from './game/minimap.js?v=28';
 import { createSlide3D } from './game/slide3d.js?v=23';
 import {
   createInitialState,
@@ -52,8 +52,8 @@ import {
   getUpgradeButtonLabel,
   getUpgradeCost,
 } from './game/state.js?v=23';
-import { createWorld3D } from './game/world3d.js?v=26';
-import { GATES, ISLAND_UNLOCK, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=26';
+import { createWorld3D } from './game/world3d.js?v=28';
+import { GATES, ISLAND_UNLOCK, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=28';
 import { clearAdminLog, getAdminLog, recordAdminPlayerSeen } from './services/adminLog.js?v=24';
 import { createAudioEngine } from './services/audio.js?v=20';
 import { sendChatMessage, subscribeToChat } from './services/chat.js?v=20';
@@ -69,7 +69,7 @@ import {
   getLanguagePreference,
   setLanguagePreference,
   t,
-} from './services/i18n.js?v=26';
+} from './services/i18n.js?v=28';
 import {
   getBuildings,
   getEntitlements,

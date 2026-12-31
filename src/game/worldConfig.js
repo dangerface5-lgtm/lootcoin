@@ -267,7 +267,7 @@ export const ZONES = [
   {
     id: 'village',
     name: 'Landsbyen',
-    description: 'Stor by med kvartaler, rådhus, park og marked',
+    description: 'Ryddig by med torg, rådhus, kjøpesenter, byttehandler og park',
     requiredCabinLevel: 2,
     bounds: { minX: 10, maxX: 66, minZ: -22, maxZ: 24 },
     mapColor: '#88bf69',
@@ -320,22 +320,22 @@ export const ROADS = [
 
 // Tydelige skilt for bydeler og landemerker
 export const TOWN_SIGNS = [
-  { x: 28.5, y: 3.85, z: 6.8, text: 'Markedstorget', color: '#2f7d4d' },
+  { x: 28.5, y: 4.1, z: 8.6, text: 'Sentrum', color: '#2f7d4d' },
   { x: 28.5, y: 4.5, z: -14.8, text: 'Rådhuset', color: '#3b638f' },
-  { x: 52.0, y: 3.3, z: 11.6, text: 'Byparken', color: '#3d8f51' },
-  { x: 52.0, y: 3.5, z: -1.6, text: 'Østbyen', color: '#b86b21' },
+  { x: 52.0, y: 3.3, z: 11.8, text: 'Byparken', color: '#3d8f51' },
+  { x: 52.0, y: 3.6, z: -2.0, text: 'Østbyen', color: '#b86b21' },
 ];
 
 // Varierte hus og bygårder i ryddige kvartaler (samme liste styrer 3D, kollisjon og kart)
 export const VILLAGE_HOUSES = [
-  // Vest-kvartal
-  { x: 20.5, z: -15.6, wall: 0xf5e2c4, roof: 0xc8553d, rot: 0, size: 'large' },
-  { x: 20.5, z: -4.2, wall: 0xf7efd2, roof: 0x5c8f59, rot: 0, size: 'normal' },
-  { x: 20.5, z: 7.8, wall: 0xd8e8f2, roof: 0x3b638f, rot: Math.PI, size: 'normal' },
-  { x: 20.5, z: 18.6, wall: 0xf2d9d0, roof: 0xb5594a, rot: Math.PI, size: 'large' },
-  // Midt-kvartal (ved Rådhusgata)
-  { x: 36.8, z: -15.6, wall: 0xd8e8f2, roof: 0x3b638f, rot: 0, size: 'large' },
-  { x: 36.8, z: -4.2, wall: 0xf2d9d0, roof: 0xb5594a, rot: 0, size: 'large' },
+  // Vest-kvartal (romslig avstand til Sentrum og Kasino!)
+  { x: 18.2, z: -15.6, wall: 0xf5e2c4, roof: 0xc8553d, rot: 0, size: 'large' },
+  { x: 17.8, z: -4.2, wall: 0xf7efd2, roof: 0x5c8f59, rot: 0, size: 'normal' },
+  { x: 18.8, z: 7.8, wall: 0xd8e8f2, roof: 0x3b638f, rot: Math.PI, size: 'normal' },
+  { x: 19.6, z: 18.6, wall: 0xf2d9d0, roof: 0xb5594a, rot: Math.PI, size: 'large' },
+  // Midt-kvartal (ryddig plass rundt Rådhusgata, Kjøpesenter & Spillhallen!)
+  { x: 39.2, z: -15.6, wall: 0xd8e8f2, roof: 0x3b638f, rot: 0, size: 'large' },
+  { x: 40.2, z: -4.2, wall: 0xf2d9d0, roof: 0xb5594a, rot: 0, size: 'large' },
   { x: 36.8, z: 7.8, wall: 0xf9e5b4, roof: 0xc46b3b, rot: Math.PI, size: 'normal' },
   { x: 36.8, z: 18.6, wall: 0xdbeedb, roof: 0x487a52, rot: Math.PI, size: 'large' },
   // Østbyen-kvartal (nord for Byparken)

@@ -2207,6 +2207,20 @@ body.is-mobile .controls-hint {
   z-index: 47;
 }
 
+/* Hindre at minikartet overlapper knapper på mellomsmal skjerm (~760–1100px) */
+@media (max-width: 1120px) and (min-width: 641px) {
+  .minimap-card {
+    width: 178px;
+    padding: 6px;
+    right: 10px;
+    bottom: 86px;
+  }
+
+  .hud-bottom {
+    padding-bottom: 10px;
+  }
+}
+
 .mall-near-pill {
   background: #ede9fe;
   color: #5b21b6;

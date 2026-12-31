@@ -2140,18 +2140,20 @@ export function createWorld3D(container) {
   ferryBoat.position.set(FERRY_DOCK_MAINLAND_X, -0.32, 2.0);
   overworldGroup.add(ferryBoat);
 
-  // Flere pynteboder rundt det store torget
-  const stallWest = createMarketStall(0xd96b52, Math.PI / 2);
-  stallWest.position.set(23.5, 0, 2.0);
-  overworldGroup.add(stallWest);
-
-  const stallEast = createMarketStall(0x3b7fd1, -Math.PI / 2);
-  stallEast.position.set(33.5, 0, 2.0);
-  overworldGroup.add(stallEast);
-
-  const stallSouth = createMarketStall(0xe8a23a, Math.PI);
-  stallSouth.position.set(28.5, 0, 6.2);
-  overworldGroup.add(stallSouth);
+  // Ryddig, åpent Sentrumstorg rundt fontenen (ingen boder som blokkerer Kjøpesenteret eller Byttehandler!)
+  const plazaRing = new THREE.Mesh(
+    new THREE.RingGeometry(2.15, 2.55, 32),
+    new THREE.MeshBasicMaterial({
+      color: 0xd6cfc0,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+    })
+  );
+  plazaRing.rotation.x = -Math.PI / 2;
+  plazaRing.position.set(FOUNTAIN_POS.x, 0.05, FOUNTAIN_POS.z);
+  overworldGroup.add(plazaRing);
 
   const fountain = createFountain();
   fountain.position.set(FOUNTAIN_POS.x, 0, FOUNTAIN_POS.z);
@@ -2326,10 +2328,10 @@ export function createWorld3D(container) {
     overworldGroup.add(s);
   }
 
-  // Benker på torget og i Byparken
+  // Benker symmetrisk på sørsiden av Sentrumstorget og rundt parkdammen
   for (const [bx, bz, rot] of [
-    [24.4, 5.4, Math.PI / 4],
-    [32.6, 5.4, -Math.PI / 4],
+    [24.2, 6.2, Math.PI / 6],
+    [32.8, 6.2, -Math.PI / 6],
     [47.8, 5.6, Math.PI / 3],
     [56.2, 5.6, -Math.PI / 3],
     [47.8, 10.2, Math.PI / 1.5],
