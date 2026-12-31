@@ -53,7 +53,7 @@ import {
 } from './game/state.js?v=23';
 import { createWorld3D } from './game/world3d.js?v=23';
 import { GATES, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=23';
-import { clearAdminLog, getAdminLog, recordAdminPlayerSeen } from './services/adminLog.js?v=23';
+import { clearAdminLog, getAdminLog, recordAdminPlayerSeen } from './services/adminLog.js?v=24';
 import { createAudioEngine } from './services/audio.js?v=20';
 import { sendChatMessage, subscribeToChat } from './services/chat.js?v=20';
 import { censorText, sanitizeDisplayName } from './services/moderation.js?v=20';
@@ -168,6 +168,7 @@ const arcadeResultEl = document.getElementById('arcade-result');
 const adminModalEl = document.getElementById('admin-modal');
 const closeAdminBtn = document.getElementById('close-admin-btn');
 const adminStatsEl = document.getElementById('admin-stats');
+const adminAudienceEl = document.getElementById('admin-audience');
 const adminSearchEl = document.getElementById('admin-search');
 const adminExportBtn = document.getElementById('admin-export-btn');
 const adminClearBtn = document.getElementById('admin-clear-btn');
@@ -176,6 +177,8 @@ const musicToggleEl = document.getElementById('music-toggle');
 const languageSelectEl = document.getElementById('language-select');
 const serverSelectEl = document.getElementById('server-select');
 const playerNameInputEl = document.getElementById('player-name-input');
+const playerAgeSelectEl = document.getElementById('player-age-select');
+const playerCountrySelectEl = document.getElementById('player-country-select');
 const mpStatusTextEl = document.getElementById('mp-status-text');
 const onlinePillBtn = document.getElementById('online-pill-btn');
 const onlineCountEl = document.getElementById('online-count');
@@ -2387,6 +2390,44 @@ function formatClock(iso) {
   }
 }
 
+const AGE_GROUP_LABELS = {
+  ukjent: 'Ikke valgt',
+  under13: '👶 Under 13',
+  '13-17': '🧒 13–17',
+  '18-24': '18–24',
+  '25-34': '25–34',
+  '35-49': '35–49',
+  '50+': '50+',
+};
+
+function detectRoughCountry() {
+  const pref = state.player.countryPref || 'auto';
+  if (pref && pref !== 'auto') return pref;
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    if (tz.includes('Oslo')) return 'Norge';
+    if (tz.includes('Stockholm')) return 'Sverige';
+    if (tz.includes('Copenhagen')) return 'Danmark';
+    if (tz.includes('London')) return 'Storbritannia';
+    if (tz.includes('Berlin')) return 'Tyskland';
+    if (tz.includes('America/')) return 'USA';
+  } catch {
+    // Fallback til språk
+  }
+  const lang = String(navigator.language || '').toLowerCase();
+  if (lang.startsWith('nb') || lang.startsWith('nn') || lang.startsWith('no')) return 'Norge';
+  if (lang.startsWith('sv')) return 'Sverige';
+  if (lang.startsWith('da')) return 'Danmark';
+  if (lang.startsWith('de')) return 'Tyskland';
+  if (lang.startsWith('en-gb')) return 'Storbritannia';
+  if (lang.startsWith('en-us')) return 'USA';
+  return 'Annet';
+}
+
+function getAgeGroupLabel(code) {
+  return AGE_GROUP_LABELS[code] || AGE_GROUP_LABELS.ukjent;
+}
+
 function recordLocalAndRemoteAdminStats() {
   const now = Date.now();
   if (now - lastAdminRecordAt < 4000) return;
@@ -2403,6 +2444,8 @@ function recordLocalAndRemoteAdminStats() {
     playerId: sessionPlayerId,
     displayName: sanitizeDisplayName(state.player.displayName, 'Gjest'),
     serverRoom: state.player.serverRoom || 'no-1',
+    country: detectRoughCountry(),
+    ageGroup: state.player.ageGroup || 'ukjent',
     locationLabel: meLoc,
     level: state.player.level ?? 1,
     cabinLevel: getCabin().level,
@@ -2414,6 +2457,8 @@ function recordLocalAndRemoteAdminStats() {
       playerId: rp.playerId,
       displayName: sanitizeDisplayName(rp.displayName, 'Spiller'),
       serverRoom: state.player.serverRoom || 'no-1',
+      country: rp.country || 'Ukjent',
+      ageGroup: rp.ageGroup || 'ukjent',
       locationLabel: describePlayerLocation(rp),
       level: rp.level ?? 1,
       cabinLevel: rp.cabinLevel ?? 1,
@@ -2444,6 +2489,63 @@ function renderAdminPanel() {
     sp.textContent = label;
     box.append(s, sp);
     adminStatsEl.appendChild(box);
+  }
+
+  // Reklame- og målgruppeoversikt (aldersgrupper + land/lokasjon)
+  if (adminAudienceEl) {
+    adminAudienceEl.innerHTML = '';
+    const total = Math.max(1, entries.length);
+    const ageCounts = {};
+    const countryCounts = {};
+    for (const e of entries) {
+      const ag = e.ageGroup || 'ukjent';
+      ageCounts[ag] = (ageCounts[ag] || 0) + 1;
+      const co = e.country || 'Ukjent';
+      countryCounts[co] = (countryCounts[co] || 0) + 1;
+    }
+
+    const buildAudienceCard = (titleText, countsObj, labelFn, markKids = false) => {
+      const box = document.createElement('div');
+      box.className = 'admin-audience-box';
+      const h3 = document.createElement('h3');
+      h3.textContent = titleText;
+      box.appendChild(h3);
+
+      const sorted = Object.entries(countsObj).sort((a, b) => b[1] - a[1]);
+      if (sorted.length === 0) {
+        const empty = document.createElement('div');
+        empty.textContent = 'Ingen data ennå';
+        box.appendChild(empty);
+      } else {
+        for (const [key, count] of sorted) {
+          const pct = Math.round((count / total) * 100);
+          const row = document.createElement('div');
+          row.className = 'admin-bar-row';
+          const lbl = document.createElement('span');
+          lbl.textContent = labelFn(key);
+          lbl.style.minWidth = '86px';
+          const track = document.createElement('div');
+          track.className = 'admin-bar-track';
+          const fill = document.createElement('div');
+          fill.className =
+            markKids && (key === 'under13' || key === '13-17')
+              ? 'admin-bar-fill is-kids'
+              : 'admin-bar-fill';
+          fill.style.width = `${Math.max(6, pct)}%`;
+          track.appendChild(fill);
+          const val = document.createElement('strong');
+          val.textContent = `${count} (${pct}%)`;
+          row.append(lbl, track, val);
+          box.appendChild(row);
+        }
+      }
+      return box;
+    };
+
+    adminAudienceEl.append(
+      buildAudienceCard('🎯 Aldersgrupper (grønn = barnetrygg reklame)', ageCounts, getAgeGroupLabel, true),
+      buildAudienceCard('🌍 Land / lokasjon', countryCounts, (k) => k, false)
+    );
   }
 
   const filtered = entries.filter((e) => {
@@ -2477,7 +2579,7 @@ function renderAdminPanel() {
 
     const meta1 = document.createElement('div');
     meta1.className = 'admin-row-meta';
-    meta1.textContent = `Sted: ${e.locationLabel || '—'} · ID: ${e.playerId}`;
+    meta1.textContent = `🌍 ${e.country || 'Ukjent'} · 🎂 ${getAgeGroupLabel(e.ageGroup)} · Sted: ${e.locationLabel || '—'}`;
 
     const meta2 = document.createElement('div');
     meta2.className = 'admin-row-meta';
@@ -3348,6 +3450,8 @@ async function startMultiplayerConnection() {
   const room = state.player.serverRoom || 'no-1';
   if (serverSelectEl) serverSelectEl.value = room;
   if (playerNameInputEl) playerNameInputEl.value = state.player.displayName || '';
+  if (playerAgeSelectEl) playerAgeSelectEl.value = state.player.ageGroup || 'ukjent';
+  if (playerCountrySelectEl) playerCountrySelectEl.value = state.player.countryPref || 'auto';
   await connectMultiplayer({
     playerId: sessionPlayerId,
     serverRoom: room,
@@ -3951,6 +4055,8 @@ function updateHudLoop() {
     level: state.player.level ?? 1,
     cabinLevel: getCabin().level,
     coins: state.player.coins ?? 0,
+    country: detectRoughCountry(),
+    ageGroup: state.player.ageGroup || 'ukjent',
     appearance: state.player.appearance,
     equipped: getEquipped(),
   });
@@ -5012,6 +5118,22 @@ if (playerNameInputEl) {
     state.player.displayName = clean;
     playerNameInputEl.value = clean;
     await savePlayer(state.player);
+  });
+}
+
+if (playerAgeSelectEl) {
+  playerAgeSelectEl.addEventListener('change', async () => {
+    state.player.ageGroup = playerAgeSelectEl.value || 'ukjent';
+    await savePlayer(state.player);
+    if (adminOpen) renderAdminPanel();
+  });
+}
+
+if (playerCountrySelectEl) {
+  playerCountrySelectEl.addEventListener('change', async () => {
+    state.player.countryPref = playerCountrySelectEl.value || 'auto';
+    await savePlayer(state.player);
+    if (adminOpen) renderAdminPanel();
   });
 }
 

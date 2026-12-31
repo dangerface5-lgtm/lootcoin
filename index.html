@@ -9,7 +9,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./assets/images/icon.svg" type="image/svg+xml" />
     <title>LootCoin</title>
-    <link rel="stylesheet" href="./src/styles.css?v=23" />
+    <link rel="stylesheet" href="./src/styles.css?v=24" />
   </head>
   <body>
     <div class="game-shell">
@@ -149,6 +149,33 @@
               <input id="player-name-input" type="text" maxlength="16" class="lang-select" placeholder="Gjest" />
             </label>
 
+            <label class="setting-row" for="player-age-select">
+              <span>Aldersgruppe (valgfritt)</span>
+              <select id="player-age-select" class="lang-select">
+                <option value="ukjent">Ikke valgt</option>
+                <option value="under13">Under 13 år</option>
+                <option value="13-17">13–17 år</option>
+                <option value="18-24">18–24 år</option>
+                <option value="25-34">25–34 år</option>
+                <option value="35-49">35–49 år</option>
+                <option value="50+">50+ år</option>
+              </select>
+            </label>
+
+            <label class="setting-row" for="player-country-select">
+              <span>Land / lokasjon</span>
+              <select id="player-country-select" class="lang-select">
+                <option value="auto">Automatisk</option>
+                <option value="Norge">🇳🇴 Norge</option>
+                <option value="Sverige">🇸🇪 Sverige</option>
+                <option value="Danmark">🇩🇰 Danmark</option>
+                <option value="Storbritannia">🇬🇧 Storbritannia</option>
+                <option value="Tyskland">🇩🇪 Tyskland</option>
+                <option value="USA">🇺🇸 USA</option>
+                <option value="Annet">🌍 Annet</option>
+              </select>
+            </label>
+
             <div id="mp-status-text" class="trade-detail" style="font-size: 0.78rem;"></div>
 
             <label class="setting-row" for="music-toggle">
@@ -267,6 +294,8 @@
 
           <div id="admin-stats" class="admin-stats"></div>
 
+          <div id="admin-audience" class="admin-audience"></div>
+
           <div class="admin-toolbar">
             <input id="admin-search" type="text" class="lang-select admin-search" placeholder="Søk etter navn eller server..." />
             <button id="admin-export-btn" type="button" class="secondary-btn">Eksporter JSON</button>
@@ -274,8 +303,9 @@
           </div>
 
           <p class="admin-note">
-            ℹ️ <strong>Om IP og sikkerhet:</strong> Nettleseren lagrer navn, nivå, mynter, server og klokkeslett lokalt.
-            Ekte IP-logging og låst admin-tilgang for alle spillere krever <strong>Supabase Auth (admin-rolle) + Edge Function</strong> (skisse ligger i <code>supabase_schema.sql</code>) og personvernerklæring (GDPR).
+            ℹ️ <strong>Om IP, alder, lokasjon &amp; reklame:</strong> Grov lokasjon (land) og frivillig aldersgruppe vises her for fremtidig reklameplanlegging.
+            Husk at målrettet reklame krever <strong>samtykke (GDPR)</strong>, og barn/unge skal bare få <strong>barnetrygg, ikke-personlig reklame</strong>.
+            Ekte IP-logging og låst admin-tilgang krever <strong>Supabase Auth + Edge Function</strong> (se <code>supabase_schema.sql</code>).
           </p>
 
           <div id="admin-table-wrap" class="admin-table-wrap"></div>
@@ -588,6 +618,6 @@
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=23"></script>
+    <script type="module" src="./src/main.js?v=24"></script>
   </body>
 </html>

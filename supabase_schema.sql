@@ -84,6 +84,9 @@ CREATE TABLE admin_player_logs (
   player_id text NOT NULL,
   display_name text,
   server_room text NOT NULL DEFAULT 'no-1',
+  country text, -- Grov lokasjon (land), aldri eksakt GPS-adresse
+  age_group text, -- Aldersgruppe (f.eks. under13, 13-17, 18-24, 25-34, 35-49, 50+)
+  ad_consent boolean NOT NULL DEFAULT false, -- Samtykke for tilpasset reklame (GDPR)
   location_label text,
   level integer NOT NULL DEFAULT 1,
   cabin_level integer NOT NULL DEFAULT 1,
