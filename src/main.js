@@ -71,16 +71,25 @@ import {
   t,
 } from './services/i18n.js?v=28';
 import {
+  getAuthUser,
   getBuildings,
+  getCloudSyncStatus,
   getEntitlements,
   getInventory,
   getPlayer,
   grantEntitlement,
+  initAuthSession,
+  pullCloudSave,
+  pushCloudSaveNow,
   recordMinigameScore,
   saveBuilding,
   savePlayer,
+  signInWithEmail,
+  signOutUser,
+  signUpWithEmail,
+  subscribeToSyncStatus,
   upsertInventoryItem,
-} from './services/db.js';
+} from './services/db.js?v=29';
 
 const ROUND_SECONDS = 20;
 const LOOT_SECONDS = 55;
@@ -157,6 +166,29 @@ const menuModalEl = document.getElementById('menu-modal');
 const closeMenuBtn = document.getElementById('close-menu-btn');
 const resumeGameBtn = document.getElementById('resume-game-btn');
 const menuCharacterBtn = document.getElementById('menu-character-btn');
+const menuAuthBtn = document.getElementById('menu-auth-btn');
+const accountPillBtn = document.getElementById('account-pill-btn');
+const authModalEl = document.getElementById('auth-modal');
+const closeAuthBtn = document.getElementById('close-auth-btn');
+const authSignedOutViewEl = document.getElementById('auth-signed-out-view');
+const authSignedInViewEl = document.getElementById('auth-signed-in-view');
+const authTabLoginBtn = document.getElementById('auth-tab-login');
+const authTabSignupBtn = document.getElementById('auth-tab-signup');
+const authFormEl = document.getElementById('auth-form');
+const authNameWrapEl = document.getElementById('auth-name-wrap');
+const authNameInputEl = document.getElementById('auth-name-input');
+const authEmailInputEl = document.getElementById('auth-email-input');
+const authPasswordInputEl = document.getElementById('auth-password-input');
+const authSubmitBtn = document.getElementById('auth-submit-btn');
+const authGuestNoteEl = document.getElementById('auth-guest-note');
+const authSyncBoxEl = document.getElementById('auth-sync-box');
+const authUserEmailEl = document.getElementById('auth-user-email');
+const authSyncTextEl = document.getElementById('auth-sync-text');
+const authSyncTimeEl = document.getElementById('auth-sync-time');
+const authPullBtn = document.getElementById('auth-pull-btn');
+const authPushBtn = document.getElementById('auth-push-btn');
+const authLogoutBtn = document.getElementById('auth-logout-btn');
+const authFeedbackEl = document.getElementById('auth-feedback');
 const menuAdminBtn = document.getElementById('menu-admin-btn');
 const arcadeModalEl = document.getElementById('arcade-modal');
 const closeArcadeBtn = document.getElementById('close-arcade-btn');
@@ -374,6 +406,9 @@ let questsOpen = false;
 let characterOpen = false;
 let decorOpen = false;
 let menuOpen = false;
+let authOpen = false;
+let authMode = 'login'; // 'login' | 'signup'
+let authBusy = false;
 let confirmSlideOpen = false;
 let confirmExitLootOpen = false;
 let petModalOpen = false;
@@ -3663,7 +3698,7 @@ function openChat() {
     setStatus('Chatten er bare åpen i byen og under looting.');
     return;
   }
-  if (marketOpen || gearShopOpen || casinoOpen || arcadeOpen || adminOpen || playersModalOpen || npcOpen || characterOpen || decorOpen || menuOpen || confirmSlideOpen || questsOpen || petModalOpen || ferryOpen || ferryActive || lootSummaryOpen || slideSummaryOpen || fishModalOpen || questNoticeOpen) return;
+  if (marketOpen || gearShopOpen || casinoOpen || arcadeOpen || adminOpen || authOpen || playersModalOpen || npcOpen || characterOpen || decorOpen || menuOpen || confirmSlideOpen || questsOpen || petModalOpen || ferryOpen || ferryActive || lootSummaryOpen || slideSummaryOpen || fishModalOpen || questNoticeOpen) return;
 
   chatOpen = true;
   pressedKeys.clear();
@@ -4049,9 +4084,168 @@ function startCooldown(seconds = COOLDOWN_SECONDS) {
   }, 1000);
 }
 
-// Laster lagret fremgang fra db.js (eller lager en ny gjestespiller)
+function setAuthFeedback(text, kind = 'info') {
+  if (!authFeedbackEl) return;
+  if (!text) {
+    authFeedbackEl.hidden = true;
+    authFeedbackEl.textContent = '';
+    return;
+  }
+  authFeedbackEl.hidden = false;
+  authFeedbackEl.textContent = text;
+  authFeedbackEl.className =
+    kind === 'error'
+      ? 'auth-feedback is-error'
+      : kind === 'ok'
+        ? 'auth-feedback is-ok'
+        : 'auth-feedback';
+}
+
+function updateAccountUI(syncStatus = getCloudSyncStatus()) {
+  if (accountPillBtn) {
+    if (syncStatus.signedIn) {
+      const shortMail = String(syncStatus.email || 'Konto').split('@')[0].slice(0, 12);
+      const icon =
+        syncStatus.status === 'synced'
+          ? '✅'
+          : syncStatus.status === 'syncing'
+            ? '⏳'
+            : '⚠️';
+      accountPillBtn.textContent = `${icon} ${shortMail}`;
+      accountPillBtn.classList.toggle('is-synced', syncStatus.status === 'synced');
+      accountPillBtn.classList.toggle(
+        'is-warn',
+        syncStatus.status === 'setup_needed' || syncStatus.status === 'error'
+      );
+    } else {
+      accountPillBtn.textContent = '☁️ Logg inn';
+      accountPillBtn.classList.remove('is-synced', 'is-warn');
+    }
+  }
+
+  if (authSignedOutViewEl && authSignedInViewEl) {
+    authSignedOutViewEl.hidden = syncStatus.signedIn;
+    authSignedInViewEl.hidden = !syncStatus.signedIn;
+  }
+
+  if (syncStatus.signedIn) {
+    if (authUserEmailEl) authUserEmailEl.textContent = syncStatus.email || 'Innlogget';
+    if (authSyncTextEl) authSyncTextEl.textContent = syncStatus.message || '';
+    if (authSyncTimeEl) {
+      authSyncTimeEl.textContent = syncStatus.lastSyncedAt
+        ? `Sist synkronisert: ${formatClock(syncStatus.lastSyncedAt)}`
+        : '';
+    }
+    if (authSyncBoxEl) {
+      authSyncBoxEl.classList.toggle('is-warn', syncStatus.status === 'setup_needed');
+      authSyncBoxEl.classList.toggle('is-error', syncStatus.status === 'error');
+    }
+  } else {
+    if (authTabLoginBtn) authTabLoginBtn.classList.toggle('is-active', authMode === 'login');
+    if (authTabSignupBtn) authTabSignupBtn.classList.toggle('is-active', authMode === 'signup');
+    if (authNameWrapEl) authNameWrapEl.hidden = authMode !== 'signup';
+    if (authSubmitBtn) {
+      authSubmitBtn.textContent = authBusy
+        ? 'Vent...'
+        : authMode === 'login'
+          ? 'Logg inn'
+          : 'Lag konto & lagre i skyen';
+      authSubmitBtn.disabled = authBusy;
+    }
+    if (authPasswordInputEl) {
+      authPasswordInputEl.autocomplete = authMode === 'login' ? 'current-password' : 'new-password';
+    }
+    if (authGuestNoteEl) {
+      authGuestNoteEl.innerHTML =
+        `💾 <strong>Gjestefremgangen din er trygg:</strong> Nivå <strong>${state.player.level ?? 1}</strong> · ` +
+        `<strong>${state.player.coins ?? 0}</strong> mynter · bolignivå <strong>${getCabin().level}</strong> — lagres i skyen så snart du oppretter konto!`;
+    }
+  }
+}
+
+function openAuthModal(defaultMode = 'login') {
+  if (menuOpen) closeMenuModal();
+  if (questsOpen) closeQuestsModal();
+  if (characterOpen) closeCharacterModal();
+  if (decorOpen) closeDecorModal();
+  if (marketOpen) closeMarket();
+  if (casinoOpen) closeCasino();
+  if (arcadeOpen) closeArcade();
+  if (adminOpen) closeAdminPanel();
+  if (playersModalOpen) closePlayersModal();
+  if (npcOpen) closeNpcModal();
+  if (chatOpen) closeChat();
+
+  authMode = defaultMode;
+  authOpen = true;
+  pressedKeys.clear();
+  updateMovement();
+  setAuthFeedback('');
+  updateAccountUI();
+  authModalEl.hidden = false;
+  audio.playSfx('click');
+  focusFirstInModal(authModalEl, getAuthUser() ? authPushBtn : authEmailInputEl);
+}
+
+function closeAuthModal() {
+  authOpen = false;
+  authModalEl.hidden = true;
+}
+
+async function applyCloudStoreToGame() {
+  const defaults = createInitialState();
+  const savedPlayer = await getPlayer();
+  const savedInventory = await getInventory();
+  const savedBuildings = await getBuildings();
+  const savedEntitlements = await getEntitlements();
+
+  state = {
+    player: savedPlayer || defaults.player,
+    inventory: {
+      wood: savedInventory.wood ?? defaults.inventory.wood,
+      stone: savedInventory.stone ?? defaults.inventory.stone,
+      copper: savedInventory.copper ?? defaults.inventory.copper,
+    },
+    buildings: savedBuildings.length > 0 ? savedBuildings : defaults.buildings,
+    entitlements: savedEntitlements,
+  };
+  state.player.appearance = normalizeAppearance(state.player.appearance);
+  ensureQuests();
+
+  setLanguagePreference(state.player.language || 'auto');
+  applyStaticTranslations();
+  if (state.player.settings) audio.setSettings(state.player.settings);
+  syncSettingsUI();
+
+  try {
+    world.setPlayerAppearance(state.player.appearance);
+    if (typeof world.setIslandUnlocked === 'function') {
+      world.setIslandUnlocked(hasIslandPass());
+    }
+    syncGearAndPet();
+    syncNpcMarkers();
+    world.setCabinLevel(getCabin().level, false);
+    world.setPropertyDecor(getPropertyDecor());
+    syncSurprises();
+  } catch (err) {
+    console.warn('Feil under synk etter skyhenting:', err);
+  }
+  render();
+  if (playerNameInputEl) playerNameInputEl.value = state.player.displayName || '';
+  if (playerAgeSelectEl) playerAgeSelectEl.value = state.player.ageGroup || 'ukjent';
+  if (playerCountrySelectEl) playerCountrySelectEl.value = state.player.countryPref || 'auto';
+}
+
+subscribeToSyncStatus((status) => updateAccountUI(status));
+
 async function loadGame() {
   const defaults = createInitialState();
+
+  // Sjekk om spilleren allerede er logget inn i Supabase og hent evt. skylagring først!
+  const authUser = await initAuthSession();
+  if (authUser) {
+    await pullCloudSave();
+  }
 
   const savedPlayer = await getPlayer();
   const savedInventory = await getInventory();
@@ -4742,6 +4936,7 @@ function closeExitLootConfirm() {
 function getActiveModalEl() {
   if (confirmExitLootOpen) return confirmExitLootModalEl;
   if (adminOpen) return adminModalEl;
+  if (authOpen) return authModalEl;
   if (arcadeOpen) return arcadeModalEl;
   if (slideSummaryOpen) return slideSummaryModalEl;
   if (questNoticeOpen) return questNoticeModalEl;
@@ -4906,6 +5101,12 @@ window.addEventListener('keydown', (event) => {
   if (event.code === 'Escape' && adminOpen) {
     event.preventDefault();
     closeAdminPanel();
+    return;
+  }
+
+  if (event.code === 'Escape' && authOpen) {
+    event.preventDefault();
+    closeAuthModal();
     return;
   }
 
@@ -5312,7 +5513,7 @@ slideDuckBtn.addEventListener('pointerdown', (event) => {
 
 // Klikk eller trykk direkte på 3D-ressurser, skattekister eller Byttemarkedet
 worldContainer.addEventListener('pointerdown', (event) => {
-  if (marketOpen || gearShopOpen || casinoOpen || arcadeOpen || adminOpen || playersModalOpen || npcOpen || characterOpen || decorOpen || menuOpen || confirmSlideOpen || questsOpen || petModalOpen || ferryOpen || ferryActive || lootSummaryOpen || slideSummaryOpen || fishModalOpen || questNoticeOpen) return;
+  if (marketOpen || gearShopOpen || casinoOpen || arcadeOpen || adminOpen || authOpen || playersModalOpen || npcOpen || characterOpen || decorOpen || menuOpen || confirmSlideOpen || questsOpen || petModalOpen || ferryOpen || ferryActive || lootSummaryOpen || slideSummaryOpen || fishModalOpen || questNoticeOpen) return;
   const result = world.handlePointerClick(event.clientX, event.clientY);
   if (!result) return;
 
@@ -5441,6 +5642,142 @@ if (menuAdminBtn) {
   menuAdminBtn.addEventListener('click', () => {
     menuAdminBtn.blur();
     openAdminPanel();
+  });
+}
+
+if (accountPillBtn) {
+  accountPillBtn.addEventListener('click', () => {
+    accountPillBtn.blur();
+    openAuthModal(getAuthUser() ? 'login' : 'login');
+  });
+}
+
+if (menuAuthBtn) {
+  menuAuthBtn.addEventListener('click', () => {
+    menuAuthBtn.blur();
+    openAuthModal('login');
+  });
+}
+
+if (closeAuthBtn) {
+  closeAuthBtn.addEventListener('click', () => {
+    closeAuthBtn.blur();
+    closeAuthModal();
+  });
+}
+
+if (authModalEl) {
+  authModalEl.addEventListener('click', (event) => {
+    if (event.target === authModalEl) closeAuthModal();
+  });
+}
+
+if (authTabLoginBtn) {
+  authTabLoginBtn.addEventListener('click', () => {
+    authMode = 'login';
+    setAuthFeedback('');
+    updateAccountUI();
+  });
+}
+
+if (authTabSignupBtn) {
+  authTabSignupBtn.addEventListener('click', () => {
+    authMode = 'signup';
+    setAuthFeedback('');
+    updateAccountUI();
+  });
+}
+
+if (authFormEl) {
+  authFormEl.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (authBusy) return;
+    authBusy = true;
+    setAuthFeedback('');
+    updateAccountUI();
+
+    const email = authEmailInputEl.value.trim();
+    const pass = authPasswordInputEl.value;
+
+    if (authMode === 'signup') {
+      const cleanName = sanitizeDisplayName(authNameInputEl.value || state.player.displayName, 'Spiller');
+      state.player.displayName = cleanName;
+      await savePlayer(state.player);
+      const res = await signUpWithEmail(email, pass, cleanName);
+      authBusy = false;
+      if (!res.ok) {
+        setAuthFeedback(res.error, 'error');
+      } else if (res.needsEmailConfirm) {
+        setAuthFeedback(res.message, 'ok');
+      } else {
+        setAuthFeedback('Konto opprettet og fremgangen er lagret i skyen! 🎉', 'ok');
+        setStatus('☁️ Konto opprettet! Fremgangen din synkroniseres nå mellom PC og mobil.');
+        if (playerNameInputEl) playerNameInputEl.value = cleanName;
+      }
+      updateAccountUI();
+      return;
+    }
+
+    const res = await signInWithEmail(email, pass);
+    authBusy = false;
+    if (!res.ok) {
+      setAuthFeedback(res.error, 'error');
+      updateAccountUI();
+      return;
+    }
+
+    const pullRes = await pullCloudSave();
+    if (pullRes.restored) {
+      await applyCloudStoreToGame();
+      setAuthFeedback('Logget inn! Skylagringen din ble lastet inn! ✅', 'ok');
+      setStatus('☁️ Logget inn og hentet fremgangen din fra skyen!');
+    } else if (pullRes.uploadedGuest) {
+      setAuthFeedback('Logget inn! Gjestefremgangen din ble lagret i skyen! 🎉', 'ok');
+      setStatus('☁️ Logget inn! Gjestefremgangen din er nå lagret i skyen.');
+    } else if (pullRes.reason === 'setup_needed') {
+      setAuthFeedback('Logget inn! Kjør SQL-koden i supabase_schema.sql i Supabase SQL Editor for å skru på skylagring.', 'info');
+    } else {
+      setAuthFeedback(pullRes.error || 'Logget inn!', pullRes.ok ? 'ok' : 'error');
+    }
+    updateAccountUI();
+  });
+}
+
+if (authPullBtn) {
+  authPullBtn.addEventListener('click', async () => {
+    const res = await pullCloudSave();
+    if (res.restored) {
+      await applyCloudStoreToGame();
+      setAuthFeedback('Hentet nyeste lagring fra skyen! ✅', 'ok');
+    } else if (res.reason === 'setup_needed') {
+      setAuthFeedback('Kjør supabase_schema.sql i Supabase SQL Editor først.', 'info');
+    } else {
+      setAuthFeedback(res.error || 'Ingen ny lagring å hente.', res.ok ? 'ok' : 'error');
+    }
+    updateAccountUI();
+  });
+}
+
+if (authPushBtn) {
+  authPushBtn.addEventListener('click', async () => {
+    const res = await pushCloudSaveNow();
+    if (res.ok) {
+      setAuthFeedback('Lagret i skyen! ✅', 'ok');
+    } else if (res.reason === 'setup_needed') {
+      setAuthFeedback('Kjør supabase_schema.sql i Supabase SQL Editor først.', 'info');
+    } else {
+      setAuthFeedback(res.error || 'Kunne ikke lagre.', 'error');
+    }
+    updateAccountUI();
+  });
+}
+
+if (authLogoutBtn) {
+  authLogoutBtn.addEventListener('click', async () => {
+    await signOutUser();
+    setAuthFeedback('Logget ut! Fremgangen er fortsatt lagret lokalt.', 'ok');
+    setStatus('Logget ut av skykontoen.');
+    updateAccountUI();
   });
 }
 

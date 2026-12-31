@@ -2221,6 +2221,127 @@ body.is-mobile .controls-hint {
   }
 }
 
+/* Konto, innlogging & skylagring */
+.account-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+  box-shadow: none;
+  vertical-align: middle;
+}
+
+.account-pill-btn:hover:not(:disabled) {
+  background: #dbeafe;
+  transform: none;
+}
+
+.account-pill-btn.is-synced {
+  background: #ecfdf5;
+  color: #047857;
+  border-color: #6ee7b7;
+}
+
+.account-pill-btn.is-warn {
+  background: #fffbeb;
+  color: #b45309;
+  border-color: #fcd34d;
+}
+
+.auth-form {
+  display: grid;
+  gap: 10px;
+}
+
+.auth-field {
+  display: grid;
+  gap: 4px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #2f4335;
+}
+
+.auth-field[hidden] {
+  display: none;
+}
+
+#auth-modal .choice-btn {
+  background: #f3f7f1;
+  color: #1f2d24;
+  border: 1.5px solid #cbd5c0;
+}
+
+#auth-modal .choice-btn.is-active,
+#auth-modal .choice-btn.is-active:focus,
+#auth-modal .choice-btn.is-active:hover {
+  background: #2f7d4d;
+  color: #ffffff;
+  border-color: #2f7d4d;
+}
+
+.auth-field input {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1.5px solid #c7d6c4;
+  font-size: 0.94rem;
+  font-family: inherit;
+  color: #1d2d22;
+}
+
+.auth-field input:focus {
+  outline: 2px solid #2563eb;
+  border-color: #2563eb;
+}
+
+.auth-status-box {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #f0fdf4;
+  border: 1.5px solid #86efac;
+  display: grid;
+  gap: 4px;
+}
+
+.auth-status-box.is-warn {
+  background: #fffbeb;
+  border-color: #fcd34d;
+}
+
+.auth-status-box.is-error {
+  background: #fef2f2;
+  border-color: #fca5a5;
+}
+
+.auth-feedback {
+  margin: 12px 0 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  background: #eff6ff;
+  color: #1e40af;
+}
+
+.auth-feedback.is-error {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.auth-feedback.is-ok {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+#auth-modal {
+  z-index: 49;
+}
+
 .mall-near-pill {
   background: #ede9fe;
   color: #5b21b6;

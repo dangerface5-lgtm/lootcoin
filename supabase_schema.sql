@@ -97,3 +97,44 @@ CREATE TABLE admin_player_logs (
 );
 
 CREATE INDEX idx_admin_player_logs_last_seen ON admin_player_logs (last_seen_at DESC);
+
+-- =====================================================================
+-- SKYLAGRING & INNLOGGING (KJØR DETTE I SUPABASE -> SQL EDITOR -> RUN!)
+-- =====================================================================
+-- Enkel, lynrask tabell for komplett skylagring mellom PC og mobil.
+-- Row Level Security (RLS) sikrer at hver spiller BARE kan lese og
+-- endre sin egen lagring (auth.uid() = auth_user_id).
+
+CREATE TABLE IF NOT EXISTS player_saves (
+  auth_user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  display_name text NOT NULL DEFAULT 'Spiller',
+  level integer NOT NULL DEFAULT 1 CHECK (level >= 1),
+  xp integer NOT NULL DEFAULT 0 CHECK (xp >= 0),
+  coins integer NOT NULL DEFAULT 0 CHECK (coins >= 0),
+  cabin_level integer NOT NULL DEFAULT 1 CHECK (cabin_level >= 1),
+  save_data jsonb NOT NULL DEFAULT '{}'::jsonb,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE player_saves ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Spiller leser egen lagring" ON player_saves;
+CREATE POLICY "Spiller leser egen lagring"
+  ON player_saves FOR SELECT
+  USING (auth.uid() = auth_user_id);
+
+DROP POLICY IF EXISTS "Spiller oppretter egen lagring" ON player_saves;
+CREATE POLICY "Spiller oppretter egen lagring"
+  ON player_saves FOR INSERT
+  WITH CHECK (auth.uid() = auth_user_id);
+
+DROP POLICY IF EXISTS "Spiller oppdaterer egen lagring" ON player_saves;
+CREATE POLICY "Spiller oppdaterer egen lagring"
+  ON player_saves FOR UPDATE
+  USING (auth.uid() = auth_user_id)
+  WITH CHECK (auth.uid() = auth_user_id);
+
+DROP POLICY IF EXISTS "Spiller sletter egen lagring" ON player_saves;
+CREATE POLICY "Spiller sletter egen lagring"
+  ON player_saves FOR DELETE
+  USING (auth.uid() = auth_user_id);

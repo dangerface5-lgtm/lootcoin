@@ -9,7 +9,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./assets/images/icon.svg" type="image/svg+xml" />
     <title>LootCoin</title>
-    <link rel="stylesheet" href="./src/styles.css?v=28" />
+    <link rel="stylesheet" href="./src/styles.css?v=29" />
   </head>
   <body>
     <div class="game-shell">
@@ -26,7 +26,7 @@
           <div class="xp-bar-wrap" aria-label="XP">
             <div id="xp-bar-fill" class="xp-bar-fill"></div>
           </div>
-          <p class="subtitle"><span id="player-xp-text">0 / 60 XP</span> · <span data-i18n="guest">Gjest</span></p>
+          <p class="subtitle"><span id="player-xp-text">0 / 60 XP</span> · <button id="account-pill-btn" type="button" class="account-pill-btn">☁️ Logg inn</button></p>
         </div>
 
         <div class="hud-card resource-card" aria-label="Ressurser">
@@ -111,6 +111,62 @@
           </div>
           <div id="quests-list" class="market-trades"></div>
           <p class="market-hint" data-i18n="questsHint">Nye oppdrag dukker opp automatisk når du henter belønning!</p>
+        </div>
+      </div>
+
+      <!-- Konto, innlogging & skylagring (Supabase Auth + player_saves) -->
+      <div id="auth-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" hidden>
+        <div class="market-dialog menu-dialog">
+          <div class="market-header">
+            <div>
+              <h2 id="auth-title">☁️ Konto &amp; skylagring</h2>
+              <p class="market-subtitle">Logg inn for å lagre og spille videre på både PC og mobil!</p>
+            </div>
+            <button id="close-auth-btn" type="button" class="close-btn" data-i18n="close">Lukk</button>
+          </div>
+
+          <div id="auth-signed-out-view">
+            <div class="casino-tabs" style="margin-bottom: 12px;">
+              <button id="auth-tab-login" type="button" class="choice-btn is-active">Logg inn</button>
+              <button id="auth-tab-signup" type="button" class="choice-btn">Lag konto</button>
+            </div>
+
+            <form id="auth-form" class="auth-form">
+              <label id="auth-name-wrap" class="auth-field" hidden>
+                <span>Spillernavn</span>
+                <input id="auth-name-input" type="text" maxlength="16" placeholder="F.eks. Ola" autocomplete="nickname" />
+              </label>
+              <label class="auth-field">
+                <span>E-post</span>
+                <input id="auth-email-input" type="email" required placeholder="deg@epost.no" autocomplete="email" />
+              </label>
+              <label class="auth-field">
+                <span>Passord (minst 6 tegn)</span>
+                <input id="auth-password-input" type="password" required minlength="6" placeholder="••••••" autocomplete="current-password" />
+              </label>
+              <button id="auth-submit-btn" type="submit">Logg inn</button>
+            </form>
+
+            <p id="auth-guest-note" class="admin-note" style="margin-top: 12px;">
+              💾 <strong>Gjestefremgangen er trygg:</strong> Når du lager konto, blir ditt nåværende nivå, mynter, hus og utstyr automatisk lastet opp til skyen!
+            </p>
+          </div>
+
+          <div id="auth-signed-in-view" hidden>
+            <div id="auth-sync-box" class="auth-status-box">
+              <div><strong id="auth-user-email">bruker@epost.no</strong></div>
+              <div id="auth-sync-text" class="trade-detail">Synkronisert i skyen!</div>
+              <div id="auth-sync-time" class="trade-detail" style="font-size: 0.74rem;"></div>
+            </div>
+
+            <div class="menu-actions" style="flex-wrap: wrap; margin-top: 12px;">
+              <button id="auth-pull-btn" type="button" class="secondary-btn">🔄 Hent fra skyen</button>
+              <button id="auth-push-btn" type="button">📤 Lagre i skyen nå</button>
+              <button id="auth-logout-btn" type="button" class="close-btn">Logg ut</button>
+            </div>
+          </div>
+
+          <p id="auth-feedback" class="auth-feedback" role="status" hidden></p>
         </div>
       </div>
 
@@ -208,6 +264,7 @@
           </div>
 
           <div class="menu-actions">
+            <button id="menu-auth-btn" type="button" class="secondary-btn">☁️ Konto &amp; skylagring</button>
             <button id="menu-admin-btn" type="button" class="close-btn">🛡️ Admin</button>
             <button id="menu-character-btn" type="button" class="secondary-btn" data-i18n="customizeCharacter">Tilpass karakter</button>
             <button id="resume-game-btn" type="button" data-i18n="resumeGame">Fortsett å spille</button>
@@ -658,6 +715,6 @@
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=28"></script>
+    <script type="module" src="./src/main.js?v=29"></script>
   </body>
 </html>
