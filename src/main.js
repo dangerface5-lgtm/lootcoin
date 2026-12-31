@@ -2237,6 +2237,8 @@ function grantXp(amount, deferPetOffer = false) {
       setStatus(t('msgLevelUp', { title, level: state.player.level }));
     }
   }
+  // Lagre spillerens nivå og XP med én gang (så ingenting tapes ved oppdatering!)
+  savePlayer(state.player);
   return leveledUp;
 }
 
