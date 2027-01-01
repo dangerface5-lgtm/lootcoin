@@ -49,7 +49,7 @@ import {
   isNearSlidePortal,
   isNearTownHall,
   isZoneUnlocked,
-} from './worldConfig.js?v=44';
+} from './worldConfig.js?v=46';
 
 const PLAYER_SPEED = 7.2;
 const COLLECT_DISTANCE = 2.2;
