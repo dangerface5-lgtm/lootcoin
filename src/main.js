@@ -2,7 +2,7 @@
 // skjulte overraskelser, spillregler og db.js.
 
 import { createMemoryDeck, getMemoryReward, getReactionReward, getStarCatchReward } from './game/arcade.js?v=23';
-import { createCannonGame } from './game/cannon.js?v=40';
+import { createCannonGame } from './game/cannon.js?v=41';
 import { CASINO_BETS, SLOT_SYMBOLS, flipCasinoCoin, spinSlotMachine } from './game/casino.js';
 import { createFishingController } from './game/fishing.js?v=20';
 import { DECOR_ITEMS, DEFAULT_DECOR, LT_PRESTIGE_PREVIEW } from './game/decorConfig.js?v=20';
@@ -206,7 +206,7 @@ const arcadeStarsViewEl = document.getElementById('arcade-stars-view');
 const arcadeCannonViewEl = document.getElementById('arcade-cannon-view');
 const cannonPlayBotBtn = document.getElementById('cannon-play-bot-btn');
 const cannonOverlayEl = document.getElementById('cannon-overlay');
-const cannonCanvasEl = document.getElementById('cannon-canvas');
+const cannonStageEl = document.getElementById('cannon-stage');
 const cannonOppNameEl = document.getElementById('cannon-opp-name');
 const cannonOppHpEl = document.getElementById('cannon-opp-hp');
 const cannonMyNameEl = document.getElementById('cannon-my-name');
@@ -2737,7 +2737,7 @@ function formatHearts(hp) {
   return '❤️'.repeat(n) + '🖤'.repeat(3 - n);
 }
 
-const cannonGame = createCannonGame(cannonCanvasEl, {
+const cannonGame = createCannonGame(cannonStageEl, {
   onStatus: (st) => {
     if (cannonOppNameEl) cannonOppNameEl.textContent = st.oppName;
     if (cannonMyNameEl) cannonMyNameEl.textContent = st.myName;
@@ -2831,6 +2831,7 @@ function startCannonDuel({ mode = 'bot', oppId = null, oppName = 'Robot-kaptein'
     mode,
     myName: sanitizeDisplayName(state.player.displayName, 'Deg'),
     oppName,
+    appearance: state.player.appearance,
   });
   setStatus(
     mode === 'multiplayer'
@@ -2912,6 +2913,10 @@ function switchArcadeTab(tab) {
   if (arcadeCannonViewEl) arcadeCannonViewEl.hidden = tab !== 'cannon';
   if (tab === 'memory' && memoryDeck.length === 0) initMemoryGame();
   if (tab === 'stars' && starsGridEl.children.length === 0) renderStarsGrid();
+  if (tab === 'cannon') arcadeResultEl.textContent = '10 baner i 3D – skyt ned motstanderen!';
+  else if (tab === 'reaction') arcadeResultEl.textContent = 'Trykk så fort boksen blir grønn!';
+  else if (tab === 'stars') arcadeResultEl.textContent = 'Treff så mange stjerner du klarer!';
+  else if (tab === 'memory') arcadeResultEl.textContent = 'Finn alle 4 parene!';
 }
 
 function initMemoryGame() {
