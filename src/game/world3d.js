@@ -2846,32 +2846,32 @@ export function createWorld3D(container) {
   ferryBoat.add(boatDeck);
 
   const cabin = new THREE.Mesh(
-    new THREE.BoxGeometry(1.5, 1.15, 1.75),
+    new THREE.BoxGeometry(1.5, 1.15, 1.45),
     createSoftMaterial(0xfffbeb)
   );
-  cabin.position.set(0, 1.0, -0.55);
+  cabin.position.set(0, 1.0, -0.78);
   cabin.castShadow = true;
   ferryBoat.add(cabin);
 
   const cabinRoof = new THREE.Mesh(
-    new THREE.BoxGeometry(1.75, 0.18, 2.0),
+    new THREE.BoxGeometry(1.75, 0.18, 1.65),
     createSoftMaterial(0xf59f00)
   );
-  cabinRoof.position.set(0, 1.62, -0.55);
+  cabinRoof.position.set(0, 1.62, -0.78);
   ferryBoat.add(cabinRoof);
 
   const mast = new THREE.Mesh(
     new THREE.CylinderGeometry(0.06, 0.08, 1.5, 6),
     createSoftMaterial(0x6e4726)
   );
-  mast.position.set(0, 2.35, -0.55);
+  mast.position.set(0, 2.35, -0.78);
   ferryBoat.add(mast);
 
   const ferryFlag = new THREE.Mesh(
     new THREE.BoxGeometry(0.7, 0.38, 0.06),
     createSoftMaterial(0xef4444)
   );
-  ferryFlag.position.set(0.35, 2.85, -0.55);
+  ferryFlag.position.set(0.35, 2.85, -0.78);
   ferryBoat.add(ferryFlag);
 
   const FERRY_DOCK_MAINLAND_X = 67.2;
@@ -3862,9 +3862,16 @@ export function createWorld3D(container) {
       duration: 3.6,
       onArrive,
     };
+    const playerOffsetX = direction === 'toIsland' ? 1.15 : -1.15;
     ferryBoat.position.x = startX;
-    player.root.position.set(startX, 0.45, 2.45);
+    player.root.visible = true;
+    player.bodyGroup.visible = true;
+    player.root.position.set(startX + playerOffsetX, ferryBoat.position.y + 0.48, 2.62);
     player.root.rotation.y = direction === 'toIsland' ? Math.PI / 2 : -Math.PI / 2;
+    if (activePet) {
+      activePet.root.position.set(startX - playerOffsetX * 0.9, ferryBoat.position.y + 0.48, 2.62);
+      activePet.root.rotation.y = player.root.rotation.y;
+    }
     spawnBurst(startX, 0.5, 2.0, 0x9be7ff, 12);
   }
 
@@ -4280,22 +4287,35 @@ export function createWorld3D(container) {
         const pNorm = Math.min(1, ferryTrip.elapsed / ferryTrip.duration);
         const eased = pNorm < 0.5 ? 2 * pNorm * pNorm : 1 - ((-2 * pNorm + 2) ** 2) / 2;
         const boatX = ferryTrip.startX + (ferryTrip.endX - ferryTrip.startX) * eased;
+        const playerOffsetX = ferryTrip.direction === 'toIsland' ? 1.15 : -1.15;
         ferryBoat.position.x = boatX;
-        player.root.position.set(boatX, ferryBoat.position.y + 0.5, 2.45);
+        player.root.visible = true;
+        player.bodyGroup.visible = true;
+        player.root.position.set(boatX + playerOffsetX, ferryBoat.position.y + 0.48, 2.62);
+        player.root.rotation.y = ferryTrip.direction === 'toIsland' ? Math.PI / 2 : -Math.PI / 2;
         player.leftLeg.rotation.x *= 0.8;
         player.rightLeg.rotation.x *= 0.8;
+        if (activePet) {
+          activePet.root.position.set(boatX - playerOffsetX * 0.9, ferryBoat.position.y + 0.48, 2.62);
+          activePet.root.rotation.y = player.root.rotation.y;
+          activePet.tailPivot.rotation.z = Math.sin(elapsed * 12) * 0.35;
+        }
         if (Math.random() < 0.35) {
           spawnBurst(boatX + (ferryTrip.direction === 'toIsland' ? -1.8 : 1.8), -0.1, 2.0 + (Math.random() - 0.5) * 1.2, 0xe0f7ff, 1);
         }
         if (pNorm >= 1) {
           const doneTrip = ferryTrip;
           ferryTrip = null;
+          player.root.visible = true;
+          player.bodyGroup.visible = true;
           if (doneTrip.direction === 'toIsland') {
             onIsland = true;
             player.root.position.set(FERRY_ISLAND.x + 1.2, 0, FERRY_ISLAND.z);
+            if (activePet) activePet.root.position.set(FERRY_ISLAND.x + 0.0, 0, FERRY_ISLAND.z + 1.1);
           } else {
             onIsland = false;
             player.root.position.set(FERRY_MAINLAND.x - 1.2, 0, FERRY_MAINLAND.z);
+            if (activePet) activePet.root.position.set(FERRY_MAINLAND.x - 2.4, 0, FERRY_MAINLAND.z + 1.1);
           }
           spawnBurst(player.root.position.x, 1.0, player.root.position.z, 0xffd43b, 14);
           if (typeof doneTrip.onArrive === 'function') {
@@ -4629,8 +4649,8 @@ export function createWorld3D(container) {
       ferryIsland.ring.scale.setScalar(nearFI ? 1.16 * pulse : pulse);
       ferryIsland.ring.material.opacity = nearFI ? 1.0 : 0.68;
 
-      // La kjæledyret følge mykt etter spilleren
-      if (activePet) {
+      // La kjæledyret følge mykt etter spilleren (på ferjen står den allerede stødig på dekk!)
+      if (activePet && !ferryTrip) {
         const targetX = player.root.position.x - Math.sin(player.root.rotation.y) * 1.65;
         const targetZ = player.root.position.z - Math.cos(player.root.rotation.y) * 1.65;
         const dx = targetX - activePet.root.position.x;
@@ -4847,7 +4867,7 @@ export function createWorld3D(container) {
       const aspectBoost = camera.aspect < 0.85 ? 5.2 : 0;
       const desiredX = activeRealm
         ? player.root.position.x * 0.45
-        : Math.max(-18.5, Math.min(98.0, player.root.position.x * 0.92));
+        : Math.max(-18.5, Math.min(104.0, player.root.position.x));
       const desiredY = activeRealm ? 11.2 + aspectBoost * 0.5 : 11.2 + aspectBoost * 0.5;
       const desiredZ = activeRealm
         ? 14.0 + aspectBoost + player.root.position.z * 0.25

@@ -54,7 +54,7 @@ import {
   getUpgradeButtonLabel,
   getUpgradeCost,
 } from './game/state.js?v=23';
-import { createWorld3D } from './game/world3d.js?v=50';
+import { createWorld3D } from './game/world3d.js?v=54';
 import { CANNON_PORTAL, GATES, ISLAND_UNLOCK, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, TOWN_HALL_SPOT, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=47';
 import {
   MIN_PROPOSAL_LEVEL,
@@ -319,6 +319,12 @@ const tipBubbleTitleEl = document.getElementById('tip-bubble-title');
 const tipBubbleTextEl = document.getElementById('tip-bubble-text');
 const tipBubbleActionBtn = document.getElementById('tip-bubble-action');
 const tipBubbleCloseBtn = document.getElementById('tip-bubble-close');
+const placeInfoBubbleEl = document.getElementById('place-info-bubble');
+const placeInfoIconEl = document.getElementById('place-info-icon');
+const placeInfoTitleEl = document.getElementById('place-info-title');
+const placeInfoTagEl = document.getElementById('place-info-tag');
+const placeInfoTextEl = document.getElementById('place-info-text');
+const placeInfoActionBtn = document.getElementById('place-info-action');
 const languageSelectEl = document.getElementById('language-select');
 const serverSelectEl = document.getElementById('server-select');
 const playerNameInputEl = document.getElementById('player-name-input');
@@ -6599,6 +6605,8 @@ function updateHudLoop() {
     render();
   }
 
+  updatePlaceInfoBubble(snapshot);
+
   // Oppdater mobilknappene inne i samme loop (én loop i stedet for to!)
   if (mobileControlsEl) {
     const anyModal = Boolean(getActiveModalEl() || confirmSlideOpen || chatOpen || ferryActive || activeRealm === 'slide');
@@ -8910,27 +8918,238 @@ function showNextTipBubble() {
   const isGuest = !getAuthUser();
   const pool = isGuest ? GAME_TIPS : GAME_TIPS.filter((tip) => !tip.guestOnly);
   if (pool.length === 0) return;
-  // For gjester: vis kontotipset oftere (første gang + annenhver runde til de logger inn!)
+  // For gjester: vis kontotipset av og til til de logger inn!
   let chosen;
-  if (isGuest && tipIndex % 4 === 0) {
+  if (isGuest && tipIndex % 5 === 0) {
     chosen = GAME_TIPS[0];
   } else {
     chosen = pool[tipIndex % pool.length];
   }
   tipIndex += 1;
-  showTipBubble(chosen, chosen.id === 'account' ? 11500 : 9000);
+  showTipBubble(chosen, chosen.id === 'account' ? 9500 : 8000);
 }
 
 function startTipBubbleScheduler() {
   if (tipIntervalTimer) clearInterval(tipIntervalTimer);
-  // Første tips: vis kontotips rett etter at høytidshilsenen har fadet ut (eller etter 3,5 s)!
-  const initialDelay = holidayBannerEl && !holidayBannerEl.hidden ? 11500 : 3500;
+  // Sjeldnere tips så de føles nyttige og rolige (første etter ~12 s, deretter hvert 2. minutt)
+  const initialDelay = holidayBannerEl && !holidayBannerEl.hidden ? 20000 : 12000;
   setTimeout(() => {
     showNextTipBubble();
   }, initialDelay);
   tipIntervalTimer = setInterval(() => {
     showNextTipBubble();
-  }, 46000);
+  }, 120000);
+}
+
+// --- Infobobler når spilleren står på portaler eller ved bygg ---
+let lastPlaceInfoKey = '';
+
+function getPlaceInfoForSnapshot(snapshot) {
+  if (!snapshot || activeRealm || ferryActive || getActiveModalEl()) return null;
+
+  if (snapshot.nearPortal) {
+    const p = snapshot.nearPortal;
+    const descByDistrict = {
+      solenga: 'Samle tre, stein og mynter i 55 sek · perfekt startløkke! (Space / Enter)',
+      gruvedalen: 'Ekstra mye stein, kobber og sjeldne kister i 55 sek! (Space / Enter)',
+      krystallskogen: 'Høyt utbytte og sjeldne funn i skogsløkka! (Space / Enter)',
+      skatteoya: 'Gulløyas hemmelige portal · +50 % bonusmynter! (Space / Enter)',
+    };
+    return {
+      key: `portal:${p.id}`,
+      kind: 'portal',
+      icon: p.icon || '🌀',
+      title: p.name,
+      tag: 'Portal',
+      text: descByDistrict[p.districtId] || 'Trykk Space / Enter for å starte loot-ekspedisjon!',
+      actionLabel: 'Start',
+      onAction: () => {
+        openActivityConfirm('loot', p);
+      },
+    };
+  }
+
+  if (snapshot.nearSlidePortal) {
+    return {
+      key: 'portal:slide',
+      kind: 'portal',
+      icon: '🌊',
+      title: SLIDE_PORTAL.name,
+      tag: 'Portal',
+      text: 'Skli i 3D, styr unna hindre og samle alt for ekstrabonus! (Space / Enter)',
+      actionLabel: 'Start',
+      onAction: () => openActivityConfirm('slide'),
+    };
+  }
+
+  if (snapshot.nearCannonPortal) {
+    return {
+      key: 'portal:cannon',
+      kind: 'portal',
+      icon: '💣',
+      title: CANNON_PORTAL.name,
+      tag: 'Portal',
+      text: '3D-duell! Sats mynter i potten mot Robot-kaptein eller ekte spillere.',
+      actionLabel: 'Spill',
+      onAction: () => openCannonBetModal({ mode: 'bot' }),
+    };
+  }
+
+  if (snapshot.nearMainlandFerry) {
+    const unlocked = hasIslandPass();
+    return {
+      key: `ferry:mainland:${unlocked ? 1 : 0}`,
+      kind: 'ferry',
+      icon: '⛴️',
+      title: 'Ferjekai · Gulløya',
+      tag: 'Ferje',
+      text: unlocked
+        ? `Seil til solfylte Gulløya (${ISLAND_UNLOCK.ticketPriceCoins} mynter ut · alltid gratis hjem).`
+        : `Krever lvl ${ISLAND_UNLOCK.requiredLevel} + ${ISLAND_UNLOCK.passPriceCoins} mynter for Ferje-pass.`,
+      actionLabel: unlocked ? 'Ta ferje' : 'Se info',
+      onAction: () => openFerryModal('mainland'),
+    };
+  }
+
+  if (snapshot.nearIslandFerry) {
+    return {
+      key: 'ferry:island',
+      kind: 'ferry',
+      icon: '⛴️',
+      title: 'Ferjekai · Fastlandet',
+      tag: 'Ferje',
+      text: 'Seil tilbake til Østbyen-kaien – hjemreisen er alltid gratis!',
+      actionLabel: 'Ta ferje',
+      onAction: () => openFerryModal('island'),
+    };
+  }
+
+  if (snapshot.nearMarket) {
+    return {
+      key: 'building:market',
+      kind: 'building',
+      icon: '⇄',
+      title: t('marketName'),
+      tag: 'Bygg',
+      text: 'Bytt tre, stein og kobber mot mynter og gode tilbud. (Space / Enter)',
+      actionLabel: 'Åpne',
+      onAction: () => openMarket(),
+    };
+  }
+
+  if (snapshot.nearGearShop) {
+    return {
+      key: 'building:mall',
+      kind: 'building',
+      icon: '🛍️',
+      title: t('gearShopTitle'),
+      tag: 'Bygg',
+      text: 'Gå inn i 3D-senteret: Jernvare, Klesbutikk, Dyrebutikk og Sport & Fritid!',
+      actionLabel: 'Gå inn',
+      onAction: () => openMall3D(),
+    };
+  }
+
+  if (snapshot.nearTownHall) {
+    return {
+      key: 'building:townhall',
+      kind: 'building',
+      icon: '🏛️',
+      title: TOWN_HALL_SPOT.name,
+      tag: 'Bygg',
+      text: 'Legg inn forslag (lvl 5, 1 per uke) og stem på ideer fra andre spillere!',
+      actionLabel: 'Åpne',
+      onAction: () => openTownHall(),
+    };
+  }
+
+  if (snapshot.nearCasino) {
+    return {
+      key: 'building:casino',
+      kind: 'building',
+      icon: '🎰',
+      title: 'Gullkasinoet',
+      tag: 'Bygg',
+      text: 'Sats spillmynter på myntkast eller automat – husk at huset vinner alltid!',
+      actionLabel: 'Åpne',
+      onAction: () => openCasino(),
+    };
+  }
+
+  if (snapshot.nearArcade) {
+    return {
+      key: 'building:arcade',
+      kind: 'building',
+      icon: '🎮',
+      title: 'Spillhallen',
+      tag: 'Bygg',
+      text: 'Enkle minispill med raske mynt- og XP-belønninger! (Space / Enter)',
+      actionLabel: 'Åpne',
+      onAction: () => openArcade(),
+    };
+  }
+
+  if (snapshot.nearFishing) {
+    return {
+      key: 'building:fishing',
+      kind: 'building',
+      icon: '🎣',
+      title: t('fishingSpot'),
+      tag: 'Sted',
+      text: 'Trykk Space / Enter for å kaste snøret! 1 av 50 kast gir jackpot-bonus.',
+      actionLabel: 'Fisk',
+      onAction: () => {
+        audio.unlock();
+        fishing.interact();
+      },
+    };
+  }
+
+  return null;
+}
+
+let activePlaceInfoAction = null;
+if (placeInfoActionBtn) {
+  placeInfoActionBtn.addEventListener('click', () => {
+    placeInfoActionBtn.blur();
+    if (typeof activePlaceInfoAction === 'function') {
+      activePlaceInfoAction();
+    }
+  });
+}
+
+function updatePlaceInfoBubble(snapshot) {
+  if (!placeInfoBubbleEl) return;
+  const info = getPlaceInfoForSnapshot(snapshot);
+  if (!info) {
+    if (lastPlaceInfoKey !== '') {
+      lastPlaceInfoKey = '';
+      activePlaceInfoAction = null;
+      placeInfoBubbleEl.hidden = true;
+      placeInfoBubbleEl.classList.remove('is-portal', 'is-building');
+    }
+    return;
+  }
+
+  // Ikke vis begge boblene samtidig
+  if (tipBubbleEl && !tipBubbleEl.hidden) {
+    hideTipBubble();
+  }
+
+  if (lastPlaceInfoKey === info.key) return;
+  lastPlaceInfoKey = info.key;
+  activePlaceInfoAction = info.onAction || null;
+  if (placeInfoIconEl) placeInfoIconEl.textContent = info.icon;
+  if (placeInfoTitleEl) placeInfoTitleEl.textContent = info.title;
+  if (placeInfoTagEl) placeInfoTagEl.textContent = info.tag;
+  if (placeInfoTextEl) placeInfoTextEl.textContent = info.text;
+  if (placeInfoActionBtn) {
+    placeInfoActionBtn.textContent = info.actionLabel || 'Åpne';
+    placeInfoActionBtn.hidden = !info.onAction;
+  }
+  placeInfoBubbleEl.classList.toggle('is-portal', info.kind === 'portal');
+  placeInfoBubbleEl.classList.toggle('is-building', info.kind === 'building');
+  placeInfoBubbleEl.hidden = false;
 }
 
 // Starter spillet, 3D-loopen og minikartet

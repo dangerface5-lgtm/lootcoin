@@ -9,7 +9,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./assets/images/icon.svg" type="image/svg+xml" />
     <title>LootCoin</title>
-    <link rel="stylesheet" href="./src/styles.css?v=53" />
+    <link rel="stylesheet" href="./src/styles.css?v=54" />
   </head>
   <body>
     <div class="game-shell">
@@ -95,6 +95,19 @@
         </div>
         <button id="tip-bubble-action" type="button" class="tip-bubble-action" hidden>Lag konto</button>
         <button id="tip-bubble-close" type="button" class="tip-bubble-close" aria-label="Lukk tips">×</button>
+      </div>
+
+      <!-- Infoboble når du står på en portal eller ved et bygg -->
+      <div id="place-info-bubble" class="place-info-bubble" role="status" hidden>
+        <span id="place-info-icon" class="place-info-icon" aria-hidden="true">🌀</span>
+        <div class="place-info-body">
+          <div class="place-info-head">
+            <strong id="place-info-title">Portal</strong>
+            <span id="place-info-tag" class="place-info-tag">Portal</span>
+          </div>
+          <span id="place-info-text">Trykk Space / Enter for å åpne</span>
+        </div>
+        <button id="place-info-action" type="button" class="place-info-action">Åpne</button>
       </div>
 
       <!-- Minikart i nedre høyre hjørne -->
@@ -980,6 +993,6 @@
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=53"></script>
+    <script type="module" src="./src/main.js?v=54"></script>
   </body>
 </html>
