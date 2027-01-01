@@ -3606,6 +3606,47 @@ body.is-mobile .controls-hint {
   pointer-events: none;
 }
 
+.escape-stat-pill.is-clues {
+  background: rgba(14, 165, 233, 0.34);
+  border: 1px solid rgba(125, 211, 252, 0.65);
+  color: #e0f2fe;
+}
+
+.escape-clue-card {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 7;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(92%, 560px);
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: rgba(12, 74, 110, 0.94);
+  border: 2px solid #38bdf8;
+  color: #f0f9ff;
+  font-size: 0.86rem;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45);
+  cursor: default;
+}
+
+.escape-clue-card[hidden] {
+  display: none;
+}
+
+.escape-clue-card strong {
+  white-space: nowrap;
+  color: #fde047;
+}
+
+.escape-clue-card button {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  font-size: 0.78rem;
+}
+
 .escape-room-toast[hidden] {
   display: none;
 }
