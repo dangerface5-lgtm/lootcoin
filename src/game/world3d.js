@@ -1617,11 +1617,11 @@ export function createWorld3D(container) {
   );
   camera.position.set(0, 11.2, 16.5);
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.setSize(container.clientWidth, container.clientHeight);
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   container.appendChild(renderer.domElement);
 
   // To separate verdener: hovedverdenen og en egen minigame-verden
@@ -1643,7 +1643,7 @@ export function createWorld3D(container) {
   const sunLight = new THREE.DirectionalLight(0xfff1d4, 1.45);
   sunLight.position.set(28, 34, 22);
   sunLight.castShadow = true;
-  sunLight.shadow.mapSize.set(2048, 2048);
+  sunLight.shadow.mapSize.set(1024, 1024);
   sunLight.shadow.camera.near = 4;
   sunLight.shadow.camera.far = 125;
   sunLight.shadow.camera.left = -45;
@@ -1834,8 +1834,8 @@ export function createWorld3D(container) {
     return { count, geo, points, speeds, phases, drifts };
   }
 
-  const snowLayerFar = makeSnowLayer(340, 0.34, 0.65, 1.0, 1.8);
-  const snowLayerNear = makeSnowLayer(210, 0.62, 0.88, 1.7, 2.9);
+  const snowLayerFar = makeSnowLayer(160, 0.36, 0.65, 1.0, 1.8);
+  const snowLayerNear = makeSnowLayer(100, 0.64, 0.88, 1.7, 2.9);
 
   // 3D-vinterdetaljer på fastlandet: myke snøskavler & to koselige snømenn!
   const winterDecorGroup = new THREE.Group();
@@ -1927,6 +1927,22 @@ export function createWorld3D(container) {
     christmasLights = [];
   }
 
+  // Delte geometrier og materialer for partikler & nyttårsraketter (null GPU-lekkasje!)
+  const SHARED_PARTICLE_GEO = new THREE.BoxGeometry(0.2, 0.2, 0.2);
+  const SHARED_ROCKET_GEO = new THREE.CylinderGeometry(0.08, 0.14, 0.65, 6);
+  const SHARED_SPARK_GEO = new THREE.SphereGeometry(0.16, 5, 5);
+  const sharedBasicMats = new Map();
+  function getSharedBasicMat(color) {
+    let mat = sharedBasicMats.get(color);
+    if (!mat) {
+      mat = new THREE.MeshBasicMaterial({ color });
+      sharedBasicMats.set(color, mat);
+    }
+    return mat;
+  }
+  const tmpBgColor = new THREE.Color();
+  const tmpFogColor = new THREE.Color();
+
   function launchSentrumFirework() {
     const colors = [0xffd43b, 0x38bdf8, 0xf472b6, 0x4ade80, 0xf97316, 0xc084fc, 0xffffff];
     const color = colors[Math.floor(Math.random() * colors.length)];
@@ -1934,10 +1950,7 @@ export function createWorld3D(container) {
     const startZ = 2.0 + (Math.random() - 0.5) * 2.4;
     const targetY = 7.8 + Math.random() * 4.2;
 
-    const rocketMesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.08, 0.14, 0.65, 6),
-      new THREE.MeshBasicMaterial({ color })
-    );
+    const rocketMesh = new THREE.Mesh(SHARED_ROCKET_GEO, getSharedBasicMat(color));
     rocketMesh.position.set(startX, 0.6, startZ);
     scene.add(rocketMesh);
 
@@ -1953,13 +1966,10 @@ export function createWorld3D(container) {
 
   function burstFirework(x, y, z, color) {
     const secondColors = [0xffffff, 0xffd43b, color];
-    const count = 24;
+    const count = 16;
     for (let i = 0; i < count; i += 1) {
       const c = secondColors[i % secondColors.length];
-      const spark = new THREE.Mesh(
-        new THREE.SphereGeometry(0.14 + Math.random() * 0.08, 6, 6),
-        new THREE.MeshBasicMaterial({ color: c })
-      );
+      const spark = new THREE.Mesh(SHARED_SPARK_GEO, getSharedBasicMat(c));
       spark.position.set(x, y, z);
       scene.add(spark);
 
@@ -1971,8 +1981,8 @@ export function createWorld3D(container) {
         vx: Math.sin(phi) * Math.cos(theta) * speed,
         vy: Math.cos(phi) * speed + 1.2,
         vz: Math.sin(phi) * Math.sin(theta) * speed,
-        life: 0.95 + Math.random() * 0.55,
-        maxLife: 1.5,
+        life: 0.85 + Math.random() * 0.45,
+        maxLife: 1.3,
       });
     }
   }
@@ -3943,11 +3953,10 @@ export function createWorld3D(container) {
   }
 
   function spawnBurst(x, y, z, color, count = 8) {
-    const geo = new THREE.BoxGeometry(0.2, 0.2, 0.2);
-    const mat = new THREE.MeshBasicMaterial({ color });
+    const mat = getSharedBasicMat(color);
 
     for (let i = 0; i < count; i += 1) {
-      const mesh = new THREE.Mesh(geo, mat);
+      const mesh = new THREE.Mesh(SHARED_PARTICLE_GEO, mat);
       mesh.position.set(x, y, z);
       scene.add(mesh);
 
@@ -4270,9 +4279,19 @@ export function createWorld3D(container) {
 
   window.addEventListener('resize', updateResize);
 
+  let renderPaused = false;
+  function setPaused(paused) {
+    const next = Boolean(paused);
+    if (renderPaused && !next) {
+      clock.getDelta();
+    }
+    renderPaused = next;
+  }
+
   function startLoop() {
     const tick = () => {
       requestAnimationFrame(tick);
+      if (renderPaused) return;
       const dt = Math.min(clock.getDelta(), 0.05);
       const elapsed = clock.elapsedTime;
 
@@ -4791,12 +4810,14 @@ export function createWorld3D(container) {
         posAttr.needsUpdate = true;
       }
 
-      // Animer nyttårsraketter og annen høytidspynt i Sentrum!
-      if (!activeRealm && (activeHolidayId === 'newyear' || activeHolidayId === 'newyear_day')) {
+      // Animer nyttårsraketter og annen høytidspynt i Sentrum (kun når du er nær torget!)
+      if (!activeRealm && !onIsland && (activeHolidayId === 'newyear' || activeHolidayId === 'newyear_day')) {
         fireworkSpawnTimer -= dt;
         if (fireworkSpawnTimer <= 0) {
-          launchSentrumFirework();
-          fireworkSpawnTimer = 0.85 + Math.random() * 1.1;
+          if (Math.abs(player.root.position.x - 28.5) < 34) {
+            launchSentrumFirework();
+          }
+          fireworkSpawnTimer = 1.65 + Math.random() * 1.4;
         }
       }
       for (let i = fireworksRockets.length - 1; i >= 0; i -= 1) {
@@ -4843,8 +4864,10 @@ export function createWorld3D(container) {
       if (!activeRealm && currentSeasonTheme) {
         const targetBg = onIsland ? 0x8ad8f8 : currentSeasonTheme.sky;
         const targetFog = onIsland ? 0xfff3d4 : currentSeasonTheme.fog;
-        scene.background.lerp(new THREE.Color(targetBg), Math.min(1, dt * 2.5));
-        scene.fog.color.lerp(new THREE.Color(targetFog), Math.min(1, dt * 2.5));
+        tmpBgColor.setHex(targetBg);
+        tmpFogColor.setHex(targetFog);
+        scene.background.lerp(tmpBgColor, Math.min(1, dt * 2.5));
+        scene.fog.color.lerp(tmpFogColor, Math.min(1, dt * 2.5));
       }
 
       // Partikler
@@ -4937,6 +4960,7 @@ export function createWorld3D(container) {
     collectNearestResource,
     handlePointerClick,
     getWorldSnapshot,
+    setPaused,
     startLoop,
   };
 }

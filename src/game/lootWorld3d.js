@@ -641,7 +641,7 @@ export function createLootWorld3D(container, callbacks = {}) {
 
   const camera = new THREE.PerspectiveCamera(48, 16 / 10, 0.1, 140);
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.shadowMap.enabled = false;
   container.appendChild(renderer.domElement);
 
@@ -893,8 +893,13 @@ export function createLootWorld3D(container, callbacks = {}) {
     }
   }
 
+  const sharedParticleMats = new Map();
   function spawnBurst(x, y, z, color, count = 10) {
-    const mat = new THREE.MeshBasicMaterial({ color });
+    let mat = sharedParticleMats.get(color);
+    if (!mat) {
+      mat = new THREE.MeshBasicMaterial({ color });
+      sharedParticleMats.set(color, mat);
+    }
     for (let i = 0; i < count; i += 1) {
       const mesh = new THREE.Mesh(GEO.particle, mat);
       mesh.position.set(x, y, z);

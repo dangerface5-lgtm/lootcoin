@@ -33,7 +33,7 @@ import {
   TOWN_NPCS,
   getDistrictById,
 } from './game/npcConfig.js?v=25';
-import { createLootWorld3D } from './game/lootWorld3d.js?v=53';
+import { createLootWorld3D } from './game/lootWorld3d.js?v=55';
 import { createMallWorld3D } from './game/mall3d.js?v=27';
 import {
   GEAR_ITEMS,
@@ -54,7 +54,7 @@ import {
   getUpgradeButtonLabel,
   getUpgradeCost,
 } from './game/state.js?v=23';
-import { createWorld3D } from './game/world3d.js?v=54';
+import { createWorld3D } from './game/world3d.js?v=55';
 import { CANNON_PORTAL, GATES, ISLAND_UNLOCK, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, TOWN_HALL_SPOT, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=47';
 import {
   MIN_PROPOSAL_LEVEL,
@@ -3737,28 +3737,36 @@ const AGE_GROUP_LABELS = {
   '50+': '50+',
 };
 
+let cachedCountryPref = null;
+let cachedCountryValue = 'Norge';
 function detectRoughCountry() {
   const pref = state.player.countryPref || 'auto';
-  if (pref && pref !== 'auto') return pref;
+  if (pref === cachedCountryPref) return cachedCountryValue;
+  cachedCountryPref = pref;
+  if (pref && pref !== 'auto') {
+    cachedCountryValue = pref;
+    return cachedCountryValue;
+  }
   try {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
-    if (tz.includes('Oslo')) return 'Norge';
-    if (tz.includes('Stockholm')) return 'Sverige';
-    if (tz.includes('Copenhagen')) return 'Danmark';
-    if (tz.includes('London')) return 'Storbritannia';
-    if (tz.includes('Berlin')) return 'Tyskland';
-    if (tz.includes('America/')) return 'USA';
+    if (tz.includes('Oslo')) { cachedCountryValue = 'Norge'; return cachedCountryValue; }
+    if (tz.includes('Stockholm')) { cachedCountryValue = 'Sverige'; return cachedCountryValue; }
+    if (tz.includes('Copenhagen')) { cachedCountryValue = 'Danmark'; return cachedCountryValue; }
+    if (tz.includes('London')) { cachedCountryValue = 'Storbritannia'; return cachedCountryValue; }
+    if (tz.includes('Berlin')) { cachedCountryValue = 'Tyskland'; return cachedCountryValue; }
+    if (tz.includes('America/')) { cachedCountryValue = 'USA'; return cachedCountryValue; }
   } catch {
     // Fallback til språk
   }
   const lang = String(navigator.language || '').toLowerCase();
-  if (lang.startsWith('nb') || lang.startsWith('nn') || lang.startsWith('no')) return 'Norge';
-  if (lang.startsWith('sv')) return 'Sverige';
-  if (lang.startsWith('da')) return 'Danmark';
-  if (lang.startsWith('de')) return 'Tyskland';
-  if (lang.startsWith('en-gb')) return 'Storbritannia';
-  if (lang.startsWith('en-us')) return 'USA';
-  return 'Annet';
+  if (lang.startsWith('nb') || lang.startsWith('nn') || lang.startsWith('no')) cachedCountryValue = 'Norge';
+  else if (lang.startsWith('sv')) cachedCountryValue = 'Sverige';
+  else if (lang.startsWith('da')) cachedCountryValue = 'Danmark';
+  else if (lang.startsWith('de')) cachedCountryValue = 'Tyskland';
+  else if (lang.startsWith('en-gb')) cachedCountryValue = 'Storbritannia';
+  else if (lang.startsWith('en-us')) cachedCountryValue = 'USA';
+  else cachedCountryValue = 'Annet';
+  return cachedCountryValue;
 }
 
 function getAgeGroupLabel(code) {
@@ -6381,8 +6389,17 @@ let lastMobileLabel = '';
 let lastMobileReady = null;
 let lastMobileBite = null;
 
+let lastPresencePushAt = 0;
+let lastLootMapDrawAt = 0;
+let lastWorldPaused = false;
+
 function updateHudLoop() {
   const now = performance.now();
+  const shouldPauseWorld = Boolean(activeRealm);
+  if (shouldPauseWorld !== lastWorldPaused && typeof world.setPaused === 'function') {
+    lastWorldPaused = shouldPauseWorld;
+    world.setPaused(shouldPauseWorld);
+  }
   const snapshot = world.getWorldSnapshot();
   const npcStatuses = getNpcStatusMap();
   const activeObjective = getActiveNpcObjective();
@@ -6403,26 +6420,29 @@ function updateHudLoop() {
     });
   }
 
-  updateLocalPresence({
-    displayName: state.player.displayName || 'Gjest',
-    x: snapshot.playerX,
-    z: snapshot.playerZ,
-    rotY: snapshot.playerRotY || 0,
-    zoneId: snapshot.zone.id,
-    isOnProperty: snapshot.isOnProperty || Boolean(visitingPlot),
-    plotHostId: getMyPlotHostId(),
-    inMinigame: Boolean(activeRealm),
-    realm: activeRealm,
-    districtId: activeRealm === 'loot' ? selectedDistrictId : null,
-    level: state.player.level ?? 1,
-    cabinLevel: getCabin().level,
-    decor: getPropertyDecor(),
-    coins: state.player.coins ?? 0,
-    country: detectRoughCountry(),
-    ageGroup: state.player.ageGroup || 'ukjent',
-    appearance: state.player.appearance,
-    equipped: getEquipped(),
-  });
+  if (now - lastPresencePushAt >= 90) {
+    lastPresencePushAt = now;
+    updateLocalPresence({
+      displayName: state.player.displayName || 'Gjest',
+      x: snapshot.playerX,
+      z: snapshot.playerZ,
+      rotY: snapshot.playerRotY || 0,
+      zoneId: snapshot.zone.id,
+      isOnProperty: snapshot.isOnProperty || Boolean(visitingPlot),
+      plotHostId: getMyPlotHostId(),
+      inMinigame: Boolean(activeRealm),
+      realm: activeRealm,
+      districtId: activeRealm === 'loot' ? selectedDistrictId : null,
+      level: state.player.level ?? 1,
+      cabinLevel: getCabin().level,
+      decor: getPropertyDecor(),
+      coins: state.player.coins ?? 0,
+      country: detectRoughCountry(),
+      ageGroup: state.player.ageGroup || 'ukjent',
+      appearance: state.player.appearance,
+      equipped: getEquipped(),
+    });
+  }
   recordLocalAndRemoteAdminStats();
 
   const activeLootQuestCount = getActiveQuestItemIds().length;
@@ -6525,7 +6545,10 @@ function updateHudLoop() {
         lootObjectiveEl.hidden = true;
       }
     }
-    drawLootMap();
+    if (now - lastLootMapDrawAt >= 62) {
+      lastLootMapDrawAt = now;
+      drawLootMap();
+    }
   } else if (activeRealm === 'cannon') {
     zoneNameEl.textContent = '💣 Kanon 3D';
   } else if (activeRealm) {
