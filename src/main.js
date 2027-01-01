@@ -15,7 +15,7 @@ import {
 } from './game/escape.js?v=65';
 import { createEscapeWorld3D } from './game/escape3d.js?v=74';
 import { createJungleGame3D } from './game/jungle3d.js?v=74';
-import { createBombermanGame3D } from './game/bomberman3d.js?v=107';
+import { createBombermanGame3D } from './game/bomberman3d.js?v=108';
 import { CASINO_BETS, SLOT_SYMBOLS, flipCasinoCoin, spinSlotMachine } from './game/casino.js';
 import { createFishingController } from './game/fishing.js?v=20';
 import { DECOR_ITEMS, DEFAULT_DECOR, DEFAULT_DECOR_POSITIONS, LT_PRESTIGE_PREVIEW } from './game/decorConfig.js?v=47';
@@ -7194,6 +7194,7 @@ window.addEventListener('keydown', (event) => {
       event.code === 'KeyD';
     if (isMove) {
       event.preventDefault();
+      if (event.repeat && pressedKeys.has(event.code)) return;
       pressedKeys.add(event.code);
       pushBomberKey(event.code);
       syncBomberMove();
@@ -12089,30 +12090,44 @@ const bomberGame = createBombermanGame3D(bomberStageEl, {
   },
   onHud: (hud) => {
     const isSolo = hud.mode === 'solo';
-    if (bomberRoundPillEl) {
-      bomberRoundPillEl.textContent = `🏁 R${hud.round || 1}`;
+    const roundTxt = `🏁 R${hud.round || 1}`;
+    if (bomberRoundPillEl && bomberRoundPillEl.textContent !== roundTxt) {
+      bomberRoundPillEl.textContent = roundTxt;
     }
-    if (bomberAlivePillEl) {
-      bomberAlivePillEl.textContent = isSolo ? '🧍 Alene' : `👥 ${hud.aliveCount}/${hud.totalPlayers}`;
+    const aliveTxt = isSolo ? '🧍 Alene' : `👥 ${hud.aliveCount}/${hud.totalPlayers}`;
+    if (bomberAlivePillEl && bomberAlivePillEl.textContent !== aliveTxt) {
+      bomberAlivePillEl.textContent = aliveTxt;
     }
-    if (bomberBricksPillEl) {
-      bomberBricksPillEl.textContent = `🧱 ${hud.bricksLeft}`;
+    const bricksTxt = `🧱 ${hud.bricksLeft}`;
+    if (bomberBricksPillEl && bomberBricksPillEl.textContent !== bricksTxt) {
+      bomberBricksPillEl.textContent = bricksTxt;
     }
     if (bomberKillsPillEl) {
-      bomberKillsPillEl.hidden = isSolo;
-      bomberKillsPillEl.textContent = `💀 ${hud.kills} kills`;
+      if (bomberKillsPillEl.hidden !== isSolo) bomberKillsPillEl.hidden = isSolo;
+      const killsTxt = `💀 ${hud.kills} kills`;
+      if (!isSolo && bomberKillsPillEl.textContent !== killsTxt) {
+        bomberKillsPillEl.textContent = killsTxt;
+      }
     }
-    if (bomberBombsValEl) bomberBombsValEl.textContent = String(hud.maxBombs);
-    if (bomberRangeValEl) bomberRangeValEl.textContent = String(hud.range);
-    if (bomberSpeedValEl) bomberSpeedValEl.textContent = String(hud.speed);
+    const bTxt = String(hud.maxBombs);
+    if (bomberBombsValEl && bomberBombsValEl.textContent !== bTxt) bomberBombsValEl.textContent = bTxt;
+    const rTxt = String(hud.range);
+    if (bomberRangeValEl && bomberRangeValEl.textContent !== rTxt) bomberRangeValEl.textContent = rTxt;
+    const sTxt = String(hud.speed);
+    if (bomberSpeedValEl && bomberSpeedValEl.textContent !== sTxt) bomberSpeedValEl.textContent = sTxt;
     if (bomberShieldPillEl && bomberShieldValEl) {
       const sh = Number(hud.shieldSec) || 0;
-      bomberShieldPillEl.hidden = sh <= 0;
-      if (sh > 0) bomberShieldValEl.textContent = `${Math.ceil(sh)}s`;
+      const hideSh = sh <= 0;
+      if (bomberShieldPillEl.hidden !== hideSh) bomberShieldPillEl.hidden = hideSh;
+      if (!hideSh) {
+        const shTxt = `${Math.ceil(sh)}s`;
+        if (bomberShieldValEl.textContent !== shTxt) bomberShieldValEl.textContent = shTxt;
+      }
     }
     if (bomberDropBtn && hud.waitingRespawn) {
       const w = Number(hud.respawnWaitSec) || 0;
-      bomberDropBtn.textContent = w > 0 ? `↻ VENT ${Math.ceil(w)}s` : '↻ START PÅ NYTT';
+      const dTxt = w > 0 ? `↻ VENT ${Math.ceil(w)}s` : '↻ START PÅ NYTT';
+      if (bomberDropBtn.textContent !== dTxt) bomberDropBtn.textContent = dTxt;
     }
     if (Array.isArray(hud.players)) renderBomberPlayers(hud.players);
   },

@@ -398,7 +398,6 @@ function buildMiniPalm(x, z, sc = 1) {
 export function createBombermanGame3D(container, callbacks = {}) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x00007a);
-  scene.fog = new THREE.Fog(0x00006e, 46, 108);
 
   const camera = new THREE.OrthographicCamera(-12, 12, 12, -12, 0.1, 120);
   camera.up.set(0, 0, -1);
@@ -422,10 +421,38 @@ export function createBombermanGame3D(container, callbacks = {}) {
   const floorTex = makeFloorTexture();
   const brickTex = makeBrickTexture();
   const greenBlockTex = makeGreenBlockTexture();
-  const wallMat = new THREE.MeshStandardMaterial({ map: greenBlockTex, roughness: 0.48, metalness: 0.08 });
-  const wallCapMat = new THREE.MeshStandardMaterial({ map: greenBlockTex, color: 0xffffff, roughness: 0.36, metalness: 0.08 });
-  const crateMat = new THREE.MeshStandardMaterial({ map: brickTex, roughness: 0.65, metalness: 0.04 });
+  // MeshBasicMaterial på det flate 2D-brettet gir lik skarphet uten tung 3D-lysregning på 225+ ruter!
+  const backdropMat = new THREE.MeshBasicMaterial({ color: 0x00007a });
+  const floorMatA = new THREE.MeshBasicMaterial({ map: floorTex, color: 0xffffff });
+  const floorMatB = new THREE.MeshBasicMaterial({ map: floorTex, color: 0xf4f6ff });
+  const wallMat = new THREE.MeshBasicMaterial({ map: greenBlockTex, color: 0xf0faf0 });
+  const wallCapMat = new THREE.MeshBasicMaterial({ map: greenBlockTex, color: 0xffffff });
+  const crateMat = new THREE.MeshBasicMaterial({ map: brickTex, color: 0xffffff });
   const bombMat = new THREE.MeshStandardMaterial({ color: 0x181c24, roughness: 0.18, metalness: 0.68 });
+  const bombShineMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.72 });
+  const bombFuseMat = new THREE.MeshBasicMaterial({ color: 0x9ca3af });
+  const bombSparkMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+  const puRingMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, side: THREE.DoubleSide, transparent: true, opacity: 0.55, depthWrite: false });
+  // Delte geometrier så bomber, flammer, blokker og power-ups aldri allokerer nye GPU-buffere under spilling!
+  const backdropGeo = new THREE.PlaneGeometry(180, 150);
+  const floorGeo = new THREE.BoxGeometry(TILE, 0.24, TILE);
+  const pillarGeo = new THREE.BoxGeometry(TILE * 0.96, 1.18, TILE * 0.96);
+  const capGeo = new THREE.BoxGeometry(TILE * 0.94, 0.1, TILE * 0.94);
+  const brickGeo = new THREE.BoxGeometry(TILE * 0.95, 1.14, TILE * 0.95);
+  const bombSphereGeo = new THREE.SphereGeometry(0.54, 16, 14);
+  const bombShineGeo = new THREE.CircleGeometry(0.16, 10);
+  const bombCapGeo = new THREE.CylinderGeometry(0.16, 0.2, 0.16, 8);
+  const bombFuseGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.22, 6);
+  const bombSparkGeo = new THREE.OctahedronGeometry(0.18, 0);
+  const flameBeamGeo = new THREE.PlaneGeometry(TILE * 1.06, TILE * 1.06);
+  const puRingGeo = new THREE.RingGeometry(0.42, 0.56, 16);
+  const puPlaneGeo = new THREE.PlaneGeometry(TILE * 0.88, TILE * 0.88);
+  const _tmpMat4 = new THREE.Matrix4();
+  const _hideMat4 = new THREE.Matrix4().makeScale(0, 0, 0);
+  let brickInst = null;
+  let lastSentX = NaN;
+  let lastSentZ = NaN;
+  let camShaking = false;
   const puTextures = {
     bomb: makePowerUpTileTexture('💣', '#0284c7', '#e0f2fe'),
     flame: makePowerUpTileTexture('🔥', '#ea580c', '#ffedd5'),
@@ -506,6 +533,17 @@ export function createBombermanGame3D(container, callbacks = {}) {
     return `${c},${r}`;
   }
 
+  function removeCrateAt(k) {
+    const idx = crateMeshes.get(k);
+    if (idx === undefined) return false;
+    crateMeshes.delete(k);
+    if (brickInst) {
+      brickInst.setMatrixAt(idx, _hideMat4);
+      brickInst.instanceMatrix.needsUpdate = true;
+    }
+    return true;
+  }
+
   function clearArena() {
     if (roundTransitionTimer) {
       clearTimeout(roundTransitionTimer);
@@ -516,6 +554,9 @@ export function createBombermanGame3D(container, callbacks = {}) {
     }
     for (const d of debris) scene.remove(d.mesh);
     debris = [];
+    brickInst = null;
+    lastSentX = NaN;
+    lastSentZ = NaN;
     crateMeshes.clear();
     powerUps.clear();
     powerUpPlan.clear();
@@ -547,22 +588,13 @@ export function createBombermanGame3D(container, callbacks = {}) {
     matchTotalPlayers = slotConfigs.length;
 
     // Dyp kongeblå bakgrunn — ingen solid ytre grønn mur!
-    const backdrop = new THREE.Mesh(
-      new THREE.PlaneGeometry(180, 150),
-      makeMat(0x00007a, 0.95, 0.0)
-    );
+    const backdrop = new THREE.Mesh(backdropGeo, backdropMat);
     backdrop.rotation.x = -Math.PI / 2;
     backdrop.position.set(0, -1.25, 0);
     arenaGroup.add(backdrop);
 
-    // Bygg selve 15×15 rutenettet (kongeblått gulv, skråstilte grønne fastblokker, knallrøde murstein med hvit mørtel!)
+    // Bygg selve 15×15 rutenettet med InstancedMesh (~5 draw calls i stedet for ~500!)
     grid = Array.from({ length: GRID_H }, () => Array(GRID_W).fill(EMPTY));
-    const floorA = new THREE.MeshBasicMaterial({ map: floorTex, color: 0xffffff });
-    const floorB = new THREE.MeshBasicMaterial({ map: floorTex, color: 0xf4f6ff });
-    const floorGeo = new THREE.BoxGeometry(TILE, 0.24, TILE);
-    const pillarGeo = new THREE.BoxGeometry(TILE * 0.96, 1.18, TILE * 0.96);
-    const capGeo = new THREE.BoxGeometry(TILE * 0.94, 0.1, TILE * 0.94);
-    const brickGeo = new THREE.BoxGeometry(TILE * 0.95, 1.14, TILE * 0.95);
 
     const usedSlots = slotConfigs.map((cfg) => SPAWN_SLOTS[cfg.slotIdx % SPAWN_SLOTS.length]);
 
@@ -616,32 +648,29 @@ export function createBombermanGame3D(container, callbacks = {}) {
       }
     }
 
+    const floorAPositions = [];
+    const floorBPositions = [];
+    const wallPositions = [];
+    const brickEntries = [];
+
     for (let r = 0; r < GRID_H; r += 1) {
       for (let c = 0; c < GRID_W; c += 1) {
         const pos = gridToWorld(c, r);
-        const tileMesh = new THREE.Mesh(floorGeo, (r + c) % 2 === 0 ? floorA : floorB);
-        tileMesh.position.set(pos.x, -0.12, pos.z);
-        arenaGroup.add(tileMesh);
+        if ((r + c) % 2 === 0) floorAPositions.push(pos);
+        else floorBPositions.push(pos);
 
         const k = key(c, r);
         const isPillar = r % 2 === 1 && c % 2 === 1;
         if (isPillar || extraWallSet.has(k)) {
           grid[r][c] = WALL;
-          const p = new THREE.Mesh(pillarGeo, wallMat);
-          p.position.set(pos.x, 0.59, pos.z);
-          const cap = new THREE.Mesh(capGeo, wallCapMat);
-          cap.position.set(pos.x, 1.21, pos.z);
-          arenaGroup.add(p, cap);
+          wallPositions.push(pos);
           continue;
         }
 
         if (isSafeSpawnTile(c, r)) continue;
 
         grid[r][c] = CRATE;
-        const brick = new THREE.Mesh(brickGeo, crateMat);
-        brick.position.set(pos.x, 0.57, pos.z);
-        arenaGroup.add(brick);
-        crateMeshes.set(k, brick);
+        brickEntries.push({ k, pos });
 
         // Mer bomber enn blad og vinger, og litt færre skjold (ingen mynter på brettet!)
         const roll = rng();
@@ -650,6 +679,51 @@ export function createBombermanGame3D(container, callbacks = {}) {
         else if (roll < 0.33) powerUpPlan.set(k, 'speed');
         else if (roll < 0.37) powerUpPlan.set(k, 'shield');
       }
+    }
+
+    const floorAInst = new THREE.InstancedMesh(floorGeo, floorMatA, floorAPositions.length);
+    floorAInst.frustumCulled = false;
+    floorAPositions.forEach((p, idx) => {
+      _tmpMat4.makeTranslation(p.x, -0.12, p.z);
+      floorAInst.setMatrixAt(idx, _tmpMat4);
+    });
+    floorAInst.instanceMatrix.needsUpdate = true;
+
+    const floorBInst = new THREE.InstancedMesh(floorGeo, floorMatB, floorBPositions.length);
+    floorBInst.frustumCulled = false;
+    floorBPositions.forEach((p, idx) => {
+      _tmpMat4.makeTranslation(p.x, -0.12, p.z);
+      floorBInst.setMatrixAt(idx, _tmpMat4);
+    });
+    floorBInst.instanceMatrix.needsUpdate = true;
+    arenaGroup.add(floorAInst, floorBInst);
+
+    if (wallPositions.length > 0) {
+      const pillarInst = new THREE.InstancedMesh(pillarGeo, wallMat, wallPositions.length);
+      const capInst = new THREE.InstancedMesh(capGeo, wallCapMat, wallPositions.length);
+      pillarInst.frustumCulled = false;
+      capInst.frustumCulled = false;
+      wallPositions.forEach((p, idx) => {
+        _tmpMat4.makeTranslation(p.x, 0.59, p.z);
+        pillarInst.setMatrixAt(idx, _tmpMat4);
+        _tmpMat4.makeTranslation(p.x, 1.21, p.z);
+        capInst.setMatrixAt(idx, _tmpMat4);
+      });
+      pillarInst.instanceMatrix.needsUpdate = true;
+      capInst.instanceMatrix.needsUpdate = true;
+      arenaGroup.add(pillarInst, capInst);
+    }
+
+    if (brickEntries.length > 0) {
+      brickInst = new THREE.InstancedMesh(brickGeo, crateMat, brickEntries.length);
+      brickInst.frustumCulled = false;
+      brickEntries.forEach(({ k, pos }, idx) => {
+        _tmpMat4.makeTranslation(pos.x, 0.57, pos.z);
+        brickInst.setMatrixAt(idx, _tmpMat4);
+        crateMeshes.set(k, idx);
+      });
+      brickInst.instanceMatrix.needsUpdate = true;
+      arenaGroup.add(brickInst);
     }
 
     // BFS-sjekk fra alle 8 startplasser: fjern enhver rød murstein som er stengt inne bak grønne blokker!
@@ -685,11 +759,7 @@ export function createBombermanGame3D(container, callbacks = {}) {
           const rk = key(c, r);
           if (!reachable.has(rk)) {
             grid[r][c] = EMPTY;
-            const cm = crateMeshes.get(rk);
-            if (cm) {
-              arenaGroup.remove(cm);
-              crateMeshes.delete(rk);
-            }
+            removeCrateAt(rk);
             powerUpPlan.delete(rk);
           }
         }
@@ -897,7 +967,7 @@ export function createBombermanGame3D(container, callbacks = {}) {
   function makeGoldenPowerUpMesh(type) {
     const tex = powerUpSpriteTextures[type] || powerUpSpriteTextures.bomb;
     const plane = new THREE.Mesh(
-      new THREE.PlaneGeometry(TILE * 0.88, TILE * 0.88),
+      puPlaneGeo,
       new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.05 })
     );
     return plane;
@@ -909,10 +979,7 @@ export function createBombermanGame3D(container, callbacks = {}) {
     const pos = gridToWorld(col, row);
     const g = new THREE.Group();
     g.position.set(pos.x, 0, pos.z);
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.42, 0.56, 18),
-      new THREE.MeshBasicMaterial({ color: 0xfef08a, side: THREE.DoubleSide, transparent: true, opacity: 0.55, depthWrite: false })
-    );
+    const ring = new THREE.Mesh(puRingGeo, puRingMat);
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.04;
     const core = makeGoldenPowerUpMesh(type);
@@ -956,23 +1023,20 @@ export function createBombermanGame3D(container, callbacks = {}) {
     const pos = gridToWorld(col, row);
     const bg = new THREE.Group();
     bg.position.set(pos.x, 0, pos.z);
-    const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.54, 18, 16), bombMat);
+    const sphere = new THREE.Mesh(bombSphereGeo, bombMat);
     sphere.position.y = 0.62;
-    const shine = new THREE.Mesh(
-      new THREE.CircleGeometry(0.16, 12),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.72 })
-    );
+    const shine = new THREE.Mesh(bombShineGeo, bombShineMat);
     shine.rotation.x = -Math.PI / 2;
     shine.position.set(-0.18, 1.17, -0.14);
     const fuseGroup = new THREE.Group();
     fuseGroup.rotation.x = -Math.PI / 2;
     fuseGroup.position.set(0, 1.05, 0);
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.16, 10), bombMat);
+    const cap = new THREE.Mesh(bombCapGeo, bombMat);
     cap.position.set(0, 0.44, 0);
-    const fuse = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.22, 6), makeMat(0x9ca3af, 0.8));
+    const fuse = new THREE.Mesh(bombFuseGeo, bombFuseMat);
     fuse.position.set(0.08, 0.56, 0);
     fuse.rotation.z = -0.5;
-    const spark = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+    const spark = new THREE.Mesh(bombSparkGeo, bombSparkMat);
     spark.position.set(0.16, 0.66, 0);
     fuseGroup.add(cap, fuse, spark);
     bg.add(sphere, shine, fuseGroup);
@@ -1020,7 +1084,7 @@ export function createBombermanGame3D(container, callbacks = {}) {
     fg.position.set(pos.x, 0, pos.z);
     // Sømløs hvit-gul laserstråle (akkurat som på referansebildet!)
     const beam = new THREE.Mesh(
-      new THREE.PlaneGeometry(TILE * 1.06, TILE * 1.06),
+      flameBeamGeo,
       flameBeamMats[axis] || flameBeamMats.c
     );
     beam.rotation.x = -Math.PI / 2;
@@ -1079,11 +1143,7 @@ export function createBombermanGame3D(container, callbacks = {}) {
         if (grid[nr][nc] === CRATE) {
           grid[nr][nc] = EMPTY;
           const k = key(nc, nr);
-          const cm = crateMeshes.get(k);
-          if (cm) {
-            arenaGroup.remove(cm);
-            crateMeshes.delete(k);
-          }
+          removeCrateAt(k);
           const cp = gridToWorld(nc, nr);
           spawnBurst(cp.x, 0.6, cp.z, 0xc82b18, 9);
           spawnBurst(cp.x, 0.75, cp.z, 0xffffff, 5);
@@ -1166,12 +1226,7 @@ export function createBombermanGame3D(container, callbacks = {}) {
       if (c < 0 || c >= GRID_W || r < 0 || r >= GRID_H) continue;
       if (grid[r][c] === CRATE) {
         grid[r][c] = EMPTY;
-        const k = key(c, r);
-        const cm = crateMeshes.get(k);
-        if (cm) {
-          arenaGroup.remove(cm);
-          crateMeshes.delete(k);
-        }
+        removeCrateAt(key(c, r));
       }
     }
   }
@@ -1471,7 +1526,8 @@ export function createBombermanGame3D(container, callbacks = {}) {
   function loop(now) {
     if (!running) return;
     rafId = requestAnimationFrame(loop);
-    const dt = Math.min((now - lastTime) / 1000, 0.033);
+    const rawDt = (now - lastTime) / 1000;
+    const dt = rawDt > 0 ? Math.min(rawDt, 0.05) : 0.016;
     lastTime = now;
     elapsed += dt;
 
@@ -1489,9 +1545,13 @@ export function createBombermanGame3D(container, callbacks = {}) {
       } else {
         spaceHoldTime = 0;
       }
-      if (callbacks.onMove && now - lastSyncAt >= 85) {
-        lastSyncAt = now;
-        callbacks.onMove(localActor.x, localActor.z);
+      if (callbacks.onMove && matchTotalPlayers > 1 && now - lastSyncAt >= 85) {
+        if (Number.isNaN(lastSentX) || Math.hypot(localActor.x - lastSentX, localActor.z - lastSentZ) > 0.005) {
+          lastSyncAt = now;
+          lastSentX = localActor.x;
+          lastSentZ = localActor.z;
+          callbacks.onMove(localActor.x, localActor.z);
+        }
       }
     }
 
@@ -1623,16 +1683,19 @@ export function createBombermanGame3D(container, callbacks = {}) {
       d.mesh.scale.setScalar(Math.max(0.05, d.life * 1.4));
     }
 
-    // Micro camera shake på eksplosjon!
-    let sx = 0;
-    let sz = 0;
+    // Micro camera shake på eksplosjon (kun oppdater kamera når det faktisk rister!)
     if (shakeTimer > 0) {
       shakeTimer = Math.max(0, shakeTimer - dt);
-      sx = (Math.random() - 0.5) * 0.35;
-      sz = (Math.random() - 0.5) * 0.35;
+      const sx = (Math.random() - 0.5) * 0.35;
+      const sz = (Math.random() - 0.5) * 0.35;
+      camera.position.set(sx, 32, sz);
+      camera.lookAt(sx, 0, sz);
+      camShaking = true;
+    } else if (camShaking) {
+      camShaking = false;
+      camera.position.set(0, 32, 0);
+      camera.lookAt(0, 0, 0);
     }
-    camera.position.set(sx, 32, sz);
-    camera.lookAt(sx, 0, sz);
 
     if (!matchEnded && crateMeshes.size === 0 && !roundTransitionTimer) {
       checkMatchEnd();
@@ -1669,7 +1732,7 @@ export function createBombermanGame3D(container, callbacks = {}) {
   }
 
   function checkBackgroundTimers() {
-    if (!running) return;
+    if (!running || document.visibilityState === 'visible') return;
     const wallNow = Date.now();
     for (let i = bombs.length - 1; i >= 0; i -= 1) {
       if (wallNow >= bombs[i].explodeAt) {
@@ -1690,6 +1753,7 @@ export function createBombermanGame3D(container, callbacks = {}) {
     if (!running) {
       running = true;
       resize();
+      renderer.compile(scene, camera);
       lastTime = performance.now();
       rafId = requestAnimationFrame(loop);
     }
