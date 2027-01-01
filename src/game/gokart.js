@@ -1,8 +1,8 @@
-// «Gokart 3D» — fartsfylt 3D gokart-duell i Three.js!
-// - Ekte svingete Grand Prix-kystbane med S-kurve, hårnål, sjikane og rask målrettstrekke!
-// - Rød/hvite curbs, gule svingpiler (chevron), boost-pads, mynter og kjegler.
-// - 2 runder (~22–28 sek) med smooth chase-kamera, 3-2-1-KJØR og turbo-boost!
-// - Støtter både 🤖 Robot-fører og ekte 3D-multiplayer mot andre spillere.
+// «Gokart 3D» — ekte manuell 3D-styring på en bred, lettkjørt bane med myke svinger!
+// - Du MÅ svinge selv med ← / → (eller A / D / mobilknapper)! Slipper du rattet, kjører bilen rett frem!
+// - Lange rettstrekker og myke, vide svinger (null krappe hårnåler eller brå sjikaner).
+// - Myk gressbrems og sikkerhetskant hindrer at du sitter fast eller kjører av øya.
+// - 2 runder med boost-pads, bonusmynter, kjegler, ⚡ Turbo (Space) og ekte multiplayer!
 
 import * as THREE from 'three';
 import {
@@ -13,44 +13,41 @@ import {
 } from './characterConfig.js';
 
 export const KART_LAPS = 2;
-const TRACK_WIDTH = 9.4;
+const TRACK_WIDTH = 12.2;
 const TRACK_HALF_W = TRACK_WIDTH * 0.5;
-const MAX_OFFSET = TRACK_HALF_W - 1.05;
-const KART_BASE_SPEED = 20.5;
-const KART_GAS_SPEED = 25.5;
-const KART_BRAKE_SPEED = 10.5;
-const KART_BOOST_SPEED = 34.5;
+const OFFROAD_THRESHOLD = TRACK_HALF_W + 0.3;
+const BARRIER_DIST = TRACK_HALF_W + 3.0;
+const KART_BASE_SPEED = 18.0;
+const KART_GAS_SPEED = 23.0;
+const KART_BRAKE_SPEED = 8.5;
+const KART_BOOST_SPEED = 31.5;
 const KART_SLOW_MULT = 0.62;
-const KART_STEER_SPEED = 9.0;
-const BOOST_DURATION = 1.15;
-const SLOW_DURATION = 0.65;
+const KART_OFFROAD_MULT = 0.72;
+const KART_TURN_SPEED = 2.05; // rad/s — lett og presis manuell styring!
+const BOOST_DURATION = 1.1;
+const SLOW_DURATION = 0.6;
 const COUNTDOWN_SECONDS = 3.2;
 
-// Grand Prix-bane med ekte svinger: rettstrekke, S-kurve, nordøst hårnål, rask baksiden og sjikane!
+// Bred, oversiktlig bane med lange rettstrekker og myke, vide svinger!
 const TRACK_WAYPOINTS = [
-  new THREE.Vector3(0, 0, 22),     // Start/Mål rettstrekke (kjører østover +X)
-  new THREE.Vector3(18, 0, 22),    // Enden av rettstrekken
-  new THREE.Vector3(31, 0, 14),    // Sving 1: bred venstre/nordover
-  new THREE.Vector3(24, 0, 0),     // S-kurve inn
-  new THREE.Vector3(35, 0, -14),   // S-kurve ut mot øst
-  new THREE.Vector3(20, 0, -27),   // Nordøst hårnål!
-  new THREE.Vector3(4, 0, -16),    // Rask indre sving
-  new THREE.Vector3(-10, 0, -28),  // Nordvest sving
-  new THREE.Vector3(-28, 0, -19),  // Lang ytre venstresving
-  new THREE.Vector3(-19, 0, -4),   // Sjikane inn
-  new THREE.Vector3(-33, 0, 9),    // Sjikane ut
-  new THREE.Vector3(-19, 0, 22),   // Siste sving ut på målrettstrekken!
+  new THREE.Vector3(0, 0, 21),     // Lang, fin start-/målrettstrekke
+  new THREE.Vector3(24, 0, 21),    // Rettstrekke østover
+  new THREE.Vector3(38, 0, 8),     // Myk, bred sving mot nord
+  new THREE.Vector3(36, 0, -14),   // Lang øst-strekke
+  new THREE.Vector3(18, 0, -24),   // Myk nordøst-sving
+  new THREE.Vector3(-18, 0, -24),  // Lang, rask bakstrekke
+  new THREE.Vector3(-37, 0, -12),  // Myk vest-sving
+  new THREE.Vector3(-34, 0, 14),   // Myk siste sving ut mot målrettstrekken!
 ];
 
-const TRACK_CURVE = new THREE.CatmullRomCurve3(TRACK_WAYPOINTS, true, 'catmullrom', 0.45);
+const TRACK_CURVE = new THREE.CatmullRomCurve3(TRACK_WAYPOINTS, true, 'catmullrom', 0.48);
 const TRACK_LENGTH = TRACK_CURVE.getLength();
-const TABLE_N = 400;
+const TABLE_N = 360;
 const TRACK_TABLE = [];
 for (let i = 0; i < TABLE_N; i += 1) {
   const u = i / TABLE_N;
   const pt = TRACK_CURVE.getPointAt(u);
   const tan = TRACK_CURVE.getTangentAt(u).normalize();
-  // Høyre normal sett ovenfra når man ser fremover along (tx, 0, tz)
   const nx = -tan.z;
   const nz = tan.x;
   TRACK_TABLE.push({
@@ -62,14 +59,6 @@ for (let i = 0; i < TABLE_N; i += 1) {
     nz,
     yaw: Math.atan2(tan.x, tan.z),
   });
-}
-
-// Beregner hvor krapp svingen er ved hvert punkt (for å sette opp gule svingpiler automatisk!)
-function getCurvatureAt(idx) {
-  const a = TRACK_TABLE[(idx - 6 + TABLE_N) % TABLE_N];
-  const b = TRACK_TABLE[(idx + 6) % TABLE_N];
-  // Kryssprodukt y-komponent (tx1*tz2 - tz1*tx2) viser styrke og retning (venstre/høyre)!
-  return a.tx * b.tz - a.tz * b.tx;
 }
 
 export function sampleTrackPoint(u, lateralOffset = 0) {
@@ -102,6 +91,46 @@ export function sampleTrackPoint(u, lateralOffset = 0) {
     nz,
     yaw: Math.atan2(tx, tz),
   };
+}
+
+function findNearestTrackInfo(x, z, hintIdx = -1) {
+  let bestIdx = 0;
+  let bestDistSq = Infinity;
+  if (hintIdx >= 0) {
+    // Søk i et bredt vindu rundt forrige posisjon (raskt + stabilt!)
+    for (let d = -45; d <= 45; d += 1) {
+      const idx = (hintIdx + d + TABLE_N) % TABLE_N;
+      const p = TRACK_TABLE[idx];
+      const dx = x - p.cx;
+      const dz = z - p.cz;
+      const ds = dx * dx + dz * dz;
+      if (ds < bestDistSq) {
+        bestDistSq = ds;
+        bestIdx = idx;
+      }
+    }
+  } else {
+    for (let idx = 0; idx < TABLE_N; idx += 1) {
+      const p = TRACK_TABLE[idx];
+      const dx = x - p.cx;
+      const dz = z - p.cz;
+      const ds = dx * dx + dz * dz;
+      if (ds < bestDistSq) {
+        bestDistSq = ds;
+        bestIdx = idx;
+      }
+    }
+  }
+  const tp = TRACK_TABLE[bestIdx];
+  const dist = Math.sqrt(bestDistSq);
+  const signedOffset = (x - tp.cx) * tp.nx + (z - tp.cz) * tp.nz;
+  return { idx: bestIdx, u: bestIdx / TABLE_N, dist, signedOffset, tp };
+}
+
+function getCurvatureAt(idx) {
+  const a = TRACK_TABLE[(idx - 8 + TABLE_N) % TABLE_N];
+  const b = TRACK_TABLE[(idx + 8) % TABLE_N];
+  return a.tx * b.tz - a.tz * b.tx;
 }
 
 function makeMat(color, roughness = 0.72, metalness = 0.08) {
@@ -305,7 +334,7 @@ function makeChevronTexture(dirLeft = false) {
   return new THREE.CanvasTexture(c);
 }
 
-function buildTrackGeometry(innerOffset, outerOffset, yLevel, segments = 220) {
+function buildTrackGeometry(innerOffset, outerOffset, yLevel, segments = 180) {
   const positions = [];
   const uvs = [];
   const indices = [];
@@ -324,7 +353,6 @@ function buildTrackGeometry(innerOffset, outerOffset, yLevel, segments = 220) {
     const b = a + 1;
     const c = a + 2;
     const d = a + 3;
-    // Winding order oppover (+Y) så asfalten alltid er synlig ovenfra!
     indices.push(a, b, c, b, d, c);
   }
   const geo = new THREE.BufferGeometry();
@@ -335,7 +363,7 @@ function buildTrackGeometry(innerOffset, outerOffset, yLevel, segments = 220) {
   return geo;
 }
 
-function buildCurbRibbonGeometry(innerOffset, outerOffset, yLevel, segments = 220) {
+function buildCurbRibbonGeometry(innerOffset, outerOffset, yLevel, segments = 180) {
   const positions = [];
   const colors = [];
   const indices = [];
@@ -371,21 +399,20 @@ function buildCurbRibbonGeometry(innerOffset, outerOffset, yLevel, segments = 22
 export function createGokartGame(container, callbacks = {}) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x7fd1f8);
-  scene.fog = new THREE.Fog(0xd8f1ff, 62, 155);
+  scene.fog = new THREE.Fog(0xd8f1ff, 62, 165);
 
-  const camera = new THREE.PerspectiveCamera(58, 16 / 10, 0.1, 210);
+  const camera = new THREE.PerspectiveCamera(58, 16 / 10, 0.1, 220);
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.shadowMap.enabled = false;
   container.appendChild(renderer.domElement);
 
-  // Solrik belysning
   scene.add(new THREE.HemisphereLight(0xffffff, 0x56a84c, 1.35));
   const sun = new THREE.DirectionalLight(0xfff4cf, 1.35);
   sun.position.set(35, 48, 28);
   scene.add(sun);
 
-  // Hav og stor gressøy rundt hele svingebanen
+  // Hav og stor gressøy
   const sea = new THREE.Mesh(
     new THREE.PlaneGeometry(340, 340),
     makeMat(0x2eb6d9, 0.35, 0.1)
@@ -401,51 +428,48 @@ export function createGokartGame(container, callbacks = {}) {
   island.position.y = -0.66;
   scene.add(island);
 
-  // Asfaltbane (silkemyk 220-segments Grand Prix-sløyfe!)
+  // Asfaltbane
   const roadMat = makeMat(0x334155, 0.88, 0.04);
-  const roadGeo = buildTrackGeometry(-TRACK_HALF_W, TRACK_HALF_W, 0.02, 220);
-  const roadMesh = new THREE.Mesh(roadGeo, roadMat);
+  const roadMesh = new THREE.Mesh(
+    buildTrackGeometry(-TRACK_HALF_W, TRACK_HALF_W, 0.02, 180),
+    roadMat
+  );
   scene.add(roadMesh);
 
-  // Rød/hvite curbs som sømløse bånd langs hele indre & ytre kant (null kryssende klosser i krappe svinger!)
+  // Sømløse rød/hvite kantsteiner (curbs)
   const curbRibbonMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.7,
     metalness: 0.04,
   });
-  const leftCurbMesh = new THREE.Mesh(
-    buildCurbRibbonGeometry(-TRACK_HALF_W - 0.65, -TRACK_HALF_W + 0.08, 0.042, 220),
-    curbRibbonMat
+  scene.add(
+    new THREE.Mesh(buildCurbRibbonGeometry(-TRACK_HALF_W - 0.75, -TRACK_HALF_W + 0.08, 0.042, 180), curbRibbonMat),
+    new THREE.Mesh(buildCurbRibbonGeometry(TRACK_HALF_W - 0.08, TRACK_HALF_W + 0.75, 0.042, 180), curbRibbonMat)
   );
-  const rightCurbMesh = new THREE.Mesh(
-    buildCurbRibbonGeometry(TRACK_HALF_W - 0.08, TRACK_HALF_W + 0.65, 0.042, 220),
-    curbRibbonMat
-  );
-  scene.add(leftCurbMesh, rightCurbMesh);
 
   // Hvite midtlinje-streker
   const dashMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.72 });
-  const dashGeo = new THREE.PlaneGeometry(0.24, 1.45);
+  const dashGeo = new THREE.PlaneGeometry(0.26, 1.6);
   dashGeo.rotateX(-Math.PI / 2);
-  for (let i = 0; i < 72; i += 1) {
-    const p = sampleTrackPoint(i / 72, 0);
+  for (let i = 0; i < 64; i += 1) {
+    const p = sampleTrackPoint(i / 64, 0);
     const dash = new THREE.Mesh(dashGeo, dashMat);
     dash.position.set(p.x, 0.04, p.z);
     dash.rotation.y = p.yaw;
     scene.add(dash);
   }
 
-  // Automatiske gule svingpiler (chevron) på yttersiden av krappe svinger!
+  // Gule svingpiler i de myke svingene (hjelper deg å svinge selv!)
   const chevLeftMat = new THREE.MeshBasicMaterial({ map: makeChevronTexture(true), side: THREE.DoubleSide });
   const chevRightMat = new THREE.MeshBasicMaterial({ map: makeChevronTexture(false), side: THREE.DoubleSide });
-  const chevGeo = new THREE.PlaneGeometry(2.6, 1.25);
+  const chevGeo = new THREE.PlaneGeometry(2.8, 1.3);
   const postGeo = new THREE.CylinderGeometry(0.08, 0.08, 1.6, 5);
   const postMat = makeMat(0x475569);
-  for (let i = 0; i < TABLE_N; i += 12) {
+  for (let i = 0; i < TABLE_N; i += 18) {
     const curv = getCurvatureAt(i);
-    if (Math.abs(curv) < 0.26) continue;
+    if (Math.abs(curv) < 0.22) continue;
     const isRightTurn = curv > 0;
-    const outsideOffset = isRightTurn ? -(TRACK_HALF_W + 1.45) : (TRACK_HALF_W + 1.45);
+    const outsideOffset = isRightTurn ? -(TRACK_HALF_W + 1.8) : (TRACK_HALF_W + 1.8);
     const p = sampleTrackPoint(i / TABLE_N, outsideOffset);
     const sg = new THREE.Group();
     const post = new THREE.Mesh(postGeo, postMat);
@@ -454,12 +478,11 @@ export function createGokartGame(container, callbacks = {}) {
     board.position.y = 1.65;
     sg.add(post, board);
     sg.position.set(p.x, 0, p.z);
-    // Vend skiltet mot førerne som kommer inn i svingen!
     sg.rotation.y = p.yaw + Math.PI;
     scene.add(sg);
   }
 
-  // Start / Mål-portal med rød-gul-grønn startlys!
+  // Start / Mål-portal med rød-gul-grønn startlys
   const startP = sampleTrackPoint(0, 0);
   const bannerTex = makeStartBannerTexture();
   const archGroup = new THREE.Group();
@@ -467,20 +490,20 @@ export function createGokartGame(container, callbacks = {}) {
   archGroup.rotation.y = startP.yaw;
 
   const pillarMat = makeMat(0xf8fafc, 0.55);
-  for (const px of [-TRACK_HALF_W - 0.85, TRACK_HALF_W + 0.85]) {
-    const pil = new THREE.Mesh(new THREE.BoxGeometry(0.7, 5.4, 0.7), pillarMat);
-    pil.position.set(px, 2.7, 0);
+  for (const px of [-TRACK_HALF_W - 0.9, TRACK_HALF_W + 0.9]) {
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(0.75, 5.5, 0.75), pillarMat);
+    pil.position.set(px, 2.75, 0);
     archGroup.add(pil);
   }
   const banner = new THREE.Mesh(
-    new THREE.BoxGeometry(TRACK_WIDTH + 2.4, 1.6, 0.36),
+    new THREE.BoxGeometry(TRACK_WIDTH + 2.5, 1.65, 0.36),
     new THREE.MeshBasicMaterial({ map: bannerTex })
   );
-  banner.position.set(0, 5.0, 0);
+  banner.position.set(0, 5.1, 0);
   archGroup.add(banner);
 
   const checkLine = new THREE.Mesh(
-    new THREE.PlaneGeometry(TRACK_WIDTH, 1.35),
+    new THREE.PlaneGeometry(TRACK_WIDTH, 1.45),
     new THREE.MeshBasicMaterial({ map: bannerTex })
   );
   checkLine.rotation.x = -Math.PI / 2;
@@ -490,29 +513,21 @@ export function createGokartGame(container, callbacks = {}) {
   const raceLightMats = [0, 1, 2].map(() => new THREE.MeshBasicMaterial({ color: 0x334155 }));
   raceLightMats.forEach((lm, idx) => {
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), lm);
-    bulb.position.set((idx - 1) * 0.9, 3.85, 0.32);
+    bulb.position.set((idx - 1) * 0.9, 3.9, 0.32);
     archGroup.add(bulb);
   });
   scene.add(archGroup);
 
-  // Enkle trær spredt rundt øya uten å stå i banen!
+  // Trær rundt banen (langt unna asfalten!)
   const treeTrunkGeo = new THREE.CylinderGeometry(0.24, 0.36, 1.8, 6);
   const treeTrunkMat = makeMat(0x7c4d2b);
   const treeCrownGeo = new THREE.ConeGeometry(1.75, 3.8, 6);
   const treeCrownMat = makeMat(0x2f9e44);
-  for (let i = 0; i < 20; i += 1) {
-    const u = (i + 0.4) / 20;
-    const p = sampleTrackPoint(u, i % 2 === 0 ? TRACK_HALF_W + 6.4 : -TRACK_HALF_W - 6.2);
-    // Hopp over hvis et tre havner for nær en annen sving!
-    let tooClose = false;
-    for (let k = 0; k < TABLE_N; k += 8) {
-      const tp = TRACK_TABLE[k];
-      if (Math.hypot(p.x - tp.cx, p.z - tp.cz) < TRACK_HALF_W + 3.0) {
-        tooClose = true;
-        break;
-      }
-    }
-    if (tooClose) continue;
+  for (let i = 0; i < 18; i += 1) {
+    const u = (i + 0.35) / 18;
+    const p = sampleTrackPoint(u, i % 2 === 0 ? TRACK_HALF_W + 7.2 : -TRACK_HALF_W - 6.8);
+    const info = findNearestTrackInfo(p.x, p.z);
+    if (info.dist < TRACK_HALF_W + 4.4) continue;
     const tree = new THREE.Group();
     const tr = new THREE.Mesh(treeTrunkGeo, treeTrunkMat);
     tr.position.y = 0.9;
@@ -523,37 +538,36 @@ export function createGokartGame(container, callbacks = {}) {
     scene.add(tree);
   }
 
-  // Publikumstribune midt på den store indre plenen!
+  // Publikumstribune i midten
   const standGroup = new THREE.Group();
-  const standBase = new THREE.Mesh(new THREE.BoxGeometry(11, 1.7, 4.4), makeMat(0xfef3c7));
+  const standBase = new THREE.Mesh(new THREE.BoxGeometry(12, 1.7, 4.6), makeMat(0xfef3c7));
   standBase.position.y = 0.85;
-  const standRoof = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.36, 4.8), makeMat(0xea580c));
+  const standRoof = new THREE.Mesh(new THREE.BoxGeometry(12.6, 0.36, 5.0), makeMat(0xea580c));
   standRoof.position.y = 3.9;
   standGroup.add(standBase, standRoof);
-  for (const px of [-5.0, 5.0]) {
+  for (const px of [-5.5, 5.5]) {
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.28, 3.9, 0.28), pillarMat);
-    post.position.set(px, 1.95, 1.85);
+    post.position.set(px, 1.95, 1.95);
     standGroup.add(post);
   }
   const fanColors = [0x38bdf8, 0xf43f5e, 0xfacc15, 0x4ade80, 0xa78bfa];
-  for (let i = 0; i < 14; i += 1) {
+  for (let i = 0; i < 15; i += 1) {
     const fan = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.72, 0.38), makeMat(fanColors[i % fanColors.length]));
-    fan.position.set(-4.6 + i * 0.72, 2.0, 0.6);
+    fan.position.set(-5.0 + i * 0.72, 2.0, 0.6);
     standGroup.add(fan);
   }
-  standGroup.position.set(2, 0, 2);
+  standGroup.position.set(0, 0, -2);
   scene.add(standGroup);
 
-  // Boost-pads på rettstrekke og utganger av svinger!
+  // Boost-pads på rettstrekkene og svingutganger
   const boostPadPositions = [
-    { u: 0.08, offset: -1.4 },
-    { u: 0.27, offset: 1.5 },
-    { u: 0.45, offset: -1.5 },
-    { u: 0.64, offset: 1.4 },
-    { u: 0.82, offset: -1.2 },
-    { u: 0.94, offset: 1.5 },
+    { u: 0.08, offset: -1.8 },
+    { u: 0.28, offset: 1.6 },
+    { u: 0.50, offset: -1.5 },
+    { u: 0.72, offset: 1.7 },
+    { u: 0.90, offset: -1.4 },
   ];
-  const boostPadGeo = new THREE.PlaneGeometry(2.2, 3.4);
+  const boostPadGeo = new THREE.PlaneGeometry(2.5, 3.6);
   boostPadGeo.rotateX(-Math.PI / 2);
   const boostPadMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.88 });
   const boostPads = boostPadPositions.map((bp) => {
@@ -565,37 +579,35 @@ export function createGokartGame(container, callbacks = {}) {
     return { ...bp, x: p.x, z: p.z, mesh };
   });
 
-  // Myke kjegler plassert på innsiden/yttersiden av svinger
-  const coneGeo = new THREE.ConeGeometry(0.48, 1.05, 8);
+  // Myke kjegler (lett å styre unna på den brede banen!)
+  const coneGeo = new THREE.ConeGeometry(0.5, 1.08, 8);
   const coneMat = makeMat(0xf97316, 0.65);
   const coneDefs = [
-    { u: 0.17, offset: 2.2 },
-    { u: 0.34, offset: -2.1 },
-    { u: 0.51, offset: 2.0 },
-    { u: 0.69, offset: -2.2 },
-    { u: 0.87, offset: 2.1 },
+    { u: 0.19, offset: 2.6 },
+    { u: 0.42, offset: -2.4 },
+    { u: 0.64, offset: 2.4 },
+    { u: 0.83, offset: -2.5 },
   ];
   const cones = coneDefs.map((cd) => {
     const p = sampleTrackPoint(cd.u, cd.offset);
     const mesh = new THREE.Mesh(coneGeo, coneMat);
-    mesh.position.set(p.x, 0.52, p.z);
+    mesh.position.set(p.x, 0.54, p.z);
     scene.add(mesh);
     return { ...cd, x: p.x, z: p.z, mesh, cooldown: 0 };
   });
 
-  // Bonusmynter langs idealsporet gjennom svingene!
-  const coinGeo = new THREE.CylinderGeometry(0.48, 0.48, 0.14, 12);
+  // Bonusmynter
+  const coinGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.14, 12);
   coinGeo.rotateZ(Math.PI / 2);
   const coinMat = makeMat(0xfacc15, 0.25, 0.75);
   const coinDefs = [
     { u: 0.05, offset: 0.0 },
-    { u: 0.21, offset: -1.6 },
-    { u: 0.31, offset: 0.6 },
-    { u: 0.41, offset: 1.8 },
-    { u: 0.56, offset: -1.2 },
-    { u: 0.61, offset: 1.5 },
-    { u: 0.75, offset: -1.5 },
-    { u: 0.89, offset: 0.5 },
+    { u: 0.22, offset: -1.8 },
+    { u: 0.36, offset: 0.5 },
+    { u: 0.56, offset: 1.8 },
+    { u: 0.67, offset: -1.2 },
+    { u: 0.79, offset: 0.8 },
+    { u: 0.93, offset: 0.4 },
   ];
   const coins = [];
 
@@ -611,7 +623,7 @@ export function createGokartGame(container, callbacks = {}) {
     }
   }
 
-  // Delte partikler for boost-gnister!
+  // Delte partikler
   const sparkGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
   const sparkMats = new Map();
   function getSparkMat(color) {
@@ -639,7 +651,7 @@ export function createGokartGame(container, callbacks = {}) {
     }
   }
 
-  // Spillertilstand
+  // Spillertilstand — EKTE (x, z, yaw) manuell kjøring!
   let myKart = null;
   let oppKart = null;
   let oppNameSprite = null;
@@ -651,11 +663,15 @@ export function createGokartGame(container, callbacks = {}) {
   let countdown = COUNTDOWN_SECONDS;
   let mode = 'bot';
 
-  let myU = 0;
-  let myOffset = -1.9;
+  let myX = 0;
+  let myZ = 0;
+  let myYaw = 0;
   let mySpeed = KART_BASE_SPEED;
-  let myLap = 1;
+  let myTrackIdx = 0;
+  let myPrevU = 0;
   let myTotalU = 0;
+  let myLap = 1;
+  let myWrongWay = false;
   let myBoostTimer = 0;
   let mySlowTimer = 0;
   let myBoostReady = 1.0;
@@ -663,17 +679,17 @@ export function createGokartGame(container, callbacks = {}) {
   let mySteerVisual = 0;
 
   let oppU = 0;
-  let oppOffset = 1.9;
+  let oppOffset = 2.2;
   let oppTotalU = 0;
   let oppTargetTotalU = 0;
-  let oppTargetOffset = 1.9;
+  let oppTargetOffset = 2.2;
   let botSpeedBias = 0;
   let botLaneTimer = 0;
-  let botTargetOffset = 1.9;
+  let botTargetOffset = 2.2;
   let lastSyncSentAt = 0;
 
-  let steerInput = 0;
-  let gasInput = 0;
+  let steerInput = 0; // -1 venstre, +1 høyre
+  let gasInput = 0;   // -1 brems, 0 auto-cruise, +1 gass
   let boostQueued = false;
 
   function resize() {
@@ -697,9 +713,9 @@ export function createGokartGame(container, callbacks = {}) {
     return true;
   }
 
-  function setOpponentProgress({ totalU = 0, offset = 1.9 } = {}) {
+  function setOpponentProgress({ totalU = 0, offset = 2.2 } = {}) {
     oppTargetTotalU = Math.max(0, Number(totalU) || 0);
-    oppTargetOffset = Math.max(-MAX_OFFSET, Math.min(MAX_OFFSET, Number(offset) || 0));
+    oppTargetOffset = Math.max(-TRACK_HALF_W + 1, Math.min(TRACK_HALF_W - 1, Number(offset) || 0));
   }
 
   function notifyHud() {
@@ -714,9 +730,11 @@ export function createGokartGame(container, callbacks = {}) {
             ? '1'
             : countdown > -0.6
               ? 'KJØR!'
-              : '';
+              : myWrongWay
+                ? '↩️ FEIL VEI!'
+                : '';
     callbacks.onHudUpdate({
-      lap: Math.min(KART_LAPS, myLap),
+      lap: Math.min(KART_LAPS, Math.max(1, myLap)),
       totalLaps: KART_LAPS,
       rank: myRank,
       boostReady: myBoostReady >= 1.0,
@@ -768,35 +786,66 @@ export function createGokartGame(container, callbacks = {}) {
       if (myBoostTimer > 0) myBoostTimer = Math.max(0, myBoostTimer - dt);
       if (mySlowTimer > 0) mySlowTimer = Math.max(0, mySlowTimer - dt);
 
+      // Ekte manuell styring! Slipper du knappene, går bilen rett frem!
+      myYaw -= steerInput * KART_TURN_SPEED * dt;
+      mySteerVisual += (steerInput - mySteerVisual) * Math.min(1, dt * 12);
+
+      const trackInfoBefore = findNearestTrackInfo(myX, myZ, myTrackIdx);
+      const isOffroad = trackInfoBefore.dist > OFFROAD_THRESHOLD;
+
       let targetSpeed = gasInput > 0 ? KART_GAS_SPEED : gasInput < 0 ? KART_BRAKE_SPEED : KART_BASE_SPEED;
       if (myBoostTimer > 0) targetSpeed = KART_BOOST_SPEED;
       if (mySlowTimer > 0) targetSpeed *= KART_SLOW_MULT;
-      mySpeed += (targetSpeed - mySpeed) * Math.min(1, dt * 6.5);
+      else if (isOffroad && myBoostTimer <= 0) targetSpeed *= KART_OFFROAD_MULT;
+      mySpeed += (targetSpeed - mySpeed) * Math.min(1, dt * 6.0);
 
-      const steerDir = steerInput;
-      myOffset = Math.max(-MAX_OFFSET, Math.min(MAX_OFFSET, myOffset + steerDir * KART_STEER_SPEED * dt));
-      mySteerVisual += (steerDir - mySteerVisual) * Math.min(1, dt * 12);
+      // Flytt rett i bilens egen kjøreretning (sin(yaw), cos(yaw))!
+      myX += Math.sin(myYaw) * mySpeed * dt;
+      myZ += Math.cos(myYaw) * mySpeed * dt;
 
-      const du = (mySpeed * dt) / TRACK_LENGTH;
-      myTotalU += du;
-      myU = myTotalU % 1;
+      // Sjekk avstand til banen & sikkerhetskant så du ikke kjører ut i havet!
+      let trackInfo = findNearestTrackInfo(myX, myZ, myTrackIdx);
+      if (trackInfo.dist > BARRIER_DIST) {
+        const clampedOffset = Math.sign(trackInfo.signedOffset) * BARRIER_DIST;
+        myX = trackInfo.tp.cx + trackInfo.tp.nx * clampedOffset;
+        myZ = trackInfo.tp.cz + trackInfo.tp.nz * clampedOffset;
+        // Myk dult innover mot baneretningen hvis du skraper langs ytterkanten
+        const desiredYaw = trackInfo.tp.yaw;
+        let diff = desiredYaw - myYaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        myYaw += diff * Math.min(1, dt * 4.5);
+        mySpeed = Math.min(mySpeed, KART_BASE_SPEED * 0.85);
+        trackInfo = findNearestTrackInfo(myX, myZ, myTrackIdx);
+      }
+
+      // Fremdrift & runde-telling langs banen
+      myTrackIdx = trackInfo.idx;
+      let du = trackInfo.u - myPrevU;
+      if (du < -0.5) du += 1;
+      if (du > 0.5) du -= 1;
+      myTotalU = Math.max(0, myTotalU + du);
+      myPrevU = trackInfo.u;
       myLap = Math.floor(myTotalU) + 1;
 
-      const myPos = sampleTrackPoint(myU, myOffset);
+      const headingDot = Math.sin(myYaw) * trackInfo.tp.tx + Math.cos(myYaw) * trackInfo.tp.tz;
+      myWrongWay = headingDot < -0.35;
 
+      // Sjekk boost-pads
       for (const bp of boostPads) {
-        if (Math.hypot(myPos.x - bp.x, myPos.z - bp.z) < 2.35) {
+        if (Math.hypot(myX - bp.x, myZ - bp.z) < 2.65) {
           if (myBoostTimer < 0.7) {
             myBoostTimer = BOOST_DURATION;
-            spawnSpark(myPos.x, 0.5, myPos.z, 0x22d3ee, 8);
+            spawnSpark(myX, 0.5, myZ, 0x22d3ee, 8);
             if (callbacks.onBoost) callbacks.onBoost();
           }
         }
       }
 
+      // Sjekk kjegler
       for (const cn of cones) {
         if (cn.cooldown > 0) cn.cooldown = Math.max(0, cn.cooldown - dt);
-        if (cn.cooldown <= 0 && Math.hypot(myPos.x - cn.x, myPos.z - cn.z) < 1.35) {
+        if (cn.cooldown <= 0 && Math.hypot(myX - cn.x, myZ - cn.z) < 1.4) {
           cn.cooldown = 1.6;
           if (myBoostTimer <= 0) {
             mySlowTimer = SLOW_DURATION;
@@ -806,10 +855,11 @@ export function createGokartGame(container, callbacks = {}) {
         }
       }
 
+      // Sjekk bonusmynter
       for (const co of coins) {
         if (co.collected) continue;
         co.mesh.rotation.y += dt * 3.2;
-        if (Math.hypot(myPos.x - co.x, myPos.z - co.z) < 1.95) {
+        if (Math.hypot(myX - co.x, myZ - co.z) < 2.05) {
           co.collected = true;
           co.mesh.visible = false;
           myCoinsCollected += 2;
@@ -818,8 +868,13 @@ export function createGokartGame(container, callbacks = {}) {
         }
       }
 
-      myKart.root.position.set(myPos.x, mySlowTimer > 0 ? Math.abs(Math.sin(raceElapsed * 28)) * 0.08 : 0, myPos.z);
-      myKart.root.rotation.y = myPos.yaw - mySteerVisual * 0.16;
+      const bumpY = mySlowTimer > 0
+        ? Math.abs(Math.sin(raceElapsed * 28)) * 0.08
+        : isOffroad
+          ? Math.abs(Math.sin(raceElapsed * 22)) * 0.035
+          : 0;
+      myKart.root.position.set(myX, bumpY, myZ);
+      myKart.root.rotation.y = myYaw;
       myKart.steeringWheel.rotation.z = -mySteerVisual * 0.55;
       myKart.flameL.visible = myBoostTimer > 0;
       myKart.flameR.visible = myBoostTimer > 0;
@@ -828,25 +883,26 @@ export function createGokartGame(container, callbacks = {}) {
         w.wMesh.rotation.x += mySpeed * dt * 0.9;
       }
       if (myBoostTimer > 0 && Math.random() < 0.55) {
-        spawnSpark(myPos.x, 0.35, myPos.z, 0x38bdf8, 1);
+        spawnSpark(myX, 0.35, myZ, 0x38bdf8, 1);
       }
 
       if (mode === 'multiplayer' && callbacks.onProgressSync && now - lastSyncSentAt >= 68) {
         lastSyncSentAt = now;
-        callbacks.onProgressSync({ totalU: myTotalU, offset: myOffset });
+        callbacks.onProgressSync({ totalU: myTotalU, offset: trackInfo.signedOffset });
       }
 
+      // Robot-fører eller live motstander
       if (mode === 'bot') {
         botLaneTimer -= dt;
         if (botLaneTimer <= 0) {
-          botLaneTimer = 1.5 + Math.random() * 1.4;
-          botTargetOffset = -2.8 + Math.random() * 5.6;
+          botLaneTimer = 1.6 + Math.random() * 1.4;
+          botTargetOffset = -3.4 + Math.random() * 6.8;
           const gap = myTotalU - oppTotalU;
-          botSpeedBias = Math.max(-2.6, Math.min(3.2, gap * 22));
+          botSpeedBias = Math.max(-2.6, Math.min(2.8, gap * 20));
         }
-        const botSpeed = KART_BASE_SPEED + 1.2 + botSpeedBias;
+        const botSpeed = KART_BASE_SPEED + 0.6 + botSpeedBias;
         oppTotalU += (botSpeed * dt) / TRACK_LENGTH;
-        oppOffset += (botTargetOffset - oppOffset) * Math.min(1, dt * 2.6);
+        oppOffset += (botTargetOffset - oppOffset) * Math.min(1, dt * 2.4);
       } else {
         oppTotalU += (oppTargetTotalU - oppTotalU) * Math.min(1, dt * 9);
         oppOffset += (oppTargetOffset - oppOffset) * Math.min(1, dt * 9);
@@ -880,16 +936,17 @@ export function createGokartGame(container, callbacks = {}) {
       s.mesh.scale.setScalar(Math.max(0.05, s.life * 2.2));
     }
 
-    // Mykt chase-kamera som svinger tight med bilen så neste kurve alltid er tydelig!
-    const curPos = sampleTrackPoint(myU, myOffset);
-    const camDist = myBoostTimer > 0 ? 8.6 : 7.2;
-    const desiredCamX = curPos.x - curPos.tx * camDist;
-    const desiredCamZ = curPos.z - curPos.tz * camDist;
-    const desiredCamY = myBoostTimer > 0 ? 4.6 : 4.2;
-    camera.position.x += (desiredCamX - camera.position.x) * Math.min(1, dt * 9.5);
-    camera.position.y += (desiredCamY - camera.position.y) * Math.min(1, dt * 9.5);
-    camera.position.z += (desiredCamZ - camera.position.z) * Math.min(1, dt * 9.5);
-    camera.lookAt(curPos.x + curPos.tx * 5.6, 1.0, curPos.z + curPos.tz * 5.6);
+    // Chase-kamera rett bak BILENS egen retning så manuell styring føles helt ekte!
+    const fx = Math.sin(myYaw);
+    const fz = Math.cos(myYaw);
+    const camDist = myBoostTimer > 0 ? 8.8 : 7.4;
+    const desiredCamX = myX - fx * camDist;
+    const desiredCamZ = myZ - fz * camDist;
+    const desiredCamY = myBoostTimer > 0 ? 4.65 : 4.25;
+    camera.position.x += (desiredCamX - camera.position.x) * Math.min(1, dt * 10);
+    camera.position.y += (desiredCamY - camera.position.y) * Math.min(1, dt * 10);
+    camera.position.z += (desiredCamZ - camera.position.z) * Math.min(1, dt * 10);
+    camera.lookAt(myX + fx * 5.8, 1.0, myZ + fz * 5.8);
 
     const targetFov = myBoostTimer > 0 ? 67 : 58;
     if (Math.abs(camera.fov - targetFov) > 0.1) {
@@ -921,11 +978,17 @@ export function createGokartGame(container, callbacks = {}) {
     oppNameSprite.sprite.position.set(0, 2.35, 0);
     oppKart.root.add(oppNameSprite.sprite);
 
-    myU = 0;
-    myOffset = -1.9;
+    const myStart = sampleTrackPoint(0, -2.2);
+    const oppStart = sampleTrackPoint(0, 2.2);
+    myX = myStart.x;
+    myZ = myStart.z;
+    myYaw = myStart.yaw;
+    mySpeed = KART_BASE_SPEED;
+    myTrackIdx = 0;
+    myPrevU = 0;
     myTotalU = 0;
     myLap = 1;
-    mySpeed = KART_BASE_SPEED;
+    myWrongWay = false;
     myBoostTimer = 0;
     mySlowTimer = 0;
     myBoostReady = 1.0;
@@ -933,18 +996,16 @@ export function createGokartGame(container, callbacks = {}) {
     mySteerVisual = 0;
 
     oppU = 0;
-    oppOffset = 1.9;
+    oppOffset = 2.2;
     oppTotalU = 0;
     oppTargetTotalU = 0;
-    oppTargetOffset = 1.9;
+    oppTargetOffset = 2.2;
     botSpeedBias = 0;
     botLaneTimer = 1.2;
-    botTargetOffset = 1.9;
+    botTargetOffset = 2.2;
 
-    const myStart = sampleTrackPoint(0, myOffset);
-    const oppStart = sampleTrackPoint(0, oppOffset);
-    myKart.root.position.set(myStart.x, 0, myStart.z);
-    myKart.root.rotation.y = myStart.yaw;
+    myKart.root.position.set(myX, 0, myZ);
+    myKart.root.rotation.y = myYaw;
     oppKart.root.position.set(oppStart.x, 0, oppStart.z);
     oppKart.root.rotation.y = oppStart.yaw;
     scene.add(myKart.root, oppKart.root);
@@ -952,8 +1013,10 @@ export function createGokartGame(container, callbacks = {}) {
     resetCoins();
     for (const cn of cones) cn.cooldown = 0;
 
-    camera.position.set(myStart.x - myStart.tx * 7.6, 4.4, myStart.z - myStart.tz * 7.6);
-    camera.lookAt(myStart.x + myStart.tx * 5.6, 1.0, myStart.z + myStart.tz * 5.6);
+    const fx = Math.sin(myYaw);
+    const fz = Math.cos(myYaw);
+    camera.position.set(myX - fx * 7.8, 4.45, myZ - fz * 7.8);
+    camera.lookAt(myX + fx * 5.8, 1.0, myZ + fz * 5.8);
 
     steerInput = 0;
     gasInput = 0;

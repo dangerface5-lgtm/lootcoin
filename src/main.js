@@ -3,7 +3,7 @@
 
 import { createMemoryDeck, getMemoryReward, getReactionReward, getStarCatchReward } from './game/arcade.js?v=23';
 import { createCannonGame, getBotMaxBet, getNextBotBetTier } from './game/cannon.js?v=45';
-import { createGokartGame } from './game/gokart.js?v=60';
+import { createGokartGame } from './game/gokart.js?v=64';
 import { CASINO_BETS, SLOT_SYMBOLS, flipCasinoCoin, spinSlotMachine } from './game/casino.js';
 import { createFishingController } from './game/fishing.js?v=20';
 import { DECOR_ITEMS, DEFAULT_DECOR, DEFAULT_DECOR_POSITIONS, LT_PRESTIGE_PREVIEW } from './game/decorConfig.js?v=47';
