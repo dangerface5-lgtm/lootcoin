@@ -215,11 +215,28 @@ const exitCannonBtn = document.getElementById('exit-cannon-btn');
 const cannonLeftBtn = document.getElementById('cannon-left-btn');
 const cannonFireBtn = document.getElementById('cannon-fire-btn');
 const cannonRightBtn = document.getElementById('cannon-right-btn');
+const cannonHudPotEl = document.getElementById('cannon-hud-pot');
 const cannonInviteModalEl = document.getElementById('cannon-invite-modal');
 const cannonInviteTitleEl = document.getElementById('cannon-invite-title');
 const cannonInviteTextEl = document.getElementById('cannon-invite-text');
+const cannonInvitePotBoxEl = document.getElementById('cannon-invite-pot-box');
+const cannonInviteEachEl = document.getElementById('cannon-invite-each');
+const cannonInvitePotEl = document.getElementById('cannon-invite-pot');
+const cannonInviteErrorEl = document.getElementById('cannon-invite-error');
 const cannonInviteAcceptBtn = document.getElementById('cannon-invite-accept-btn');
+const cannonInviteCounterBtn = document.getElementById('cannon-invite-counter-btn');
 const cannonInviteDeclineBtn = document.getElementById('cannon-invite-decline-btn');
+const cannonBetModalEl = document.getElementById('cannon-bet-modal');
+const cannonBetTitleEl = document.getElementById('cannon-bet-title');
+const cannonBetSubtitleEl = document.getElementById('cannon-bet-subtitle');
+const cannonBetBalanceEl = document.getElementById('cannon-bet-balance');
+const cannonBetInputEl = document.getElementById('cannon-bet-input');
+const cannonBetEachEl = document.getElementById('cannon-bet-each');
+const cannonBetPotEl = document.getElementById('cannon-bet-pot');
+const cannonBetErrorEl = document.getElementById('cannon-bet-error');
+const cannonBetCancelBtn = document.getElementById('cannon-bet-cancel-btn');
+const cannonBetConfirmBtn = document.getElementById('cannon-bet-confirm-btn');
+const cannonBetPresetBtns = Array.from(document.querySelectorAll('.cannon-bet-preset'));
 const memoryMovesEl = document.getElementById('memory-moves');
 const memoryPairsEl = document.getElementById('memory-pairs');
 const memoryGridEl = document.getElementById('memory-grid');
@@ -2728,7 +2745,12 @@ function closeCasino() {
 
 // --- Spillhallen (Issue #1: 3 enkle minispill!) ---
 let cannonInviteOpen = false;
+let cannonBetOpen = false;
+let cannonBetContext = null; // { mode: 'bot'|'multiplayer', oppId, oppName, isCounterOffer }
 let pendingCannonInvite = null;
+let pendingOutgoingChallenge = null; // { duelId, oppId, oppName, bet }
+let cannonActiveBet = 0; // innsats per spiller i pågående duell (pott = 2 * bet)
+let cannonActiveDuelId = null;
 let cannonOpponentId = null;
 let cannonOpponentName = 'Robot-kaptein';
 let cannonMode = 'bot';
@@ -2785,9 +2807,24 @@ const cannonGame = createCannonGame(cannonStageEl, {
     }
   },
   onMatchEnd: async (res) => {
-    const coinsWon = res.won ? 35 : 10;
+    const bet = Math.max(0, Number(cannonActiveBet || 0));
+    const pot = bet * 2;
+    let coinsDelta = 0;
+    let rewardLabel = '';
     const xpWon = res.won ? 45 : 15;
-    state.player.coins = (state.player.coins ?? 0) + coinsWon;
+    if (bet > 0) {
+      if (res.won) {
+        coinsDelta = pot;
+        state.player.coins = (state.player.coins ?? 0) + pot;
+        rewardLabel = `🏆 +${pot} mynter fra potten! (netto +${bet}) · +${xpWon} XP`;
+      } else {
+        rewardLabel = `Mistet ${bet} mynter i potten · +${xpWon} XP`;
+      }
+    } else {
+      coinsDelta = res.won ? 35 : 10;
+      state.player.coins = (state.player.coins ?? 0) + coinsDelta;
+      rewardLabel = `+${coinsDelta} mynter · +${xpWon} XP`;
+    }
     const leveledUp = grantXp(xpWon, true);
     render();
     await savePlayer(state.player);
@@ -2801,15 +2838,54 @@ const cannonGame = createCannonGame(cannonStageEl, {
     }
     openQuestNotice({
       icon: res.won ? '🏆' : '💣',
-      title: res.won ? 'Seier i Kanon! 🎉' : 'Duellen er over!',
+      title: res.won ? (bet > 0 ? `Vant potten på ${pot} 🪙! 🎉` : 'Seier i Kanon 3D! 🎉') : 'Duellen er over!',
       text: res.reason || (res.won ? 'Fulltreffer!' : 'God kamp! Prøv igjen.'),
-      reward: `+${coinsWon} mynter · +${xpWon} XP${leveledUp ? ` · 🎉 Nivå ${state.player.level}!` : ''}`,
+      reward: `${rewardLabel}${leveledUp ? ` · 🎉 Nivå ${state.player.level}!` : ''}`,
       isComplete: res.won,
     });
   },
 });
 
-function startCannonDuel({ mode = 'bot', oppId = null, oppName = 'Robot-kaptein' } = {}) {
+function sanitizeCannonBet(rawVal) {
+  const n = Math.floor(Number(rawVal));
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return n;
+}
+
+function updateCannonBetModalUI() {
+  if (!cannonBetInputEl) return;
+  const balance = Math.max(0, Math.floor(Number(state.player.coins ?? 0)));
+  const bet = sanitizeCannonBet(cannonBetInputEl.value);
+  const pot = bet * 2;
+  if (cannonBetBalanceEl) cannonBetBalanceEl.textContent = String(balance);
+  if (cannonBetEachEl) cannonBetEachEl.textContent = String(bet);
+  if (cannonBetPotEl) cannonBetPotEl.textContent = String(pot);
+
+  cannonBetPresetBtns.forEach((btn) => {
+    btn.classList.toggle('is-active', Number(btn.dataset.bet) === bet);
+  });
+
+  const tooHigh = bet > balance;
+  if (cannonBetErrorEl) {
+    cannonBetErrorEl.hidden = !tooHigh;
+    if (tooHigh) {
+      cannonBetErrorEl.textContent = `Du har bare ${balance} mynter – velg en lavere innsats.`;
+    }
+  }
+  if (cannonBetConfirmBtn) {
+    cannonBetConfirmBtn.disabled = tooHigh;
+    const isBot = cannonBetContext && cannonBetContext.mode === 'bot';
+    if (isBot) {
+      cannonBetConfirmBtn.textContent = bet > 0 ? `⚔️ Legg ${bet} 🪙 & spill!` : '🤖 Spill gratis!';
+    } else if (cannonBetContext && cannonBetContext.isCounterOffer) {
+      cannonBetConfirmBtn.textContent = bet > 0 ? `⇄ Foreslå ${bet} 🪙 hver` : '⇄ Foreslå gratis duell';
+    } else {
+      cannonBetConfirmBtn.textContent = bet > 0 ? `📨 Utfordre (${bet} 🪙 hver)` : '📨 Utfordre (Gratis)';
+    }
+  }
+}
+
+function openCannonBetModal({ mode = 'bot', oppId = null, oppName = 'Robot-kaptein', defaultBet = 25, isCounterOffer = false } = {}) {
   if (arcadeOpen) closeArcade();
   if (playersModalOpen) closePlayersModal();
   if (friendsModalOpen) closeFriendsModal();
@@ -2819,9 +2895,66 @@ function startCannonDuel({ mode = 'bot', oppId = null, oppName = 'Robot-kaptein'
   if (chatOpen) closeChat();
   fishing.cancel();
 
+  const balance = Math.max(0, Math.floor(Number(state.player.coins ?? 0)));
+  const startBet = Math.min(balance, Math.max(0, Math.floor(defaultBet)));
+  cannonBetContext = { mode, oppId, oppName, isCounterOffer };
+  if (cannonBetTitleEl) {
+    cannonBetTitleEl.textContent =
+      mode === 'bot'
+        ? '💣 Kanon 3D – sats i potten!'
+        : isCounterOffer
+          ? `⇄ Foreslå ny innsats til ${oppName}`
+          : `💣 Utfordre ${oppName}!`;
+  }
+  if (cannonBetSubtitleEl) {
+    cannonBetSubtitleEl.textContent =
+      mode === 'bot'
+        ? 'Robot-kapteinen matcher innsatsen din. Vinneren tar hele potten!'
+        : `${oppName} må godkjenne myntene i potten før duellen starter.`;
+  }
+  if (cannonBetInputEl) {
+    cannonBetInputEl.max = String(balance);
+    cannonBetInputEl.value = String(startBet);
+  }
+  updateCannonBetModalUI();
+  cannonBetOpen = true;
+  if (cannonBetModalEl) {
+    cannonBetModalEl.hidden = false;
+    focusFirstInModal(cannonBetModalEl, cannonBetConfirmBtn);
+  }
+  audio.playSfx('click');
+}
+
+function closeCannonBetModal() {
+  cannonBetOpen = false;
+  cannonBetContext = null;
+  if (cannonBetModalEl) cannonBetModalEl.hidden = true;
+}
+
+function startCannonDuel({ mode = 'bot', oppId = null, oppName = 'Robot-kaptein', bet = 0, duelId = null } = {}) {
+  if (arcadeOpen) closeArcade();
+  if (playersModalOpen) closePlayersModal();
+  if (friendsModalOpen) closeFriendsModal();
+  if (menuOpen) closeMenuModal();
+  if (gearShopOpen) closeGearShop();
+  if (activeRealm === 'mall') closeMall3D();
+  if (chatOpen) closeChat();
+  if (cannonBetOpen) closeCannonBetModal();
+  fishing.cancel();
+
   cannonMode = mode;
   cannonOpponentId = oppId;
   cannonOpponentName = oppName;
+  cannonActiveBet = Math.max(0, Math.floor(Number(bet || 0)));
+  cannonActiveDuelId = duelId;
+  if (cannonHudPotEl) {
+    if (cannonActiveBet > 0) {
+      cannonHudPotEl.hidden = false;
+      cannonHudPotEl.textContent = `🏆 Pott: ${cannonActiveBet * 2} 🪙`;
+    } else {
+      cannonHudPotEl.hidden = true;
+    }
+  }
   activeRealm = 'cannon';
   roundActive = true;
   pressedKeys.clear();
@@ -2835,9 +2968,11 @@ function startCannonDuel({ mode = 'bot', oppId = null, oppName = 'Robot-kaptein'
     appearance: state.player.appearance,
   });
   setStatus(
-    mode === 'multiplayer'
-      ? `💣 Live Kanon-duell mot ${oppName}! ← → flytt (10 plasser) · Space skyt!`
-      : '💣 Kanon mot Robot-kapteinen! ← → flytt · Space skyt!'
+    cannonActiveBet > 0
+      ? `💣 Kanon 3D mot ${oppName}! 🏆 Pott: ${cannonActiveBet * 2} mynter · ← → flytt · Space skyt!`
+      : mode === 'multiplayer'
+        ? `💣 Live Kanon 3D mot ${oppName}! ← → flytt (10 plasser) · Space skyt!`
+        : '💣 Kanon 3D mot Robot-kapteinen! ← → flytt · Space skyt!'
   );
 }
 
@@ -2846,13 +2981,17 @@ function closeCannonDuel(notifyOpponent = true) {
     broadcastCannonEvent({
       kind: 'quit',
       targetPlayerId: cannonOpponentId,
+      duelId: cannonActiveDuelId,
     });
   }
   cannonGame.stop();
   cannonOverlayEl.hidden = true;
+  if (cannonHudPotEl) cannonHudPotEl.hidden = true;
   if (activeRealm === 'cannon') activeRealm = null;
   roundActive = false;
   cannonOpponentId = null;
+  cannonActiveBet = 0;
+  cannonActiveDuelId = null;
   lastZoneText = '';
   audio.setMusicMode('adventure');
   if (notifyOpponent) {
@@ -2866,34 +3005,140 @@ function closeCannonDuel(notifyOpponent = true) {
 
 function challengePlayerToCannon(targetId, targetName) {
   if (!targetId) return;
+  openCannonBetModal({
+    mode: 'multiplayer',
+    oppId: targetId,
+    oppName: sanitizeDisplayName(targetName, 'Spiller'),
+    defaultBet: 25,
+    isCounterOffer: false,
+  });
+}
+
+function sendCannonChallenge(targetId, targetName, bet, isCounter = false) {
+  const cleanBet = sanitizeCannonBet(bet);
+  const duelId = `cd-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  pendingOutgoingChallenge = {
+    duelId,
+    oppId: targetId,
+    oppName: targetName,
+    bet: cleanBet,
+  };
   broadcastCannonEvent({
     kind: 'invite',
     targetPlayerId: targetId,
+    duelId,
+    bet: cleanBet,
+    isCounter,
     fromName: sanitizeDisplayName(state.player.displayName, 'Spiller'),
   });
   audio.playSfx('coin');
-  setStatus(`💣 Utfordret ${targetName} til Kanon-duell! Venter på svar...`);
+  setStatus(
+    cleanBet > 0
+      ? `💣 Utfordret ${targetName} (${cleanBet} 🪙 hver · pott ${cleanBet * 2} 🪙)! Venter på godkjenning...`
+      : `💣 Utfordret ${targetName} til gratis Kanon 3D-duell! Venter på svar...`
+  );
 }
 
-function handleCannonNetworkEvent(ev) {
+async function handleCannonNetworkEvent(ev) {
   if (!ev || !ev.kind) return;
   if (ev.kind === 'invite') {
     if (activeRealm === 'cannon' || activeRealm === 'slide' || activeRealm === 'loot') return;
-    pendingCannonInvite = ev;
+    const bet = sanitizeCannonBet(ev.bet);
+    const pot = bet * 2;
+    const balance = Math.max(0, Math.floor(Number(state.player.coins ?? 0)));
+    const canAfford = balance >= bet;
+    pendingCannonInvite = { ...ev, bet };
     const challenger = sanitizeDisplayName(ev.fromName, 'En spiller');
-    if (cannonInviteTitleEl) cannonInviteTitleEl.textContent = `💣 ${challenger} utfordrer deg!`;
+    if (cannonInviteTitleEl) {
+      cannonInviteTitleEl.textContent = ev.isCounter
+        ? `⇄ ${challenger} foreslår ny sum!`
+        : `💣 ${challenger} utfordrer deg!`;
+    }
     if (cannonInviteTextEl) {
-      cannonInviteTextEl.textContent = `Bli med i en 10-baners Kanon-duell mot ${challenger}! Vinneren får +35 mynter og +45 XP.`;
+      cannonInviteTextEl.textContent =
+        bet > 0
+          ? `${challenger} vil legge ${bet} mynter i potten. Godkjenn summen for å starte 3D-duellen!`
+          : `Gratis 10-baners Kanon 3D-duell mot ${challenger}! Vinneren får +35 mynter og +45 XP.`;
+    }
+    if (cannonInvitePotBoxEl) {
+      cannonInvitePotBoxEl.hidden = bet <= 0;
+      if (cannonInviteEachEl) cannonInviteEachEl.textContent = String(bet);
+      if (cannonInvitePotEl) cannonInvitePotEl.textContent = String(pot);
+    }
+    if (cannonInviteErrorEl) {
+      cannonInviteErrorEl.hidden = canAfford;
+      if (!canAfford) {
+        cannonInviteErrorEl.textContent = `Du har bare ${balance} mynter – foreslå en lavere sum eller avslå!`;
+      }
+    }
+    if (cannonInviteAcceptBtn) {
+      cannonInviteAcceptBtn.disabled = !canAfford;
+      cannonInviteAcceptBtn.textContent = bet > 0 ? `✅ Godkjenn ${bet} 🪙 & spill!` : '✅ Spill gratis!';
     }
     cannonInviteOpen = true;
     cannonInviteModalEl.hidden = false;
     audio.playSfx('coin');
-    focusFirstInModal(cannonInviteModalEl, cannonInviteAcceptBtn);
+    focusFirstInModal(cannonInviteModalEl, canAfford ? cannonInviteAcceptBtn : cannonInviteCounterBtn);
+    return;
+  }
+  if (ev.kind === 'decline') {
+    if (pendingOutgoingChallenge && (!ev.duelId || ev.duelId === pendingOutgoingChallenge.duelId)) {
+      const oppName = sanitizeDisplayName(ev.fromName, pendingOutgoingChallenge.oppName);
+      pendingOutgoingChallenge = null;
+      setStatus(`${oppName} avslo Kanon 3D-utfordringen.`);
+    }
+    return;
+  }
+  if (ev.kind === 'cancel') {
+    if (activeRealm === 'cannon' && cannonMode === 'multiplayer' && (!ev.duelId || ev.duelId === cannonActiveDuelId)) {
+      const refund = cannonActiveBet;
+      if (refund > 0) {
+        state.player.coins = (state.player.coins ?? 0) + refund;
+        render();
+        await savePlayer(state.player);
+      }
+      closeCannonDuel(false);
+      setStatus(ev.reason || 'Duellen ble avbrutt – innsatsen ble tilbakebetalt.');
+    }
     return;
   }
   if (ev.kind === 'accept') {
     const oppName = sanitizeDisplayName(ev.fromName, 'Spiller');
-    startCannonDuel({ mode: 'multiplayer', oppId: ev.fromPlayerId, oppName });
+    const approvedBet = sanitizeCannonBet(ev.bet);
+    const pending = pendingOutgoingChallenge;
+    if (!pending || (ev.duelId && pending.duelId !== ev.duelId) || pending.bet !== approvedBet) {
+      broadcastCannonEvent({
+        kind: 'cancel',
+        targetPlayerId: ev.fromPlayerId,
+        duelId: ev.duelId,
+        reason: 'Innsatsen stemte ikke overens – ingen mynter ble trukket.',
+      });
+      return;
+    }
+    if ((state.player.coins ?? 0) < approvedBet) {
+      pendingOutgoingChallenge = null;
+      broadcastCannonEvent({
+        kind: 'cancel',
+        targetPlayerId: ev.fromPlayerId,
+        duelId: ev.duelId,
+        reason: 'Motstanderen hadde ikke nok mynter lenger – innsatsen ble tilbakebetalt.',
+      });
+      setStatus('Du hadde ikke nok mynter til å starte Kanon-duellen!');
+      return;
+    }
+    pendingOutgoingChallenge = null;
+    if (approvedBet > 0) {
+      state.player.coins = (state.player.coins ?? 0) - approvedBet;
+      render();
+      await savePlayer(state.player);
+    }
+    startCannonDuel({
+      mode: 'multiplayer',
+      oppId: ev.fromPlayerId,
+      oppName,
+      bet: approvedBet,
+      duelId: pending.duelId,
+    });
     return;
   }
   if (activeRealm !== 'cannon' || cannonMode !== 'multiplayer') return;
@@ -2905,8 +3150,26 @@ function handleCannonNetworkEvent(ev) {
   } else if (ev.kind === 'hit') cannonGame.applyRemoteHitOnOpponent(ev.hp);
   else if (ev.kind === 'obs') cannonGame.applyRemoteObstacleState(ev.obsId, ev.hp);
   else if (ev.kind === 'quit') {
-    closeCannonDuel(false);
-    setStatus(`${cannonOpponentName} forlot Kanon-duellen.`);
+    const pot = cannonActiveBet * 2;
+    const stayedOpp = cannonOpponentName;
+    if (pot > 0) {
+      state.player.coins = (state.player.coins ?? 0) + pot;
+      render();
+      await savePlayer(state.player);
+      closeCannonDuel(false);
+      launchConfetti();
+      audio.playSfx('upgrade');
+      openQuestNotice({
+        icon: '🏆',
+        title: `Vant potten på ${pot} 🪙!`,
+        text: `${stayedOpp} forlot duellen – du tar hele potten!`,
+        reward: `+${pot} mynter!`,
+        isComplete: true,
+      });
+    } else {
+      closeCannonDuel(false);
+      setStatus(`${stayedOpp} forlot Kanon-duellen.`);
+    }
   }
 }
 
@@ -5648,6 +5911,7 @@ function getActiveModalEl() {
   if (confirmExitLootOpen) return confirmExitLootModalEl;
   if (adminOpen) return adminModalEl;
   if (inviteModalOpen) return inviteModalEl;
+  if (cannonBetOpen) return cannonBetModalEl;
   if (cannonInviteOpen) return cannonInviteModalEl;
   if (authOpen) return authModalEl;
   if (arcadeOpen) return arcadeModalEl;
@@ -5759,7 +6023,7 @@ function tryInteractNearby() {
   }
 
   if (!roundActive && nearCannonPortal) {
-    startCannonDuel({ mode: 'bot' });
+    openCannonBetModal({ mode: 'bot' });
     return true;
   }
 
@@ -5817,11 +6081,26 @@ window.addEventListener('keydown', (event) => {
     return;
   }
 
+  if (event.code === 'Escape' && cannonBetOpen) {
+    event.preventDefault();
+    closeCannonBetModal();
+    return;
+  }
+
   if (event.code === 'Escape' && cannonInviteOpen) {
     event.preventDefault();
+    const inv = pendingCannonInvite;
     cannonInviteOpen = false;
     pendingCannonInvite = null;
     cannonInviteModalEl.hidden = true;
+    if (inv) {
+      broadcastCannonEvent({
+        kind: 'decline',
+        targetPlayerId: inv.fromPlayerId,
+        duelId: inv.duelId,
+        fromName: sanitizeDisplayName(state.player.displayName, 'Spiller'),
+      });
+    }
     return;
   }
 
@@ -6357,7 +6636,7 @@ worldContainer.addEventListener('pointerdown', (event) => {
 
   if (result.cannonPortal) {
     if (nearCannonPortal) {
-      startCannonDuel({ mode: 'bot' });
+      openCannonBetModal({ mode: 'bot' });
     } else {
       setStatus('Gå bort til 💣 Kanon-portalen (merket med 💣 på kartet) for å spille Kanon 3D!');
     }
@@ -6606,34 +6885,118 @@ arcadeTabMemoryBtn.addEventListener('click', () => switchArcadeTab('memory'));
 arcadeTabReactionBtn.addEventListener('click', () => switchArcadeTab('reaction'));
 arcadeTabStarsBtn.addEventListener('click', () => switchArcadeTab('stars'));
 if (arcadeTabCannonBtn) arcadeTabCannonBtn.addEventListener('click', () => switchArcadeTab('cannon'));
-if (cannonPlayBotBtn) cannonPlayBotBtn.addEventListener('click', () => startCannonDuel({ mode: 'bot' }));
+if (cannonPlayBotBtn) cannonPlayBotBtn.addEventListener('click', () => openCannonBetModal({ mode: 'bot' }));
 if (exitCannonBtn) exitCannonBtn.addEventListener('click', () => closeCannonDuel(true));
 if (cannonLeftBtn) cannonLeftBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); cannonGame.moveLeft(); });
 if (cannonRightBtn) cannonRightBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); cannonGame.moveRight(); });
 if (cannonFireBtn) cannonFireBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); cannonGame.fire(); });
+
+cannonBetPresetBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    if (!cannonBetInputEl) return;
+    cannonBetInputEl.value = btn.dataset.bet || '0';
+    updateCannonBetModalUI();
+  });
+});
+if (cannonBetInputEl) {
+  cannonBetInputEl.addEventListener('input', updateCannonBetModalUI);
+}
+if (cannonBetCancelBtn) {
+  cannonBetCancelBtn.addEventListener('click', closeCannonBetModal);
+}
+if (cannonBetModalEl) {
+  cannonBetModalEl.addEventListener('click', (e) => {
+    if (e.target === cannonBetModalEl) closeCannonBetModal();
+  });
+}
+if (cannonBetConfirmBtn) {
+  cannonBetConfirmBtn.addEventListener('click', async () => {
+    const ctx = cannonBetContext;
+    if (!ctx) return;
+    const bet = sanitizeCannonBet(cannonBetInputEl ? cannonBetInputEl.value : 0);
+    if (bet > (state.player.coins ?? 0)) {
+      updateCannonBetModalUI();
+      return;
+    }
+    closeCannonBetModal();
+    if (ctx.mode === 'bot') {
+      if (bet > 0) {
+        state.player.coins = (state.player.coins ?? 0) - bet;
+        render();
+        await savePlayer(state.player);
+      }
+      startCannonDuel({ mode: 'bot', bet });
+    } else {
+      sendCannonChallenge(ctx.oppId, ctx.oppName, bet, Boolean(ctx.isCounterOffer));
+    }
+  });
+}
+
 if (cannonInviteDeclineBtn) {
   cannonInviteDeclineBtn.addEventListener('click', () => {
+    const inv = pendingCannonInvite;
     cannonInviteOpen = false;
     pendingCannonInvite = null;
     cannonInviteModalEl.hidden = true;
+    if (inv) {
+      broadcastCannonEvent({
+        kind: 'decline',
+        targetPlayerId: inv.fromPlayerId,
+        duelId: inv.duelId,
+        fromName: sanitizeDisplayName(state.player.displayName, 'Spiller'),
+      });
+    }
   });
 }
-if (cannonInviteAcceptBtn) {
-  cannonInviteAcceptBtn.addEventListener('click', () => {
+if (cannonInviteCounterBtn) {
+  cannonInviteCounterBtn.addEventListener('click', () => {
     const inv = pendingCannonInvite;
     cannonInviteOpen = false;
     pendingCannonInvite = null;
     cannonInviteModalEl.hidden = true;
     if (!inv) return;
+    openCannonBetModal({
+      mode: 'multiplayer',
+      oppId: inv.fromPlayerId,
+      oppName: sanitizeDisplayName(inv.fromName, 'Spiller'),
+      defaultBet: inv.bet || 10,
+      isCounterOffer: true,
+    });
+  });
+}
+if (cannonInviteAcceptBtn) {
+  cannonInviteAcceptBtn.addEventListener('click', async () => {
+    const inv = pendingCannonInvite;
+    if (!inv) return;
+    const bet = sanitizeCannonBet(inv.bet);
+    if ((state.player.coins ?? 0) < bet) {
+      if (cannonInviteErrorEl) {
+        cannonInviteErrorEl.hidden = false;
+        cannonInviteErrorEl.textContent = `Du har ikke nok mynter (${state.player.coins ?? 0} 🪙).`;
+      }
+      return;
+    }
+    cannonInviteOpen = false;
+    pendingCannonInvite = null;
+    cannonInviteModalEl.hidden = true;
+    if (bet > 0) {
+      state.player.coins = (state.player.coins ?? 0) - bet;
+      render();
+      await savePlayer(state.player);
+    }
     broadcastCannonEvent({
       kind: 'accept',
       targetPlayerId: inv.fromPlayerId,
+      duelId: inv.duelId,
+      bet,
       fromName: sanitizeDisplayName(state.player.displayName, 'Spiller'),
     });
     startCannonDuel({
       mode: 'multiplayer',
       oppId: inv.fromPlayerId,
       oppName: sanitizeDisplayName(inv.fromName, 'Spiller'),
+      bet,
+      duelId: inv.duelId,
     });
   });
 }

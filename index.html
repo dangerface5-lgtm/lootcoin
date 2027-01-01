@@ -9,7 +9,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./assets/images/icon.svg" type="image/svg+xml" />
     <title>LootCoin</title>
-    <link rel="stylesheet" href="./src/styles.css?v=42" />
+    <link rel="stylesheet" href="./src/styles.css?v=43" />
   </head>
   <body>
     <div class="game-shell">
@@ -383,15 +383,56 @@
         </div>
       </div>
 
-      <!-- Kanon-duell invitasjon -->
+      <!-- Kanon-duell: velg innsats & legg mynter i potten -->
+      <div id="cannon-bet-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="cannon-bet-title" hidden>
+        <div class="market-dialog menu-dialog loot-summary-dialog">
+          <div class="pet-hero-icon" aria-hidden="true">💰</div>
+          <h2 id="cannon-bet-title">Sats mynter i potten!</h2>
+          <p id="cannon-bet-subtitle" class="pet-modal-text">Velg hvor mange mynter hver spiller legger i potten.</p>
+
+          <div class="cannon-bet-grid" role="group" aria-label="Velg innsats">
+            <button type="button" class="choice-btn cannon-bet-preset" data-bet="0">Gratis</button>
+            <button type="button" class="choice-btn cannon-bet-preset" data-bet="10">10</button>
+            <button type="button" class="choice-btn cannon-bet-preset" data-bet="25">25</button>
+            <button type="button" class="choice-btn cannon-bet-preset" data-bet="50">50</button>
+            <button type="button" class="choice-btn cannon-bet-preset" data-bet="100">100</button>
+            <button type="button" class="choice-btn cannon-bet-preset" data-bet="250">250</button>
+          </div>
+
+          <label class="cannon-bet-custom-wrap" for="cannon-bet-input">
+            <span>Egen sum (du har <strong id="cannon-bet-balance">0</strong> 🪙):</span>
+            <input id="cannon-bet-input" type="number" min="0" step="5" value="25" inputmode="numeric" />
+          </label>
+
+          <div id="cannon-bet-pot-box" class="cannon-pot-summary">
+            <div>Innsats per spiller: <strong id="cannon-bet-each">25</strong> 🪙</div>
+            <div class="cannon-pot-total">🏆 Total pott: <strong id="cannon-bet-pot">50</strong> 🪙</div>
+          </div>
+
+          <p id="cannon-bet-error" class="cannon-bet-error" role="status" hidden></p>
+
+          <div class="menu-actions pet-modal-actions">
+            <button id="cannon-bet-cancel-btn" type="button" class="close-btn">Avbryt</button>
+            <button id="cannon-bet-confirm-btn" type="button">📨 Send utfordring</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Kanon-duell invitasjon (motstanderen må godkjenne myntene i potten!) -->
       <div id="cannon-invite-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="cannon-invite-title" hidden>
         <div class="market-dialog menu-dialog loot-summary-dialog">
           <div class="pet-hero-icon" aria-hidden="true">💣</div>
-          <h2 id="cannon-invite-title">Duell i Kanon!</h2>
+          <h2 id="cannon-invite-title">Duell i Kanon 3D!</h2>
           <p id="cannon-invite-text" class="pet-modal-text"></p>
+          <div id="cannon-invite-pot-box" class="cannon-pot-summary" hidden>
+            <div>Innsats hver: <strong id="cannon-invite-each">0</strong> 🪙</div>
+            <div class="cannon-pot-total">🏆 Total pott: <strong id="cannon-invite-pot">0</strong> 🪙</div>
+          </div>
+          <p id="cannon-invite-error" class="cannon-bet-error" role="status" hidden></p>
           <div class="menu-actions pet-modal-actions">
             <button id="cannon-invite-decline-btn" type="button" class="close-btn">Avslå</button>
-            <button id="cannon-invite-accept-btn" type="button">Ta duellen!</button>
+            <button id="cannon-invite-counter-btn" type="button" class="secondary-btn">⇄ Endre sum</button>
+            <button id="cannon-invite-accept-btn" type="button">✅ Godkjenn &amp; spill!</button>
           </div>
         </div>
       </div>
@@ -671,6 +712,7 @@
           <div class="hud-card cannon-hud">
             <span class="cannon-hp-tag"><strong id="cannon-opp-name">Robot</strong>: <span id="cannon-opp-hp">❤️❤️❤️</span></span>
             <strong>💣 Kanon 3D</strong>
+            <span id="cannon-hud-pot" class="cannon-hud-pot" hidden>🏆 Pott: 0 🪙</span>
             <span class="cannon-hp-tag"><strong id="cannon-my-name">Deg</strong>: <span id="cannon-my-hp">❤️❤️❤️</span></span>
             <button id="exit-cannon-btn" type="button" class="close-btn">Avslutt</button>
           </div>
@@ -837,6 +879,6 @@
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=42"></script>
+    <script type="module" src="./src/main.js?v=43"></script>
   </body>
 </html>

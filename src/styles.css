@@ -2217,8 +2217,88 @@ body.is-mobile .controls-hint {
   z-index: 60;
 }
 
-#cannon-invite-modal {
+#cannon-invite-modal,
+#cannon-bet-modal {
   z-index: 62;
+}
+
+.cannon-bet-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.cannon-bet-custom-wrap {
+  display: grid;
+  gap: 6px;
+  text-align: left;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: #364a3d;
+  margin-bottom: 12px;
+}
+
+.cannon-bet-custom-wrap input {
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 2px solid #cbd5e1;
+  text-align: center;
+}
+
+.cannon-pot-summary {
+  margin: 10px 0 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+  border: 2px solid #f59e0b;
+  color: #78350f;
+  font-size: 0.92rem;
+  display: grid;
+  gap: 3px;
+}
+
+.cannon-pot-summary[hidden] {
+  display: none;
+}
+
+.cannon-pot-total {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #92400e;
+}
+
+.cannon-bet-error {
+  margin: 0 0 10px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: #fee2e2;
+  border: 1px solid #f87171;
+  color: #991b1b;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.cannon-bet-error[hidden] {
+  display: none;
+}
+
+.cannon-hud-pot {
+  background: linear-gradient(90deg, #fde047 0%, #f59e0b 100%);
+  color: #451a03;
+  font-weight: 800;
+  font-size: 0.84rem;
+  padding: 3px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(245, 158, 11, 0.35);
+}
+
+.cannon-hud-pot[hidden] {
+  display: none;
 }
 
 /* 💣 Kanon — 10-baners kanonduell */
