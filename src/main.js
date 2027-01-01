@@ -33,7 +33,7 @@ import {
   TOWN_NPCS,
   getDistrictById,
 } from './game/npcConfig.js?v=25';
-import { createLootWorld3D } from './game/lootWorld3d.js?v=48';
+import { createLootWorld3D } from './game/lootWorld3d.js?v=53';
 import { createMallWorld3D } from './game/mall3d.js?v=27';
 import {
   GEAR_ITEMS,
@@ -43,7 +43,7 @@ import {
   PET_HUNGER_DRAIN_PER_RUN,
   getEquippedSpeedMultiplier,
   getPetBonus,
-} from './game/shopConfig.js?v=48';
+} from './game/shopConfig.js?v=53';
 import { createMinimap } from './game/minimap.js?v=49';
 import { getHolidayInfo } from './game/seasons.js?v=31';
 import { createSlide3D } from './game/slide3d.js?v=23';

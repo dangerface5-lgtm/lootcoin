@@ -687,7 +687,8 @@ export function createLootWorld3D(container, callbacks = {}) {
   let currentPetId = 'none';
   let currentPetName = '';
   let currentAutoLoot = null;
-  let petLootCooldown = 0.9;
+  let petLootCooldown = 0.25;
+  let petTrailTimer = 0;
   let petTargetItem = null;
   let currentSpeedMult = 1.0;
   let boostTimer = 0;
@@ -1106,12 +1107,13 @@ export function createLootWorld3D(container, callbacks = {}) {
       const pz = player.root.position.z;
 
       if (petLootCooldown > 0) petLootCooldown = Math.max(0, petLootCooldown - dt);
+      if (petTrailTimer > 0) petTrailTimer = Math.max(0, petTrailTimer - dt);
 
       // Valider nåværende loot-mål eller finn et nytt innen rekkevidde
       if (petTargetItem) {
         const stillThere = lootItems.includes(petTargetItem);
         const distFromPlayer = Math.hypot(petTargetItem.x - px, petTargetItem.z - pz);
-        if (!stillThere || !currentAutoLoot || distFromPlayer > currentAutoLoot.range + 4.0) {
+        if (!stillThere || !currentAutoLoot || distFromPlayer > currentAutoLoot.range + 16.0) {
           petTargetItem = null;
         }
       }
@@ -1140,7 +1142,7 @@ export function createLootWorld3D(container, callbacks = {}) {
         const dx = petTargetItem.x - pet.root.position.x;
         const dz = petTargetItem.z - pet.root.position.z;
         const dist = Math.hypot(dx, dz);
-        if (dist <= 1.25) {
+        if (dist <= 1.75) {
           const idx = lootItems.indexOf(petTargetItem);
           const pickedItem = petTargetItem;
           petTargetItem = null;
@@ -1153,7 +1155,7 @@ export function createLootWorld3D(container, callbacks = {}) {
                 0.95,
                 pickedItem.z,
                 currentPetId === 'dog' ? 0x4ade80 : 0xffb703,
-                10
+                12
               );
               if (callbacks.onPetCollect) {
                 callbacks.onPetCollect({
@@ -1169,7 +1171,17 @@ export function createLootWorld3D(container, callbacks = {}) {
           pet.root.position.x += (dx / dist) * step;
           pet.root.position.z += (dz / dist) * step;
           pet.root.rotation.y = Math.atan2(dx, dz);
-          pet.root.position.y = Math.abs(Math.sin(elapsed * 14)) * 0.18;
+          pet.root.position.y = Math.abs(Math.sin(elapsed * 16)) * 0.22;
+          if (petTrailTimer <= 0) {
+            petTrailTimer = currentPetId === 'dog' ? 0.14 : 0.22;
+            spawnBurst(
+              pet.root.position.x,
+              0.35,
+              pet.root.position.z,
+              currentPetId === 'dog' ? 0x4ade80 : 0xffb703,
+              2
+            );
+          }
         }
       } else {
         const tx = px - Math.sin(player.root.rotation.y) * 1.65;
@@ -1178,7 +1190,7 @@ export function createLootWorld3D(container, callbacks = {}) {
         const pdz = tz - pet.root.position.z;
         const pdist = Math.hypot(pdx, pdz);
         if (pdist > 0.25) {
-          const rate = isHappy ? 5.6 : 3.2;
+          const rate = isHappy ? 7.2 : 3.2;
           pet.root.position.x += pdx * Math.min(1, dt * rate);
           pet.root.position.z += pdz * Math.min(1, dt * rate);
           pet.root.rotation.y = Math.atan2(pdx, pdz);
@@ -1257,7 +1269,8 @@ export function createLootWorld3D(container, callbacks = {}) {
     currentPickupBoost = pickupBoost;
     currentSniffRange = sniffRange;
     currentAutoLoot = autoLoot || null;
-    petLootCooldown = 0.85;
+    petLootCooldown = 0.25;
+    petTrailTimer = 0;
     petTargetItem = null;
     const createdPet = createLootPetMesh(activePet);
     if (createdPet) {

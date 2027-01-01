@@ -16,8 +16,8 @@ export const PETS = [
     icon: '🐈',
     requiredLevel: 10,
     priceCoins: 200,
-    bonusSummary: 'Selv-loot (rolig), +10 % XP, 15 % ekstra funn og kistesniffing',
-    description: 'En koselig katt som tripper ved siden av deg og plukker vanlig loot i nærheten.',
+    bonusSummary: 'Lang selv-loot (rekkevidde 24), +10 % XP, 15 % ekstra funn og kistesniffing',
+    description: 'En kvikk katt som løper langt ut for å hente vanlig loot til deg.',
   },
   {
     id: 'dog',
@@ -25,8 +25,8 @@ export const PETS = [
     icon: '🐕',
     requiredLevel: 20,
     priceCoins: 450,
-    bonusSummary: 'Selv-loot (rask + kister!), +10 % XP, 25 % ekstra funn og lang kistesniffing',
-    description: 'En trofast og rask hund som henter over dobbelt så mye loot – også skattekister og oppdragsting!',
+    bonusSummary: 'Super selv-loot (rekkevidde 42 + kister!), +10 % XP, 25 % ekstra funn og lang kistesniffing',
+    description: 'En lynrask hund som henter loot over nesten hele kartet – også skattekister og oppdragsting!',
   },
 ];
 
@@ -138,12 +138,12 @@ export function getPetBonus(petId, hunger = 0) {
       xpMultiplier: 1.1,
       bonusFindChance: 0.25,
       pickupBoost: 0.9,
-      sniffRange: 18,
-      // Hunden henter raskere, lengre unna og kan også ta kister & oppdragsting!
+      sniffRange: 34,
+      // Hunden løper over nesten hele kartet og henter også kister & oppdragsting!
       autoLoot: {
-        range: 15.5,
-        speed: 11.6,
-        cooldown: 1.45,
+        range: 42,
+        speed: 16.5,
+        cooldown: 0.65,
         canLootSpecial: true,
       },
     };
@@ -154,12 +154,12 @@ export function getPetBonus(petId, hunger = 0) {
       xpMultiplier: 1.1,
       bonusFindChance: 0.15,
       pickupBoost: 0.5,
-      sniffRange: 11,
-      // Katten plukker rolig vanlig loot tett rundt spilleren!
+      sniffRange: 20,
+      // Katten løper langt ut og henter vanlig loot på stiene rundt deg!
       autoLoot: {
-        range: 8.5,
-        speed: 8.2,
-        cooldown: 3.2,
+        range: 24,
+        speed: 11.8,
+        cooldown: 1.6,
         canLootSpecial: false,
       },
     };
