@@ -1030,6 +1030,16 @@ export function createBombermanGame3D(container, callbacks = {}) {
     flames.push({ col, row, timer: FLAME_SEC, endAt: Date.now() + Math.round(FLAME_SEC * 1000), mesh: fg, ownerId, range, step });
   }
 
+  function burnPowerUpAt(col, row) {
+    const k = key(col, row);
+    const pu = powerUps.get(k);
+    if (!pu) return;
+    arenaGroup.remove(pu.mesh);
+    powerUps.delete(k);
+    const pp = gridToWorld(col, row);
+    spawnBurst(pp.x, 0.55, pp.z, 0xfef08a, 8);
+  }
+
   function detonateBomb(bomb) {
     const idx = bombs.indexOf(bomb);
     if (idx === -1) return;
@@ -1045,6 +1055,7 @@ export function createBombermanGame3D(container, callbacks = {}) {
     shakeTimer = Math.max(shakeTimer, 0.22);
     if (callbacks.onExplode) callbacks.onExplode();
 
+    burnPowerUpAt(bomb.col, bomb.row);
     addFlameTile(bomb.col, bomb.row, bomb.ownerId, bomb.range, 0, 'c');
 
     const dirs = [[1, 0, 'h'], [-1, 0, 'h'], [0, 1, 'v'], [0, -1, 'v']];
@@ -1084,6 +1095,7 @@ export function createBombermanGame3D(container, callbacks = {}) {
           }
           break;
         }
+        burnPowerUpAt(nc, nr);
         addFlameTile(nc, nr, bomb.ownerId, bomb.range, step, axis);
       }
     }
@@ -1414,7 +1426,6 @@ export function createBombermanGame3D(container, callbacks = {}) {
     const k = key(cell.col, cell.row);
     const pu = powerUps.get(k);
     if (pu) {
-      if (pu.type === 'speed' && actor.speedLevel >= MAX_SPEED_LEVEL) return;
       arenaGroup.remove(pu.mesh);
       powerUps.delete(k);
       if (pu.type === 'bomb') actor.maxBombs += 1;
