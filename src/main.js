@@ -2,6 +2,7 @@
 // skjulte overraskelser, spillregler og db.js.
 
 import { createMemoryDeck, getMemoryReward, getReactionReward, getStarCatchReward } from './game/arcade.js?v=23';
+import { createCannonGame } from './game/cannon.js?v=40';
 import { CASINO_BETS, SLOT_SYMBOLS, flipCasinoCoin, spinSlotMachine } from './game/casino.js';
 import { createFishingController } from './game/fishing.js?v=20';
 import { DECOR_ITEMS, DEFAULT_DECOR, LT_PRESTIGE_PREVIEW } from './game/decorConfig.js?v=20';
@@ -61,12 +62,13 @@ import { sendChatMessage, subscribeToChat } from './services/chat.js?v=39';
 import { censorText, sanitizeDisplayName } from './services/moderation.js?v=20';
 import {
   SERVER_REGIONS,
+  broadcastCannonEvent,
   broadcastChatMessage,
   broadcastPlotInvite,
   connectMultiplayer,
   getMultiplayerInfo,
   updateLocalPresence,
-} from './services/multiplayer.js?v=38';
+} from './services/multiplayer.js?v=40';
 import {
   getLanguagePreference,
   setLanguagePreference,
@@ -197,9 +199,27 @@ const closeArcadeBtn = document.getElementById('close-arcade-btn');
 const arcadeTabMemoryBtn = document.getElementById('arcade-tab-memory');
 const arcadeTabReactionBtn = document.getElementById('arcade-tab-reaction');
 const arcadeTabStarsBtn = document.getElementById('arcade-tab-stars');
+const arcadeTabCannonBtn = document.getElementById('arcade-tab-cannon');
 const arcadeMemoryViewEl = document.getElementById('arcade-memory-view');
 const arcadeReactionViewEl = document.getElementById('arcade-reaction-view');
 const arcadeStarsViewEl = document.getElementById('arcade-stars-view');
+const arcadeCannonViewEl = document.getElementById('arcade-cannon-view');
+const cannonPlayBotBtn = document.getElementById('cannon-play-bot-btn');
+const cannonOverlayEl = document.getElementById('cannon-overlay');
+const cannonCanvasEl = document.getElementById('cannon-canvas');
+const cannonOppNameEl = document.getElementById('cannon-opp-name');
+const cannonOppHpEl = document.getElementById('cannon-opp-hp');
+const cannonMyNameEl = document.getElementById('cannon-my-name');
+const cannonMyHpEl = document.getElementById('cannon-my-hp');
+const exitCannonBtn = document.getElementById('exit-cannon-btn');
+const cannonLeftBtn = document.getElementById('cannon-left-btn');
+const cannonFireBtn = document.getElementById('cannon-fire-btn');
+const cannonRightBtn = document.getElementById('cannon-right-btn');
+const cannonInviteModalEl = document.getElementById('cannon-invite-modal');
+const cannonInviteTitleEl = document.getElementById('cannon-invite-title');
+const cannonInviteTextEl = document.getElementById('cannon-invite-text');
+const cannonInviteAcceptBtn = document.getElementById('cannon-invite-accept-btn');
+const cannonInviteDeclineBtn = document.getElementById('cannon-invite-decline-btn');
 const memoryMovesEl = document.getElementById('memory-moves');
 const memoryPairsEl = document.getElementById('memory-pairs');
 const memoryGridEl = document.getElementById('memory-grid');
@@ -2076,6 +2096,7 @@ function syncGearAndPet() {
   const pet = getCurrentActivePet();
   world.setActivePet(pet ? pet.id : 'none');
 
+
   if (activeRealm === 'mall') {
     mallWorld.refreshPlayer({
       appearance: state.player.appearance,
@@ -2705,14 +2726,190 @@ function closeCasino() {
 }
 
 // --- Spillhallen (Issue #1: 3 enkle minispill!) ---
+let cannonInviteOpen = false;
+let pendingCannonInvite = null;
+let cannonOpponentId = null;
+let cannonOpponentName = 'Robot-kaptein';
+let cannonMode = 'bot';
+
+function formatHearts(hp) {
+  const n = Math.max(0, Math.min(3, hp));
+  return '❤️'.repeat(n) + '🖤'.repeat(3 - n);
+}
+
+const cannonGame = createCannonGame(cannonCanvasEl, {
+  onStatus: (st) => {
+    if (cannonOppNameEl) cannonOppNameEl.textContent = st.oppName;
+    if (cannonMyNameEl) cannonMyNameEl.textContent = st.myName;
+    if (cannonOppHpEl) cannonOppHpEl.textContent = formatHearts(st.oppHp);
+    if (cannonMyHpEl) cannonMyHpEl.textContent = formatHearts(st.myHp);
+  },
+  onMove: (lane) => {
+    if (cannonMode === 'multiplayer' && cannonOpponentId) {
+      broadcastCannonEvent({
+        kind: 'move',
+        targetPlayerId: cannonOpponentId,
+        lane,
+      });
+    }
+  },
+  onFire: (lane) => {
+    audio.playSfx('splash');
+    if (cannonMode === 'multiplayer' && cannonOpponentId) {
+      broadcastCannonEvent({
+        kind: 'fire',
+        targetPlayerId: cannonOpponentId,
+        lane,
+      });
+    }
+  },
+  onHitOpponent: (myRemainingHp) => {
+    audio.playSfx('click');
+    if (cannonMode === 'multiplayer' && cannonOpponentId) {
+      broadcastCannonEvent({
+        kind: 'hit',
+        targetPlayerId: cannonOpponentId,
+        hp: myRemainingHp,
+      });
+    }
+  },
+  onObstacleDamaged: (obsId, hp) => {
+    if (cannonMode === 'multiplayer' && cannonOpponentId) {
+      broadcastCannonEvent({
+        kind: 'obs',
+        targetPlayerId: cannonOpponentId,
+        obsId,
+        hp,
+      });
+    }
+  },
+  onMatchEnd: async (res) => {
+    const coinsWon = res.won ? 35 : 10;
+    const xpWon = res.won ? 45 : 15;
+    state.player.coins = (state.player.coins ?? 0) + coinsWon;
+    const leveledUp = grantXp(xpWon, true);
+    render();
+    await savePlayer(state.player);
+    closeCannonDuel(false);
+    if (res.won) {
+      launchConfetti();
+      audio.playSfx('upgrade');
+      setTimeout(() => audio.playSfx('chest'), 200);
+    } else {
+      audio.playSfx('collect');
+    }
+    openQuestNotice({
+      icon: res.won ? '🏆' : '💣',
+      title: res.won ? 'Seier i Kanon! 🎉' : 'Duellen er over!',
+      text: res.reason || (res.won ? 'Fulltreffer!' : 'God kamp! Prøv igjen.'),
+      reward: `+${coinsWon} mynter · +${xpWon} XP${leveledUp ? ` · 🎉 Nivå ${state.player.level}!` : ''}`,
+      isComplete: res.won,
+    });
+  },
+});
+
+function startCannonDuel({ mode = 'bot', oppId = null, oppName = 'Robot-kaptein' } = {}) {
+  if (arcadeOpen) closeArcade();
+  if (playersModalOpen) closePlayersModal();
+  if (friendsModalOpen) closeFriendsModal();
+  if (menuOpen) closeMenuModal();
+  if (gearShopOpen) closeGearShop();
+  if (activeRealm === 'mall') closeMall3D();
+  if (chatOpen) closeChat();
+  fishing.cancel();
+
+  cannonMode = mode;
+  cannonOpponentId = oppId;
+  cannonOpponentName = oppName;
+  activeRealm = 'cannon';
+  roundActive = true;
+  pressedKeys.clear();
+  updateMovement();
+  cannonOverlayEl.hidden = false;
+  audio.setMusicMode('action');
+  cannonGame.start({
+    mode,
+    myName: sanitizeDisplayName(state.player.displayName, 'Deg'),
+    oppName,
+  });
+  setStatus(
+    mode === 'multiplayer'
+      ? `💣 Live Kanon-duell mot ${oppName}! ← → flytt (10 plasser) · Space skyt!`
+      : '💣 Kanon mot Robot-kapteinen! ← → flytt · Space skyt!'
+  );
+}
+
+function closeCannonDuel(notifyOpponent = true) {
+  if (notifyOpponent && cannonMode === 'multiplayer' && cannonOpponentId) {
+    broadcastCannonEvent({
+      kind: 'quit',
+      targetPlayerId: cannonOpponentId,
+    });
+  }
+  cannonGame.stop();
+  cannonOverlayEl.hidden = true;
+  if (activeRealm === 'cannon') activeRealm = null;
+  roundActive = false;
+  cannonOpponentId = null;
+  audio.setMusicMode('adventure');
+}
+
+function challengePlayerToCannon(targetId, targetName) {
+  if (!targetId) return;
+  broadcastCannonEvent({
+    kind: 'invite',
+    targetPlayerId: targetId,
+    fromName: sanitizeDisplayName(state.player.displayName, 'Spiller'),
+  });
+  audio.playSfx('coin');
+  setStatus(`💣 Utfordret ${targetName} til Kanon-duell! Venter på svar...`);
+}
+
+function handleCannonNetworkEvent(ev) {
+  if (!ev || !ev.kind) return;
+  if (ev.kind === 'invite') {
+    if (activeRealm === 'cannon' || activeRealm === 'slide' || activeRealm === 'loot') return;
+    pendingCannonInvite = ev;
+    const challenger = sanitizeDisplayName(ev.fromName, 'En spiller');
+    if (cannonInviteTitleEl) cannonInviteTitleEl.textContent = `💣 ${challenger} utfordrer deg!`;
+    if (cannonInviteTextEl) {
+      cannonInviteTextEl.textContent = `Bli med i en 10-baners Kanon-duell mot ${challenger}! Vinneren får +35 mynter og +45 XP.`;
+    }
+    cannonInviteOpen = true;
+    cannonInviteModalEl.hidden = false;
+    audio.playSfx('coin');
+    focusFirstInModal(cannonInviteModalEl, cannonInviteAcceptBtn);
+    return;
+  }
+  if (ev.kind === 'accept') {
+    const oppName = sanitizeDisplayName(ev.fromName, 'Spiller');
+    startCannonDuel({ mode: 'multiplayer', oppId: ev.fromPlayerId, oppName });
+    return;
+  }
+  if (activeRealm !== 'cannon' || cannonMode !== 'multiplayer') return;
+  if (ev.fromPlayerId !== cannonOpponentId) return;
+  if (ev.kind === 'move') cannonGame.setOpponentLane(ev.lane);
+  else if (ev.kind === 'fire') {
+    audio.playSfx('splash');
+    cannonGame.fireOpponent(ev.lane);
+  } else if (ev.kind === 'hit') cannonGame.applyRemoteHitOnOpponent(ev.hp);
+  else if (ev.kind === 'obs') cannonGame.applyRemoteObstacleState(ev.obsId, ev.hp);
+  else if (ev.kind === 'quit') {
+    closeCannonDuel(false);
+    setStatus(`${cannonOpponentName} forlot Kanon-duellen.`);
+  }
+}
+
 function switchArcadeTab(tab) {
   arcadeTab = tab;
   arcadeTabMemoryBtn.classList.toggle('is-active', tab === 'memory');
   arcadeTabReactionBtn.classList.toggle('is-active', tab === 'reaction');
   arcadeTabStarsBtn.classList.toggle('is-active', tab === 'stars');
+  if (arcadeTabCannonBtn) arcadeTabCannonBtn.classList.toggle('is-active', tab === 'cannon');
   arcadeMemoryViewEl.hidden = tab !== 'memory';
   arcadeReactionViewEl.hidden = tab !== 'reaction';
   arcadeStarsViewEl.hidden = tab !== 'stars';
+  if (arcadeCannonViewEl) arcadeCannonViewEl.hidden = tab !== 'cannon';
   if (tab === 'memory' && memoryDeck.length === 0) initMemoryGame();
   if (tab === 'stars' && starsGridEl.children.length === 0) renderStarsGrid();
 }
@@ -3666,6 +3863,7 @@ async function updateAppearance(patch) {
     ...patch,
   });
   world.setPlayerAppearance(state.player.appearance);
+
   if (activeRealm === 'mall') {
     const activePet = getCurrentActivePet();
     mallWorld.refreshPlayer({
@@ -3998,6 +4196,15 @@ function renderPlayersList() {
         sendPlotInviteTo(p.playerId, safeDisplayName);
       });
       actions.appendChild(invBtn);
+
+      const duelBtn = document.createElement('button');
+      duelBtn.type = 'button';
+      duelBtn.className = 'secondary-btn';
+      duelBtn.textContent = '💣 Kanon';
+      duelBtn.addEventListener('click', () => {
+        challengePlayerToCannon(p.playerId, safeDisplayName);
+      });
+      actions.appendChild(duelBtn);
       row.appendChild(actions);
     }
 
@@ -4138,6 +4345,14 @@ function renderFriendsList() {
       invBtn.textContent = '📨 Inviter';
       invBtn.addEventListener('click', () => sendPlotInviteTo(liveMatch.playerId, f.displayName));
       actions.appendChild(invBtn);
+
+      const duelBtn = document.createElement('button');
+      duelBtn.type = 'button';
+      duelBtn.className = 'secondary-btn';
+      duelBtn.textContent = '💣';
+      duelBtn.title = 'Utfordre til Kanon';
+      duelBtn.addEventListener('click', () => challengePlayerToCannon(liveMatch.playerId, f.displayName));
+      actions.appendChild(duelBtn);
     }
     const rmBtn = document.createElement('button');
     rmBtn.type = 'button';
@@ -4361,6 +4576,9 @@ async function startMultiplayerConnection() {
     },
     onPlotInvite: (invite) => {
       showPlotInviteModal(invite);
+    },
+    onCannonEvent: (ev) => {
+      handleCannonNetworkEvent(ev);
     },
     onStatusChange: (info) => {
       updateMultiplayerStatusUI(info);
@@ -5211,6 +5429,7 @@ function updateHudLoop() {
     closeChat();
   }
 
+
   if (activeRealm === 'mall') {
     zoneNameEl.textContent = '🛍️ Kjøpesenteret';
     if (mallCoinsCountEl) mallCoinsCountEl.textContent = String(state.player.coins ?? 0);
@@ -5406,6 +5625,7 @@ function getActiveModalEl() {
   if (confirmExitLootOpen) return confirmExitLootModalEl;
   if (adminOpen) return adminModalEl;
   if (inviteModalOpen) return inviteModalEl;
+  if (cannonInviteOpen) return cannonInviteModalEl;
   if (authOpen) return authModalEl;
   if (arcadeOpen) return arcadeModalEl;
   if (slideSummaryOpen) return slideSummaryModalEl;
@@ -5569,6 +5789,14 @@ window.addEventListener('keydown', (event) => {
     return;
   }
 
+  if (event.code === 'Escape' && cannonInviteOpen) {
+    event.preventDefault();
+    cannonInviteOpen = false;
+    pendingCannonInvite = null;
+    cannonInviteModalEl.hidden = true;
+    return;
+  }
+
   if (event.code === 'Escape' && inviteModalOpen) {
     event.preventDefault();
     closePlotInviteModal();
@@ -5679,7 +5907,8 @@ window.addEventListener('keydown', (event) => {
 
   if (event.code === 'Escape' && gearShopOpen) {
     event.preventDefault();
-    if (activeRealm === 'mall') {
+  
+  if (activeRealm === 'mall') {
       closeGearShop();
     } else if (mallView !== 'hall') {
       mallView = 'hall';
@@ -5774,6 +6003,23 @@ window.addEventListener('keydown', (event) => {
     return;
   }
 
+
+  if (activeRealm === 'cannon') {
+    if (event.code === 'ArrowLeft' || event.code === 'KeyA') {
+      event.preventDefault();
+      cannonGame.moveLeft();
+    } else if (event.code === 'ArrowRight' || event.code === 'KeyD') {
+      event.preventDefault();
+      cannonGame.moveRight();
+    } else if ((event.code === 'Space' || event.code === 'ArrowUp' || isEnterKey(event)) && !event.repeat) {
+      event.preventDefault();
+      cannonGame.fire();
+    } else if ((event.code === 'Escape' || event.key === 'Escape') && !event.repeat) {
+      event.preventDefault();
+      closeCannonDuel(true);
+    }
+    return;
+  }
   if (activeRealm === 'mall') {
     const isMove =
       event.code === 'ArrowUp' ||
@@ -6322,6 +6568,38 @@ if (arcadeModalEl) {
 arcadeTabMemoryBtn.addEventListener('click', () => switchArcadeTab('memory'));
 arcadeTabReactionBtn.addEventListener('click', () => switchArcadeTab('reaction'));
 arcadeTabStarsBtn.addEventListener('click', () => switchArcadeTab('stars'));
+if (arcadeTabCannonBtn) arcadeTabCannonBtn.addEventListener('click', () => switchArcadeTab('cannon'));
+if (cannonPlayBotBtn) cannonPlayBotBtn.addEventListener('click', () => startCannonDuel({ mode: 'bot' }));
+if (exitCannonBtn) exitCannonBtn.addEventListener('click', () => closeCannonDuel(true));
+if (cannonLeftBtn) cannonLeftBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); cannonGame.moveLeft(); });
+if (cannonRightBtn) cannonRightBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); cannonGame.moveRight(); });
+if (cannonFireBtn) cannonFireBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); cannonGame.fire(); });
+if (cannonInviteDeclineBtn) {
+  cannonInviteDeclineBtn.addEventListener('click', () => {
+    cannonInviteOpen = false;
+    pendingCannonInvite = null;
+    cannonInviteModalEl.hidden = true;
+  });
+}
+if (cannonInviteAcceptBtn) {
+  cannonInviteAcceptBtn.addEventListener('click', () => {
+    const inv = pendingCannonInvite;
+    cannonInviteOpen = false;
+    pendingCannonInvite = null;
+    cannonInviteModalEl.hidden = true;
+    if (!inv) return;
+    broadcastCannonEvent({
+      kind: 'accept',
+      targetPlayerId: inv.fromPlayerId,
+      fromName: sanitizeDisplayName(state.player.displayName, 'Spiller'),
+    });
+    startCannonDuel({
+      mode: 'multiplayer',
+      oppId: inv.fromPlayerId,
+      oppName: sanitizeDisplayName(inv.fromName, 'Spiller'),
+    });
+  });
+}
 memoryRestartBtn.addEventListener('click', initMemoryGame);
 reactionPadEl.addEventListener('click', handleReactionClick);
 starsStartBtn.addEventListener('click', startStarsGame);
@@ -7039,7 +7317,8 @@ if (mobileActionBtn) {
       if (got) handleLootPickup(got);
       return;
     }
-    if (activeRealm === 'mall') {
+  
+  if (activeRealm === 'mall') {
       if (nearMallStore) openGearShop(nearMallStore.id);
       else if (nearMallExit) closeMall3D();
       else openGearShop('hall');

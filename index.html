@@ -9,7 +9,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./assets/images/icon.svg" type="image/svg+xml" />
     <title>LootCoin</title>
-    <link rel="stylesheet" href="./src/styles.css?v=39" />
+    <link rel="stylesheet" href="./src/styles.css?v=40" />
   </head>
   <body>
     <div class="game-shell">
@@ -383,13 +383,26 @@
         </div>
       </div>
 
-      <!-- Spillhallen (Issue #1: ny bygning med 3 enkle minispill!) -->
+      <!-- Kanon-duell invitasjon -->
+      <div id="cannon-invite-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="cannon-invite-title" hidden>
+        <div class="market-dialog menu-dialog loot-summary-dialog">
+          <div class="pet-hero-icon" aria-hidden="true">💣</div>
+          <h2 id="cannon-invite-title">Duell i Kanon!</h2>
+          <p id="cannon-invite-text" class="pet-modal-text"></p>
+          <div class="menu-actions pet-modal-actions">
+            <button id="cannon-invite-decline-btn" type="button" class="close-btn">Avslå</button>
+            <button id="cannon-invite-accept-btn" type="button">Ta duellen!</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Spillhallen (med 4 minispill: Huskepar, Reaksjon, Stjerner & Kanon!) -->
       <div id="arcade-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="arcade-title" hidden>
         <div class="market-dialog arcade-dialog">
           <div class="market-header">
             <div>
               <h2 id="arcade-title">🎮 Spillhallen</h2>
-              <p class="market-subtitle arcade-subtitle">3 enkle minispill – vinn ekstra mynter og XP!</p>
+              <p class="market-subtitle arcade-subtitle">4 minispill – inkludert 💣 Kanon-duell!</p>
             </div>
             <button id="close-arcade-btn" type="button" class="close-btn" data-i18n="close">Lukk</button>
           </div>
@@ -398,6 +411,7 @@
             <button id="arcade-tab-memory" type="button" class="choice-btn is-active">🧠 Huskepar</button>
             <button id="arcade-tab-reaction" type="button" class="choice-btn">⚡ Reaksjon</button>
             <button id="arcade-tab-stars" type="button" class="choice-btn">🎯 Stjerner</button>
+            <button id="arcade-tab-cannon" type="button" class="choice-btn">💣 Kanon</button>
           </div>
 
           <div id="arcade-memory-view" class="arcade-stage">
@@ -415,6 +429,12 @@
             <div class="arcade-meta">Tid: <strong id="stars-time">15</strong> sek · Treff: <strong id="stars-score">0</strong></div>
             <div id="stars-grid" class="stars-grid"></div>
             <button id="stars-start-btn" type="button" class="secondary-btn">Start (15 sek)</button>
+          </div>
+
+          <div id="arcade-cannon-view" class="arcade-stage" hidden>
+            <p class="arcade-meta">10 plasser · <strong>← →</strong> flytt · <strong>Space</strong> skyt · Gjem deg bak 3 hindringer!</p>
+            <button id="cannon-play-bot-btn" type="button">🤖 Spill mot Robot-kapteinen</button>
+            <p class="arcade-meta" style="margin-top: 8px; font-size: 0.78rem;">Tips: Utfordre en venn live via <strong>🟢 Spillere online</strong> eller <strong>👥 Venner</strong>!</p>
           </div>
 
           <p id="arcade-result" class="arcade-result">Velg et minispill og ha det gøy!</p>
@@ -645,6 +665,24 @@
         </div>
       </div>
 
+      <!-- 💣 Kanon — 10-baners kanonduell (solo mot Robot eller live mot venn!) -->
+      <div id="cannon-overlay" class="slide-overlay cannon-overlay" hidden>
+        <div class="cannon-shell">
+          <div class="hud-card cannon-hud">
+            <span class="cannon-hp-tag"><strong id="cannon-opp-name">Robot</strong>: <span id="cannon-opp-hp">❤️❤️❤️</span></span>
+            <strong>💣 Kanon</strong>
+            <span class="cannon-hp-tag"><strong id="cannon-my-name">Deg</strong>: <span id="cannon-my-hp">❤️❤️❤️</span></span>
+            <button id="exit-cannon-btn" type="button" class="close-btn">Avslutt</button>
+          </div>
+          <canvas id="cannon-canvas" width="760" height="460" class="cannon-canvas" aria-label="Kanon-duell"></canvas>
+          <div class="slide-controls cannon-controls">
+            <button id="cannon-left-btn" type="button" aria-label="Venstre">←</button>
+            <button id="cannon-fire-btn" type="button" class="cannon-fire-btn">🔥 Skyt (Space)</button>
+            <button id="cannon-right-btn" type="button" aria-label="Høyre">→</button>
+          </div>
+        </div>
+      </div>
+
       <!-- 3D-vannsklie minigame (vises under 20-sekunders runde) -->
       <div id="slide-overlay" class="slide-overlay" hidden>
         <div class="slide-shell">
@@ -799,6 +837,6 @@
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=39"></script>
+    <script type="module" src="./src/main.js?v=40"></script>
   </body>
 </html>
