@@ -24,7 +24,8 @@ const SPAWN_INVULN_SEC = 6.0;                                       // 2s vent +
 const RESPAWN_INVULN_SEC = Math.round(FUSE_SEC * 2 * 100) / 100 + 3; // +3 sek ekstra (~9,50 sek ved respawn!)
 const SHIELD_PICKUP_SEC = Math.round(FUSE_SEC * 3 * 100) / 100 + 3;  // +3 sek ekstra (~12,75 sek fra gullskjold!)
 const RESPAWN_WAIT_SEC = 5.0;                                       // 5 sek ventetid før respawn etter død!
-const SPEED_TABLE = [3.05, 3.95, 4.85, 5.55];                       // Kvikkere start + jevn, god stigning per vinge!
+const MAX_SPEED_LEVEL = 2;                                            // Maks 2 vinger per spiller!
+const SPEED_TABLE = [3.05, 3.90, 4.50];                             // Start + 2 vinger (roligere toppfart!)
 const FLAME_GRACE_BASE = 0.14;                                      // Kort, skarp toleranse i flammen!
 const FLAME_SEC = 0.52;
 
@@ -1413,11 +1414,12 @@ export function createBombermanGame3D(container, callbacks = {}) {
     const k = key(cell.col, cell.row);
     const pu = powerUps.get(k);
     if (pu) {
+      if (pu.type === 'speed' && actor.speedLevel >= MAX_SPEED_LEVEL) return;
       arenaGroup.remove(pu.mesh);
       powerUps.delete(k);
       if (pu.type === 'bomb') actor.maxBombs += 1;
       else if (pu.type === 'flame') actor.range += 1;
-      else if (pu.type === 'speed') actor.speedLevel = Math.min(3, actor.speedLevel + 1);
+      else if (pu.type === 'speed') actor.speedLevel = Math.min(MAX_SPEED_LEVEL, actor.speedLevel + 1);
       else if (pu.type === 'shield') actor.invulnTimer = Math.max(actor.invulnTimer, SHIELD_PICKUP_SEC);
       spawnBurst(actor.x, 0.7, actor.z, 0xfef08a, 12);
       if (actor.isLocal && callbacks.onPowerUp) {
