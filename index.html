@@ -9,7 +9,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./assets/images/icon.svg" type="image/svg+xml" />
     <title>LootCoin</title>
-    <link rel="stylesheet" href="./src/styles.css?v=46" />
+    <link rel="stylesheet" href="./src/styles.css?v=47" />
   </head>
   <body>
     <div class="game-shell">
@@ -353,17 +353,41 @@
       </div>
 
       <!-- Innrede egen tomt-vindu (plassert til venstre så du ser hagen din live!) -->
+      <!-- Banner når du flytter en gjenstand på tomten din -->
+      <div id="decor-move-banner" class="visit-banner decor-move-banner" hidden>
+        <span id="decor-move-text">↔️ Flytter gjenstand: Klikk på tomten der du vil sette den!</span>
+        <button id="decor-move-done-btn" type="button">✓ Ferdig</button>
+      </div>
+
+      <!-- Navnevalg for dyr (påkrevd når du får katt, hund eller hest!) -->
+      <div id="animal-name-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="animal-name-title" hidden>
+        <div class="market-dialog menu-dialog pet-dialog">
+          <div id="animal-name-icon" class="pet-hero-icon" aria-hidden="true">🐴</div>
+          <h2 id="animal-name-title">Gi dyret ditt et navn!</h2>
+          <p id="animal-name-text" class="pet-modal-text">Alle dyr i spillet skal ha sitt eget navn.</p>
+          <form id="animal-name-form" class="animal-name-form">
+            <input id="animal-name-input" type="text" maxlength="16" minlength="2" required placeholder="Skriv navn (f.eks. Milo, Luna, Lynet)" autocomplete="off" />
+            <p id="animal-name-error" class="cannon-bet-error" role="status" hidden></p>
+            <div class="menu-actions pet-modal-actions">
+              <button id="animal-name-cancel-btn" type="button" class="close-btn" hidden>Avbryt</button>
+              <button id="animal-name-save-btn" type="submit">✓ Lagre navn!</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
       <div id="decor-modal" class="character-modal" role="dialog" aria-modal="true" aria-labelledby="decor-title" hidden>
         <div class="character-dialog">
           <div class="market-header">
             <div>
               <h2 id="decor-title" data-i18n="decorTitle">Innred din tomt</h2>
-              <p class="market-subtitle" data-i18n="decorSub">Gratis startpynt – ekstra temaer og møbler kommer med LT senere</p>
+              <p class="market-subtitle" data-i18n="decorSub">Gratis startpynt – flytt alt fritt rundt på tomten!</p>
             </div>
             <button id="close-decor-btn" type="button" class="close-btn" data-i18n="close">Lukk</button>
           </div>
-          <div style="margin-bottom: 10px;">
-            <button id="decor-invite-btn" type="button">📨 Inviter venner til huset mitt</button>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px;">
+            <button id="decor-invite-btn" type="button">📨 Inviter venner</button>
+            <button id="decor-reset-pos-btn" type="button" class="secondary-btn">↺ Standardplasser</button>
           </div>
           <div id="decor-list" class="market-trades"></div>
         </div>
@@ -931,6 +955,6 @@
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=46"></script>
+    <script type="module" src="./src/main.js?v=47"></script>
   </body>
 </html>

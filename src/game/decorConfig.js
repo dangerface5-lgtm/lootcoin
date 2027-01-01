@@ -83,3 +83,14 @@ export const LT_PRESTIGE_PREVIEW = [
 ];
 
 export const DEFAULT_DECOR = ['flowers'];
+
+// Standardplasseringer på tomten (alle kan flyttes fritt rundt i 3D!)
+export const DEFAULT_DECOR_POSITIONS = {
+  flowers: { x: -4.2, z: -2.0 },
+  bench: { x: -6.0, z: -5.8 },
+  lantern: { x: 2.6, z: -1.4 },
+  apple_tree: { x: 6.0, z: -8.2 },
+  lt_viking_torch: { x: 2.4, z: -0.9 },
+  lt_fountain: { x: -5.6, z: -8.2 },
+  lt_gazebo: { x: 6.0, z: -4.4 },
+};

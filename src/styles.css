@@ -1601,6 +1601,57 @@ button:disabled {
   color: #0f172a;
 }
 
+#animal-name-modal {
+  z-index: 64;
+}
+
+.animal-name-form {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.animal-name-form input {
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  text-align: center;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 2px solid #2f7d4d;
+  background: #ffffff;
+  color: #1f2d24;
+}
+
+.decor-move-banner {
+  background: linear-gradient(90deg, #b45309 0%, #d97706 100%) !important;
+  border-color: #fde047 !important;
+  z-index: 46 !important;
+}
+
+.decor-row-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.decor-move-btn {
+  padding: 7px 10px !important;
+  font-size: 0.82rem !important;
+  background: #0284c7 !important;
+}
+
+.decor-move-btn:hover:not(:disabled) {
+  background: #0369a1 !important;
+}
+
+.pet-rename-btn {
+  padding: 6px 9px !important;
+  font-size: 0.78rem !important;
+  background: #475569 !important;
+}
+
 .market-modal {
   position: absolute;
   inset: 0;

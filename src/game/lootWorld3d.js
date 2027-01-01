@@ -335,12 +335,13 @@ function generateLoopWorld(district, spawnQuestItem = false) {
 function createExplorerMesh(appearanceRaw, equipped = {}) {
   const app = normalizeAppearance(appearanceRaw);
   const root = new THREE.Group();
-  const hasSkateboard = equipped.feet === 'skateboard';
-  const hasSkates = equipped.feet === 'skates';
-  const liftY = hasSkateboard ? 0.18 : hasSkates ? 0.08 : 0;
+  const hasHorse = equipped.feet === 'horse';
+  const hasSkateboard = !hasHorse && equipped.feet === 'skateboard';
+  const hasSkates = !hasHorse && equipped.feet === 'skates';
+  const liftY = hasHorse ? 0.96 : hasSkateboard ? 0.18 : hasSkates ? 0.08 : 0;
 
   const shadow = new THREE.Mesh(
-    new THREE.CircleGeometry(0.55, 14),
+    new THREE.CircleGeometry(hasHorse ? 0.85 : 0.55, 14),
     new THREE.MeshBasicMaterial({ color: 0x264d24, transparent: true, opacity: 0.28 })
   );
   shadow.rotation.x = -Math.PI / 2;
@@ -350,7 +351,61 @@ function createExplorerMesh(appearanceRaw, equipped = {}) {
   const bodyGroup = new THREE.Group();
   root.add(bodyGroup);
 
-  if (hasSkateboard) {
+  let horseMount = null;
+  if (hasHorse) {
+    const horse = new THREE.Group();
+    const coat = createSoftMat(0x7d4826, 0.72);
+    const darkMane = createSoftMat(0x2a1a10, 0.85);
+    const cream = createSoftMat(0xf3e5cf, 0.82);
+    const saddleMat = createSoftMat(0x4a2912, 0.65);
+    const blanketMat = createSoftMat(0xc83e37, 0.75);
+
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.68, 1.62), coat);
+    torso.position.set(0, 0.92, 0);
+    horse.add(torso);
+    const blanket = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.36, 0.78), blanketMat);
+    blanket.position.set(0, 1.12, -0.02);
+    horse.add(blanket);
+    const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.14, 0.62), saddleMat);
+    saddle.position.set(0, 1.29, -0.02);
+    horse.add(saddle);
+    const neck = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.72, 0.46), coat);
+    neck.position.set(0, 1.38, 0.68);
+    neck.rotation.x = 0.42;
+    horse.add(neck);
+    const mane = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.68, 0.22), darkMane);
+    mane.position.set(0, 1.48, 0.48);
+    mane.rotation.x = 0.42;
+    horse.add(mane);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.34, 0.72), coat);
+    head.position.set(0, 1.72, 1.02);
+    head.rotation.x = 0.22;
+    horse.add(head);
+    const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.22, 0.24), cream);
+    muzzle.position.set(0, 1.62, 1.34);
+    horse.add(muzzle);
+
+    const tailPivot = new THREE.Group();
+    tailPivot.position.set(0, 1.12, -0.82);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.68, 0.16), darkMane);
+    tail.position.set(0, -0.3, -0.06);
+    tail.rotation.x = 0.28;
+    tailPivot.add(tail);
+    horse.add(tailPivot);
+
+    const legs = [];
+    for (const [lx, ly, lz] of [[-0.24, 0.64, 0.56], [0.24, 0.64, 0.56], [-0.24, 0.64, -0.56], [0.24, 0.64, -0.56]]) {
+      const pivot = new THREE.Group();
+      pivot.position.set(lx, ly, lz);
+      const legMesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.6, 0.22), coat);
+      legMesh.position.y = -0.3;
+      pivot.add(legMesh);
+      horse.add(pivot);
+      legs.push(pivot);
+    }
+    bodyGroup.add(horse);
+    horseMount = { group: horse, legs, tailPivot };
+  } else if (hasSkateboard) {
     const deck = new THREE.Mesh(
       new THREE.BoxGeometry(0.76, 0.08, 1.85),
       createSoftMat(0x289fb8)
@@ -376,9 +431,9 @@ function createExplorerMesh(appearanceRaw, equipped = {}) {
 
   const legMat = createSoftMat(0x3a4654);
   const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.48, 0.28), legMat);
-  leftLeg.position.set(-0.16, 0.26 + liftY, 0);
+  leftLeg.position.set(hasHorse ? -0.44 : -0.16, hasHorse ? 0.26 + liftY - 0.16 : 0.26 + liftY, hasHorse ? -0.02 : 0);
   const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.48, 0.28), legMat);
-  rightLeg.position.set(0.16, 0.26 + liftY, 0);
+  rightLeg.position.set(hasHorse ? 0.44 : 0.16, hasHorse ? 0.26 + liftY - 0.16 : 0.26 + liftY, hasHorse ? -0.02 : 0);
   bodyGroup.add(leftLeg, rightLeg);
 
   if (hasSkates) {
@@ -442,7 +497,7 @@ function createExplorerMesh(appearanceRaw, equipped = {}) {
     bodyGroup.add(brim, crown);
   }
 
-  return { root, bodyGroup, leftLeg, rightLeg, hasSkateboard };
+  return { root, bodyGroup, leftLeg, rightLeg, hasSkateboard, hasHorse, horseMount };
 }
 
 function createLootPetMesh(petId) {
@@ -949,7 +1004,18 @@ export function createLootWorld3D(container, callbacks = {}) {
       while (diff < -Math.PI) diff += Math.PI * 2;
       player.root.rotation.y += diff * Math.min(1, dt * 14);
 
-      if (player.hasSkateboard) {
+      if (player.hasHorse && player.horseMount) {
+        const gallop = elapsed * 14 * currentSpeedMult;
+        const hm = player.horseMount;
+        hm.legs[0].rotation.x = Math.sin(gallop) * 0.65;
+        hm.legs[1].rotation.x = -Math.sin(gallop) * 0.65;
+        hm.legs[2].rotation.x = -Math.sin(gallop + 0.5) * 0.65;
+        hm.legs[3].rotation.x = Math.sin(gallop + 0.5) * 0.65;
+        hm.tailPivot.rotation.z = Math.sin(elapsed * 9) * 0.25;
+        player.leftLeg.rotation.x = 0.05;
+        player.rightLeg.rotation.x = 0.05;
+        player.bodyGroup.position.y = Math.abs(Math.sin(gallop)) * 0.14;
+      } else if (player.hasSkateboard) {
         player.leftLeg.rotation.x = 0.08;
         player.rightLeg.rotation.x = -0.08;
         player.bodyGroup.position.y = Math.sin(elapsed * 8) * 0.025;

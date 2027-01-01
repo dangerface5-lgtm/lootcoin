@@ -10,6 +10,7 @@ import {
   getSkinHex,
   normalizeAppearance,
 } from './characterConfig.js';
+import { DEFAULT_DECOR_POSITIONS } from './decorConfig.js?v=47';
 import { TOWN_NPCS } from './npcConfig.js';
 import {
   ARCADE_SPOT,
@@ -684,6 +685,252 @@ function createPetMesh(petId) {
   return null;
 }
 
+// Lager en flott 3D-hest man kan ri på (Nivå 30!) med sal, teppe, man, hale og 4 galopperende bein!
+function createHorseMount() {
+  const horse = new THREE.Group();
+  const coat = createSoftMaterial(0x7d4826, 0.72);
+  const darkMane = createSoftMaterial(0x2a1a10, 0.85);
+  const cream = createSoftMaterial(0xf3e5cf, 0.82);
+  const saddleMat = createSoftMaterial(0x4a2912, 0.65);
+  const blanketMat = createSoftMaterial(0xc83e37, 0.75);
+  const goldMat = createSoftMaterial(0xf5c542, 0.35, 0.5);
+
+  // Kropp
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.68, 1.62), coat);
+  torso.position.set(0, 0.92, 0);
+  torso.castShadow = true;
+  horse.add(torso);
+
+  // Rødt salteppe + brun lærsal
+  const blanket = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.36, 0.78), blanketMat);
+  blanket.position.set(0, 1.12, -0.02);
+  horse.add(blanket);
+
+  const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.14, 0.62), saddleMat);
+  saddle.position.set(0, 1.29, -0.02);
+  horse.add(saddle);
+
+  const stirrupL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.28, 0.1), goldMat);
+  stirrupL.position.set(-0.44, 0.88, -0.02);
+  const stirrupR = stirrupL.clone();
+  stirrupR.position.x = 0.44;
+  horse.add(stirrupL, stirrupR);
+
+  // Hals og hode
+  const neck = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.72, 0.46), coat);
+  neck.position.set(0, 1.38, 0.68);
+  neck.rotation.x = 0.42;
+  neck.castShadow = true;
+  horse.add(neck);
+
+  const mane = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.68, 0.22), darkMane);
+  mane.position.set(0, 1.48, 0.48);
+  mane.rotation.x = 0.42;
+  horse.add(mane);
+
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.34, 0.72), coat);
+  head.position.set(0, 1.72, 1.02);
+  head.rotation.x = 0.22;
+  head.castShadow = true;
+  horse.add(head);
+
+  const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.22, 0.24), cream);
+  muzzle.position.set(0, 1.62, 1.34);
+  horse.add(muzzle);
+
+  for (const sx of [-0.12, 0.12]) {
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.2, 4), coat);
+    ear.position.set(sx, 1.96, 0.86);
+    horse.add(ear);
+  }
+
+  // Hale
+  const tailPivot = new THREE.Group();
+  tailPivot.position.set(0, 1.12, -0.82);
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.68, 0.16), darkMane);
+  tail.position.set(0, -0.3, -0.06);
+  tail.rotation.x = 0.28;
+  tailPivot.add(tail);
+  horse.add(tailPivot);
+
+  // 4 animerte bein + hover
+  const legs = [];
+  const legCoords = [
+    [-0.24, 0.64, 0.56],
+    [0.24, 0.64, 0.56],
+    [-0.24, 0.64, -0.56],
+    [0.24, 0.64, -0.56],
+  ];
+  for (const [lx, ly, lz] of legCoords) {
+    const pivot = new THREE.Group();
+    pivot.position.set(lx, ly, lz);
+    const legMesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.6, 0.22), coat);
+    legMesh.position.y = -0.3;
+    legMesh.castShadow = true;
+    pivot.add(legMesh);
+    const hoof = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.24), darkMane);
+    hoof.position.y = -0.58;
+    pivot.add(hoof);
+    horse.add(pivot);
+    legs.push(pivot);
+  }
+
+  return { group: horse, legs, tailPivot };
+}
+
+// Lager mer ekte, frodig 3D-blomsterbed med tømmer-/steinkant, mørk jord, blader og mange blomster!
+function createRealisticFlowerBed() {
+  const g = new THREE.Group();
+
+  // Ytre ramme av naturstein / tømmer
+  const woodMat = createSoftMaterial(0x6e472b, 0.88);
+  const trimMat = createSoftMaterial(0x8c5c39, 0.82);
+  const soilMat = createSoftMaterial(0x3a2617, 0.96);
+
+  // Raised timber box walls (hul kasse så jorda synes ordentlig!)
+  const wLong = 3.1;
+  const dShort = 1.5;
+  const hWall = 0.28;
+  for (const sz of [-dShort / 2 + 0.08, dShort / 2 - 0.08]) {
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(wLong, hWall, 0.16), woodMat);
+    wall.position.set(0, hWall / 2, sz);
+    wall.castShadow = true;
+    wall.receiveShadow = true;
+    g.add(wall);
+  }
+  for (const sx of [-wLong / 2 + 0.08, wLong / 2 - 0.08]) {
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(0.16, hWall, dShort), woodMat);
+    wall.position.set(sx, hWall / 2, 0);
+    wall.castShadow = true;
+    wall.receiveShadow = true;
+    g.add(wall);
+  }
+  // Hjørnestolper
+  for (const sx of [-wLong / 2 + 0.06, wLong / 2 - 0.06]) {
+    for (const sz of [-dShort / 2 + 0.06, dShort / 2 - 0.06]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.36, 0.22), trimMat);
+      post.position.set(sx, 0.18, sz);
+      post.castShadow = true;
+      g.add(post);
+    }
+  }
+
+  // Avrundet mørk blomsterjord inni kassen
+  const soil = new THREE.Mesh(new THREE.BoxGeometry(wLong - 0.28, 0.22, dShort - 0.28), soilMat);
+  soil.position.set(0, 0.11, 0);
+  soil.receiveShadow = true;
+  g.add(soil);
+
+  // Lave jordtuer for naturlig tekstur
+  const moundMat = createSoftMaterial(0x472f1d, 0.96);
+  for (const [mx, mz, mr] of [
+    [-0.9, 0.1, 0.36],
+    [0.0, -0.08, 0.42],
+    [0.85, 0.06, 0.34],
+  ]) {
+    const mound = new THREE.Mesh(new THREE.SphereGeometry(mr, 8, 6), moundMat);
+    mound.scale.set(1.2, 0.25, 0.9);
+    mound.position.set(mx, 0.22, mz);
+    g.add(mound);
+  }
+
+  // Bladverk og gresstuster rundt blomstene
+  const stemMat = createSoftMaterial(0x2e7d32, 0.85);
+  const leafDark = createSoftMaterial(0x256b29, 0.86);
+  const leafLight = createSoftMaterial(0x4caf50, 0.82);
+
+  for (let i = 0; i < 18; i += 1) {
+    const ang = (i / 18) * Math.PI * 2 + 0.2;
+    const rx = -1.25 + (i % 9) * 0.31 + Math.sin(i * 1.9) * 0.05;
+    const rz = i < 9 ? -0.35 + Math.cos(i * 2.1) * 0.12 : 0.32 + Math.sin(i * 1.7) * 0.12;
+    const leaf = new THREE.Mesh(
+      new THREE.BoxGeometry(0.11, 0.28 + (i % 3) * 0.06, 0.04),
+      i % 2 === 0 ? leafDark : leafLight
+    );
+    leaf.position.set(rx, 0.3, rz);
+    leaf.rotation.set(0.35 * Math.sin(ang), ang, 0.35 * Math.cos(ang));
+    g.add(leaf);
+  }
+
+  // Hjelpefunksjon for margeritt / prestekrage (hvite kronblader + gult senter)
+  function addDaisy(x, z, h, petalColor = 0xffffff, centerColor = 0xffca28) {
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, h, 5), stemMat);
+    stem.position.set(x, 0.2 + h / 2, z);
+    g.add(stem);
+
+    const head = new THREE.Group();
+    head.position.set(x, 0.2 + h, z);
+    head.rotation.x = 0.28;
+    const center = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.05, 8), createSoftMaterial(centerColor));
+    head.add(center);
+    const petalMat = createSoftMaterial(petalColor, 0.72);
+    for (let p = 0; p < 6; p += 1) {
+      const a = (p / 6) * Math.PI * 2;
+      const petal = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.025, 0.13), petalMat);
+      petal.position.set(Math.sin(a) * 0.11, 0, Math.cos(a) * 0.11);
+      petal.rotation.y = a;
+      head.add(petal);
+    }
+    g.add(head);
+  }
+
+  // Hjelpefunksjon for tulipan
+  function addTulip(x, z, h, color) {
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.03, h, 5), stemMat);
+    stem.position.set(x, 0.2 + h / 2, z);
+    g.add(stem);
+
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.06, 0.2, 6), createSoftMaterial(color, 0.65));
+    cup.position.set(x, 0.2 + h + 0.06, z);
+    cup.castShadow = true;
+    g.add(cup);
+  }
+
+  // Hjelpefunksjon for lavendelspir
+  function addLavender(x, z, h) {
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, h, 5), stemMat);
+    stem.position.set(x, 0.2 + h / 2, z);
+    g.add(stem);
+    const lMat = createSoftMaterial(0x8b5cf6, 0.75);
+    for (let b = 0; b < 3; b += 1) {
+      const bud = new THREE.Mesh(new THREE.SphereGeometry(0.058 - b * 0.008, 6, 6), lMat);
+      bud.position.set(x, 0.2 + h - 0.08 + b * 0.09, z);
+      g.add(bud);
+    }
+  }
+
+  // Fyldig blanding av tulipaner, margeritter, lavendel og gule blomster!
+  addTulip(-1.12, -0.18, 0.44, 0xe84a7f);
+  addTulip(-0.78, 0.24, 0.38, 0xff6b8b);
+  addTulip(0.15, -0.28, 0.48, 0xdc2626);
+  addTulip(0.95, -0.24, 0.42, 0xe84a7f);
+  addTulip(1.22, 0.2, 0.36, 0xf97316);
+
+  addDaisy(-0.42, 0.22, 0.42, 0xffffff, 0xfacc15);
+  addDaisy(-0.18, -0.12, 0.5, 0xfff7cc, 0xf59e0b);
+  addDaisy(0.54, 0.16, 0.44, 0xffffff, 0xfacc15);
+  addDaisy(0.76, 0.34, 0.34, 0xffe4ec, 0xf59e0b);
+
+  addLavender(-1.05, 0.28, 0.52);
+  addLavender(-0.56, -0.32, 0.58);
+  addLavender(0.32, 0.3, 0.5);
+  addLavender(1.12, -0.02, 0.55);
+
+  // Liten søt terrakottapotte i hjørnet av blomsterbedet
+  const pot = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.18, 0.13, 0.24, 10),
+    createSoftMaterial(0xc86446, 0.8)
+  );
+  pot.position.set(1.62, 0.12, 0.35);
+  pot.castShadow = true;
+  g.add(pot);
+  const potPlant = new THREE.Mesh(new THREE.DodecahedronGeometry(0.14, 0), leafLight);
+  potPlant.position.set(1.62, 0.31, 0.35);
+  g.add(potPlant);
+
+  return g;
+}
+
 // Bygger selve karakterkroppen ut fra valgt hudfarge, kjønn, klær, hatt og utstyr
 function buildCharacterVisual(appearanceRaw, equipped = {}) {
   const app = normalizeAppearance(appearanceRaw);
@@ -698,10 +945,15 @@ function buildCharacterVisual(appearanceRaw, equipped = {}) {
   const creamMat = createSoftMaterial(0xf5f1e6);
 
   const bodyGroup = new THREE.Group();
-  const hasSkateboard = equipped.feet === 'skateboard';
-  const hasSkates = equipped.feet === 'skates';
+  const hasHorse = equipped.feet === 'horse';
+  const hasSkateboard = !hasHorse && equipped.feet === 'skateboard';
+  const hasSkates = !hasHorse && equipped.feet === 'skates';
+  let horseMount = null;
 
-  if (hasSkateboard) {
+  if (hasHorse) {
+    horseMount = createHorseMount();
+    bodyGroup.add(horseMount.group);
+  } else if (hasSkateboard) {
     // Skateboard med 4 hjul under føttene!
     const boardGroup = new THREE.Group();
     const deck = new THREE.Mesh(
@@ -731,16 +983,16 @@ function buildCharacterVisual(appearanceRaw, equipped = {}) {
     bodyGroup.add(boardGroup);
   }
 
-  const liftY = hasSkateboard ? 0.18 : hasSkates ? 0.08 : 0;
+  const liftY = hasHorse ? 0.96 : hasSkateboard ? 0.18 : hasSkates ? 0.08 : 0;
 
   // Bein og støvler
   const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.48, 0.28), pantsMat);
-  leftLeg.position.set(-0.16, 0.28 + liftY, 0);
+  leftLeg.position.set(hasHorse ? -0.44 : -0.16, hasHorse ? 0.28 + liftY - 0.16 : 0.28 + liftY, hasHorse ? -0.02 : 0);
   leftLeg.castShadow = true;
   bodyGroup.add(leftLeg);
 
   const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.48, 0.28), pantsMat);
-  rightLeg.position.set(0.16, 0.28 + liftY, 0);
+  rightLeg.position.set(hasHorse ? 0.44 : 0.16, hasHorse ? 0.28 + liftY - 0.16 : 0.28 + liftY, hasHorse ? -0.02 : 0);
   rightLeg.castShadow = true;
   bodyGroup.add(rightLeg);
 
@@ -933,7 +1185,7 @@ function buildCharacterVisual(appearanceRaw, equipped = {}) {
     bodyGroup.add(ribbon);
   }
 
-  return { bodyGroup, leftLeg, rightLeg, hasSkateboard };
+  return { bodyGroup, leftLeg, rightLeg, hasSkateboard, hasHorse, horseMount };
 }
 
 // Lager spillerkarakteren med utskiftbart utseende, utstyr og chatboble-anker
@@ -966,6 +1218,12 @@ function createPlayerCharacter(initialAppearance = DEFAULT_APPEARANCE) {
     },
     get hasSkateboard() {
       return visual.hasSkateboard;
+    },
+    get hasHorse() {
+      return visual.hasHorse;
+    },
+    get horseMount() {
+      return visual.horseMount;
     },
     setAppearance(appearance) {
       currentAppearance = appearance;
@@ -3058,50 +3316,99 @@ export function createWorld3D(container) {
     spawnBurst(x, 1.0, z, 0xffd54f, 12);
   }
 
-  // Hytte-holder + pynt på spillerens egen tomt
+  // Hytte-holder + pynt på spillerens egen tomt (alle gjenstander kan flyttes fritt!)
   const propertyDecorGroup = new THREE.Group();
   overworldGroup.add(propertyDecorGroup);
 
-  function setPropertyDecor(decorIds = []) {
+  const moveTargetRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.85, 1.18, 28),
+    new THREE.MeshBasicMaterial({
+      color: 0xfacc15,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+    })
+  );
+  moveTargetRing.rotation.x = -Math.PI / 2;
+  moveTargetRing.position.y = 0.14;
+  moveTargetRing.visible = false;
+  overworldGroup.add(moveTargetRing);
+
+  function clampToProperty(x, z) {
+    return {
+      x: Math.max(PLAYER_PROPERTY.minX + 1.2, Math.min(PLAYER_PROPERTY.maxX - 1.2, Number(x) || 0)),
+      z: Math.max(PLAYER_PROPERTY.minZ + 1.2, Math.min(PLAYER_PROPERTY.maxZ - 0.8, Number(z) || -3.0)),
+    };
+  }
+
+  function getDecorPos(id, decorPositions) {
+    const custom = decorPositions && decorPositions[id];
+    if (custom && Number.isFinite(Number(custom.x)) && Number.isFinite(Number(custom.z))) {
+      return clampToProperty(custom.x, custom.z);
+    }
+    const def = DEFAULT_DECOR_POSITIONS[id] || { x: -4.0, z: -3.0 };
+    return clampToProperty(def.x, def.z);
+  }
+
+  function setDecorMoveTarget(pos = null) {
+    if (!pos) {
+      moveTargetRing.visible = false;
+      return;
+    }
+    const c = clampToProperty(pos.x, pos.z);
+    moveTargetRing.position.set(c.x, 0.14, c.z);
+    moveTargetRing.visible = true;
+  }
+
+  function pickPropertyPoint(clientX, clientY) {
+    const rect = renderer.domElement.getBoundingClientRect();
+    pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const hit = new THREE.Vector3();
+    if (!raycaster.ray.intersectPlane(groundPlane, hit)) return null;
+    if (
+      hit.x < PLAYER_PROPERTY.minX - 0.6 ||
+      hit.x > PLAYER_PROPERTY.maxX + 0.6 ||
+      hit.z < PLAYER_PROPERTY.minZ - 0.6 ||
+      hit.z > PLAYER_PROPERTY.maxZ + 0.6
+    ) {
+      return null;
+    }
+    return clampToProperty(hit.x, hit.z);
+  }
+
+  function setPropertyDecor(decorIds = [], decorPositions = {}) {
     while (propertyDecorGroup.children.length > 0) {
       propertyDecorGroup.remove(propertyDecorGroup.children[0]);
     }
     const active = new Set(decorIds);
 
     if (active.has('flowers')) {
-      for (const fx of [-4.2, 4.2]) {
-        const bed = new THREE.Mesh(
-          new THREE.BoxGeometry(2.4, 0.14, 1.0),
-          createSoftMaterial(0x7c5333)
-        );
-        bed.position.set(fx, 0.07, -1.8);
-        propertyDecorGroup.add(bed);
-
-        const colors = [0xff8fab, 0xffe066, 0xffffff, 0x9bd7ff];
-        for (let i = 0; i < 4; i += 1) {
-          const bloom = new THREE.Mesh(
-            new THREE.SphereGeometry(0.2, 7, 7),
-            new THREE.MeshBasicMaterial({ color: colors[i] })
-          );
-          bloom.position.set(fx - 0.72 + i * 0.48, 0.28, -1.8);
-          propertyDecorGroup.add(bloom);
-        }
-      }
+      const pos = getDecorPos('flowers', decorPositions);
+      const bed = createRealisticFlowerBed();
+      bed.position.set(pos.x, 0, pos.z);
+      propertyDecorGroup.add(bed);
     }
 
     if (active.has('bench')) {
+      const pos = getDecorPos('bench', decorPositions);
       const bench = createBench(Math.PI / 2);
-      bench.position.set(-6.0, 0, -5.8);
+      bench.position.set(pos.x, 0, pos.z);
       propertyDecorGroup.add(bench);
     }
 
     if (active.has('lantern')) {
+      const pos = getDecorPos('lantern', decorPositions);
       const lamp = createLampPost();
-      lamp.position.set(2.4, 0, -1.1);
+      lamp.position.set(pos.x, 0, pos.z);
       propertyDecorGroup.add(lamp);
     }
 
     if (active.has('apple_tree')) {
+      const pos = getDecorPos('apple_tree', decorPositions);
       const tree = new THREE.Group();
       const trunk = new THREE.Mesh(
         new THREE.CylinderGeometry(0.18, 0.26, 1.6, 7),
@@ -3128,12 +3435,14 @@ export function createWorld3D(container) {
         tree.add(apple);
       }
 
-      tree.position.set(6.0, 0, -8.2);
+      tree.position.set(pos.x, 0, pos.z);
       propertyDecorGroup.add(tree);
     }
 
     if (active.has('lt_viking_torch')) {
-      for (const tx of [-2.2, 2.2]) {
+      const pos = getDecorPos('lt_viking_torch', decorPositions);
+      const torchGroup = new THREE.Group();
+      for (const tx of [-0.95, 0.95]) {
         const torch = new THREE.Group();
         const post = new THREE.Mesh(
           new THREE.CylinderGeometry(0.08, 0.12, 1.5, 6),
@@ -3151,19 +3460,23 @@ export function createWorld3D(container) {
         );
         flame.position.y = 1.84;
         torch.add(post, bowl, flame);
-        torch.position.set(tx, 0, -0.7);
-        propertyDecorGroup.add(torch);
+        torch.position.set(tx, 0, 0);
+        torchGroup.add(torch);
       }
+      torchGroup.position.set(pos.x, 0, pos.z);
+      propertyDecorGroup.add(torchGroup);
     }
 
     if (active.has('lt_fountain')) {
+      const pos = getDecorPos('lt_fountain', decorPositions);
       const miniF = createFountain();
       miniF.scale.setScalar(0.8);
-      miniF.position.set(-5.6, 0, -8.2);
+      miniF.position.set(pos.x, 0, pos.z);
       propertyDecorGroup.add(miniF);
     }
 
     if (active.has('lt_gazebo')) {
+      const pos = getDecorPos('lt_gazebo', decorPositions);
       const gazebo = new THREE.Group();
       const floor = new THREE.Mesh(
         new THREE.CylinderGeometry(1.4, 1.5, 0.18, 6),
@@ -3188,7 +3501,7 @@ export function createWorld3D(container) {
       roof.castShadow = true;
       gazebo.add(roof);
 
-      gazebo.position.set(6.0, 0, -4.4);
+      gazebo.position.set(pos.x, 0, pos.z);
       propertyDecorGroup.add(gazebo);
     }
   }
@@ -3331,20 +3644,37 @@ export function createWorld3D(container) {
   }
 
   let speedMultiplier = 1.0;
-  function setPlayerEquipped(equipped = {}, mult = 1.0) {
+  let horseNameSprite = null;
+  function setPlayerEquipped(equipped = {}, mult = 1.0, horseName = '') {
     speedMultiplier = mult || 1.0;
     player.setEquipped(equipped);
+    if (horseNameSprite) {
+      player.root.remove(horseNameSprite);
+      horseNameSprite = null;
+    }
+    if (equipped.feet === 'horse' && horseName) {
+      horseNameSprite = createLabelSprite(`🐴 ${horseName}`, '#92400e');
+      horseNameSprite.scale.set(2.1, 0.56, 1);
+      horseNameSprite.position.set(0, 3.35, 0);
+      player.root.add(horseNameSprite);
+    }
   }
 
-  // Kjæledyr (Katt nivå 10 / Hund nivå 20) som følger etter deg i byen
+  // Kjæledyr (Katt nivå 10 / Hund nivå 20) som følger etter deg i byen – med eget navn!
   let activePet = null;
-  function setActivePet(petId = 'none') {
+  function setActivePet(petId = 'none', petName = '') {
     if (activePet) {
       scene.remove(activePet.root);
       activePet = null;
     }
     const created = createPetMesh(petId);
     if (created) {
+      if (petName) {
+        const tag = createLabelSprite(petName, '#0f766e');
+        tag.scale.set(1.75, 0.48, 1);
+        tag.position.set(0, 1.38, 0);
+        created.root.add(tag);
+      }
       created.root.position.set(player.root.position.x - 1.4, 0, player.root.position.z + 1.0);
       scene.add(created.root);
       activePet = created;
@@ -4071,7 +4401,18 @@ export function createWorld3D(container) {
         player.root.position.z = nextZ;
         player.root.rotation.y = Math.atan2(nx, nz);
 
-        if (player.hasSkateboard) {
+        if (player.hasHorse && player.horseMount) {
+          const gallop = elapsed * 13.5 * speedMultiplier;
+          const hm = player.horseMount;
+          hm.legs[0].rotation.x = Math.sin(gallop) * 0.65;
+          hm.legs[1].rotation.x = -Math.sin(gallop) * 0.65;
+          hm.legs[2].rotation.x = -Math.sin(gallop + 0.5) * 0.65;
+          hm.legs[3].rotation.x = Math.sin(gallop + 0.5) * 0.65;
+          hm.tailPivot.rotation.z = Math.sin(elapsed * 9) * 0.25;
+          player.leftLeg.rotation.x = 0.05;
+          player.rightLeg.rotation.x = 0.05;
+          player.bodyGroup.position.y = Math.abs(Math.sin(gallop)) * 0.14;
+        } else if (player.hasSkateboard) {
           player.leftLeg.rotation.x = 0.08;
           player.rightLeg.rotation.x = -0.08;
           player.bodyGroup.position.y = Math.sin(elapsed * 8) * 0.025;
@@ -4082,6 +4423,10 @@ export function createWorld3D(container) {
           player.bodyGroup.position.y = Math.abs(Math.sin(walk)) * 0.1;
         }
       } else {
+        if (player.hasHorse && player.horseMount) {
+          for (const leg of player.horseMount.legs) leg.rotation.x *= 0.8;
+          player.horseMount.tailPivot.rotation.z = Math.sin(elapsed * 3) * 0.12;
+        }
         player.leftLeg.rotation.x *= 0.85;
         player.rightLeg.rotation.x *= 0.85;
         player.bodyGroup.position.y = Math.sin(elapsed * 2.5) * 0.03;
@@ -4538,6 +4883,8 @@ export function createWorld3D(container) {
     setIslandUnlocked,
     startFerryTrip,
     setPropertyDecor,
+    setDecorMoveTarget,
+    pickPropertyPoint,
     setPlotLabel,
     teleportPlayer,
     setNpcStatuses,

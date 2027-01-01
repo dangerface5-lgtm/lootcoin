@@ -5,7 +5,7 @@ import { createMemoryDeck, getMemoryReward, getReactionReward, getStarCatchRewar
 import { createCannonGame, getBotMaxBet, getNextBotBetTier } from './game/cannon.js?v=45';
 import { CASINO_BETS, SLOT_SYMBOLS, flipCasinoCoin, spinSlotMachine } from './game/casino.js';
 import { createFishingController } from './game/fishing.js?v=20';
-import { DECOR_ITEMS, DEFAULT_DECOR, LT_PRESTIGE_PREVIEW } from './game/decorConfig.js?v=20';
+import { DECOR_ITEMS, DEFAULT_DECOR, DEFAULT_DECOR_POSITIONS, LT_PRESTIGE_PREVIEW } from './game/decorConfig.js?v=47';
 import {
   CLOTHING_COLORS,
   GENDERS,
@@ -33,7 +33,7 @@ import {
   TOWN_NPCS,
   getDistrictById,
 } from './game/npcConfig.js?v=25';
-import { createLootWorld3D } from './game/lootWorld3d.js';
+import { createLootWorld3D } from './game/lootWorld3d.js?v=47';
 import { createMallWorld3D } from './game/mall3d.js?v=27';
 import {
   GEAR_ITEMS,
@@ -43,8 +43,8 @@ import {
   PET_HUNGER_DRAIN_PER_RUN,
   getEquippedSpeedMultiplier,
   getPetBonus,
-} from './game/shopConfig.js';
-import { createMinimap } from './game/minimap.js?v=46';
+} from './game/shopConfig.js?v=47';
+import { createMinimap } from './game/minimap.js?v=47';
 import { getHolidayInfo } from './game/seasons.js?v=31';
 import { createSlide3D } from './game/slide3d.js?v=23';
 import {
@@ -54,8 +54,8 @@ import {
   getUpgradeButtonLabel,
   getUpgradeCost,
 } from './game/state.js?v=23';
-import { createWorld3D } from './game/world3d.js?v=46';
-import { CANNON_PORTAL, GATES, ISLAND_UNLOCK, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, TOWN_HALL_SPOT, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=46';
+import { createWorld3D } from './game/world3d.js?v=47';
+import { CANNON_PORTAL, GATES, ISLAND_UNLOCK, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, TOWN_HALL_SPOT, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=47';
 import {
   MIN_PROPOSAL_LEVEL,
   applyIncomingProposal,
@@ -180,6 +180,18 @@ const decorBtn = document.getElementById('decor-btn');
 const decorModalEl = document.getElementById('decor-modal');
 const closeDecorBtn = document.getElementById('close-decor-btn');
 const decorListEl = document.getElementById('decor-list');
+const decorResetPosBtn = document.getElementById('decor-reset-pos-btn');
+const decorMoveBannerEl = document.getElementById('decor-move-banner');
+const decorMoveTextEl = document.getElementById('decor-move-text');
+const decorMoveDoneBtn = document.getElementById('decor-move-done-btn');
+const animalNameModalEl = document.getElementById('animal-name-modal');
+const animalNameIconEl = document.getElementById('animal-name-icon');
+const animalNameTitleEl = document.getElementById('animal-name-title');
+const animalNameTextEl = document.getElementById('animal-name-text');
+const animalNameFormEl = document.getElementById('animal-name-form');
+const animalNameInputEl = document.getElementById('animal-name-input');
+const animalNameErrorEl = document.getElementById('animal-name-error');
+const animalNameCancelBtn = document.getElementById('animal-name-cancel-btn');
 const menuBtn = document.getElementById('menu-btn');
 const menuModalEl = document.getElementById('menu-modal');
 const closeMenuBtn = document.getElementById('close-menu-btn');
@@ -519,6 +531,9 @@ let authBusy = false;
 let confirmSlideOpen = false;
 let confirmExitLootOpen = false;
 let petModalOpen = false;
+let animalNameOpen = false;
+let animalNameContext = null; // { animalId, icon, speciesLabel, isRequired, onDone }
+let decorMovingId = null;
 let petModalMode = 'unlock';
 let petModalPet = null;
 let pendingPetOfferId = null;
@@ -2050,7 +2065,8 @@ function openPetCelebrationModal(pet) {
   if (npcOpen) closeNpcModal();
   if (chatOpen) closeChat();
 
-  const petName = t(`pet_${pet.id}`);
+  const petCustomName = getAnimalName(pet.id);
+  const petName = petCustomName || t(`pet_${pet.id}`);
 
   petModalMode = 'celebrate';
   petModalPet = pet;
@@ -2060,7 +2076,9 @@ function openPetCelebrationModal(pet) {
   if (typeof mallWorld !== 'undefined') mallWorld.setMovement(0, 0);
 
   petModalIconEl.textContent = pet.icon;
-  petModalTitleEl.textContent = t('petCelebTitle', { name: petName.toLowerCase() });
+  petModalTitleEl.textContent = petCustomName
+    ? `Hurra! Velkommen ${petCustomName}! 🎉`
+    : t('petCelebTitle', { name: petName.toLowerCase() });
   petModalTextEl.textContent = t('petCelebText', { icon: pet.icon, name: petName });
   petModalBonusEl.textContent = t('petBonusActive', { bonus: pet.bonusSummary });
 
@@ -2093,6 +2111,64 @@ async function closePetModal(dismissed = false) {
   }
 }
 
+function getAnimalNamesMap() {
+  if (!state.player.animalNames || typeof state.player.animalNames !== 'object') {
+    state.player.animalNames = {};
+  }
+  return state.player.animalNames;
+}
+
+function getAnimalName(animalId) {
+  const map = getAnimalNamesMap();
+  return String(map[animalId] || '').trim();
+}
+
+function formatAnimalLabel(animalId, speciesLabel) {
+  const custom = getAnimalName(animalId);
+  return custom ? `${speciesLabel} «${custom}»` : speciesLabel;
+}
+
+function openAnimalNameModal({ animalId, icon = '🐾', speciesLabel = 'Dyr', isRequired = true, onDone = null } = {}) {
+  if (!animalNameModalEl) return;
+  if (gearShopOpen) closeGearShop();
+  if (characterOpen) closeCharacterModal();
+  if (decorOpen) closeDecorModal();
+  if (petModalOpen) {
+    petModalOpen = false;
+    petModalEl.hidden = true;
+  }
+  if (menuOpen) closeMenuModal();
+  if (typeof mallWorld !== 'undefined') mallWorld.setMovement(0, 0);
+
+  animalNameContext = { animalId, icon, speciesLabel, isRequired, onDone };
+  animalNameOpen = true;
+  pressedKeys.clear();
+  updateMovement();
+  if (animalNameIconEl) animalNameIconEl.textContent = icon;
+  if (animalNameTitleEl) {
+    animalNameTitleEl.textContent = isRequired
+      ? `Gi ${speciesLabel.toLowerCase()}en din et navn!`
+      : `Endre navn på ${speciesLabel.toLowerCase()}en din`;
+  }
+  if (animalNameTextEl) {
+    animalNameTextEl.textContent = isRequired
+      ? `Alle dyr i spillet skal ha et navn! Hva skal ${icon} ${speciesLabel.toLowerCase()}en din hete?`
+      : `Skriv et nytt barnevennlig navn (2–16 tegn).`;
+  }
+  if (animalNameInputEl) animalNameInputEl.value = getAnimalName(animalId);
+  if (animalNameErrorEl) animalNameErrorEl.hidden = true;
+  if (animalNameCancelBtn) animalNameCancelBtn.hidden = isRequired;
+  animalNameModalEl.hidden = false;
+  audio.playSfx('coin');
+  focusFirstInModal(animalNameModalEl, animalNameInputEl);
+}
+
+function closeAnimalNameModal() {
+  animalNameOpen = false;
+  animalNameContext = null;
+  if (animalNameModalEl) animalNameModalEl.hidden = true;
+}
+
 async function buyPet(pet) {
   if (!pet || pet.id === 'none' || ownsPet(pet.id)) return;
   const level = state.player.level ?? 1;
@@ -2118,10 +2194,21 @@ async function buyPet(pet) {
   if (pendingPetOfferId === pet.id) pendingPetOfferId = null;
 
   syncGearAndPet();
-  setStatus(`Hurra! Du kjøpte ${pet.icon} ${t(`pet_${pet.id}`)}!`);
   render();
   await savePlayer(state.player);
-  openPetCelebrationModal(pet);
+
+  // Alle dyr skal ha navn som man velger når man får dem!
+  openAnimalNameModal({
+    animalId: pet.id,
+    icon: pet.icon,
+    speciesLabel: t(`pet_${pet.id}`),
+    isRequired: true,
+    onDone: (chosenName) => {
+      syncGearAndPet();
+      setStatus(`Hurra! Du fikk ${pet.icon} ${chosenName}!`);
+      openPetCelebrationModal(pet);
+    },
+  });
 }
 
 function maybeShowPendingPetOffer() {
@@ -2150,10 +2237,12 @@ function getActivePetBonus() {
 
 function syncGearAndPet() {
   const equipped = getEquipped();
-  world.setPlayerEquipped(equipped, getEquippedSpeedMultiplier(equipped.feet));
+  const horseName = getAnimalName('horse');
+  world.setPlayerEquipped(equipped, getEquippedSpeedMultiplier(equipped.feet), horseName);
 
   const pet = getCurrentActivePet();
-  world.setActivePet(pet ? pet.id : 'none');
+  const petLabel = pet ? getAnimalName(pet.id) || t(`pet_${pet.id}`) : '';
+  world.setActivePet(pet ? pet.id : 'none', petLabel);
 
 
   if (activeRealm === 'mall') {
@@ -2298,7 +2387,9 @@ function appendGearItemRow(item, coins, playerLevel, equipped) {
 
   const title = document.createElement('div');
   title.className = 'trade-title';
-  title.textContent = `${item.icon} ${itemName}`;
+  title.textContent = item.isAnimal && owned
+    ? `${item.icon} ${formatAnimalLabel(item.id, itemName)}`
+    : `${item.icon} ${itemName}`;
 
   const detail = document.createElement('div');
   detail.className = 'trade-detail';
@@ -2311,6 +2402,28 @@ function appendGearItemRow(item, coins, playerLevel, equipped) {
   info.append(title, detail);
   row.appendChild(info);
 
+  const btnWrap = document.createElement('div');
+  btnWrap.className = 'decor-row-actions';
+  if (owned && item.isAnimal) {
+    const renameBtn = document.createElement('button');
+    renameBtn.type = 'button';
+    renameBtn.className = 'pet-rename-btn';
+    renameBtn.textContent = getAnimalName(item.id) ? '✏️' : 'Navn';
+    renameBtn.title = 'Gi hesten navn';
+    renameBtn.addEventListener('click', () => {
+      openAnimalNameModal({
+        animalId: item.id,
+        icon: item.icon,
+        speciesLabel: itemName,
+        isRequired: !getAnimalName(item.id),
+        onDone: () => {
+          syncGearAndPet();
+          renderGearShop();
+        },
+      });
+    });
+    btnWrap.appendChild(renameBtn);
+  }
   const btn = document.createElement('button');
   btn.type = 'button';
   if (owned) {
@@ -2325,7 +2438,8 @@ function appendGearItemRow(item, coins, playerLevel, equipped) {
     btn.disabled = coins < item.priceCoins;
     btn.addEventListener('click', () => buyGearItem(item));
   }
-  row.appendChild(btn);
+  btnWrap.appendChild(btn);
+  row.appendChild(btnWrap);
   gearShopListEl.appendChild(row);
 }
 
@@ -2516,7 +2630,7 @@ function renderGearShop() {
       info.className = 'trade-info';
       const title = document.createElement('div');
       title.className = 'trade-title';
-      title.textContent = `${pet.icon} ${petName}`;
+      title.textContent = `${pet.icon} ${formatAnimalLabel(pet.id, petName)}`;
       const detail = document.createElement('div');
       detail.className = 'trade-detail';
       detail.textContent = owned
@@ -2527,6 +2641,8 @@ function renderGearShop() {
       info.append(title, detail);
       row.appendChild(info);
 
+      const btnWrap = document.createElement('div');
+      btnWrap.className = 'decor-row-actions';
       const btn = document.createElement('button');
       btn.type = 'button';
       if (owned) {
@@ -2535,20 +2651,40 @@ function renderGearShop() {
         btn.addEventListener('click', async () => {
           state.player.activePet = isActive ? 'none' : pet.id;
           syncGearAndPet();
-    syncChatScopeUI();
-    updateFriendsBadge();
+          syncChatScopeUI();
+          updateFriendsBadge();
           renderGearShop();
           await savePlayer(state.player);
         });
+        const renameBtn = document.createElement('button');
+        renameBtn.type = 'button';
+        renameBtn.className = 'pet-rename-btn';
+        renameBtn.textContent = getAnimalName(pet.id) ? '✏️' : 'Navn';
+        renameBtn.title = 'Gi dyret navn';
+        renameBtn.addEventListener('click', () => {
+          openAnimalNameModal({
+            animalId: pet.id,
+            icon: pet.icon,
+            speciesLabel: petName,
+            isRequired: !getAnimalName(pet.id),
+            onDone: () => {
+              syncGearAndPet();
+              renderGearShop();
+            },
+          });
+        });
+        btnWrap.append(renameBtn, btn);
       } else if (!unlocked) {
         btn.textContent = `🔒 Nv ${pet.requiredLevel}`;
         btn.disabled = true;
+        btnWrap.appendChild(btn);
       } else {
         btn.textContent = t('buyBtn', { price: pet.priceCoins });
         btn.disabled = coins < pet.priceCoins;
         btn.addEventListener('click', () => buyPet(pet));
+        btnWrap.appendChild(btn);
       }
-      row.appendChild(btn);
+      row.appendChild(btnWrap);
       gearShopListEl.appendChild(row);
     }
 
@@ -2627,10 +2763,26 @@ async function buyGearItem(item) {
 
   syncGearAndPet();
   audio.playSfx('upgrade');
-  setStatus(t('msgBoughtGear', { item: `${item.icon} ${t(`gear_${item.id}`)}` }));
   render();
   renderGearShop();
   await savePlayer(state.player);
+
+  if (item.isAnimal) {
+    openAnimalNameModal({
+      animalId: item.id,
+      icon: item.icon,
+      speciesLabel: t(`gear_${item.id}`),
+      isRequired: true,
+      onDone: (chosenName) => {
+        syncGearAndPet();
+        setStatus(`Hurra! Hesten din heter ${item.icon} ${chosenName}! (+32 % fart!)`);
+        launchConfetti();
+        audio.playSfx('upgrade');
+      },
+    });
+  } else {
+    setStatus(t('msgBoughtGear', { item: `${item.icon} ${t(`gear_${item.id}`)}` }));
+  }
 }
 
 async function toggleEquipGear(item) {
@@ -4363,6 +4515,39 @@ function closeQuestsModal() {
   questsModalEl.hidden = true;
 }
 
+function getPropertyDecorPositions() {
+  if (!state.player.decorPositions || typeof state.player.decorPositions !== 'object') {
+    state.player.decorPositions = {};
+  }
+  return state.player.decorPositions;
+}
+
+function startDecorMoveMode(item) {
+  const isNo = document.documentElement.lang === 'no';
+  const itemName = `${item.icon} ${isNo ? item.nameNo : item.nameEn}`;
+  decorMovingId = item.id;
+  closeDecorModal();
+  if (decorMoveTextEl) {
+    decorMoveTextEl.textContent = `↔️ Flytter ${itemName}: Klikk/trykk på tomten der du vil sette den!`;
+  }
+  if (decorMoveBannerEl) decorMoveBannerEl.hidden = false;
+  const positions = getPropertyDecorPositions();
+  const cur = positions[item.id] || DEFAULT_DECOR_POSITIONS[item.id] || { x: -4.0, z: -2.0 };
+  if (typeof world.setDecorMoveTarget === 'function') {
+    world.setDecorMoveTarget(cur);
+  }
+  setStatus(`↔️ Klikk på tomten din for å flytte ${itemName}!`);
+}
+
+function stopDecorMoveMode() {
+  decorMovingId = null;
+  if (decorMoveBannerEl) decorMoveBannerEl.hidden = true;
+  if (typeof world.setDecorMoveTarget === 'function') {
+    world.setDecorMoveTarget(null);
+  }
+  setStatus('Plasseringen ble lagret på tomten din!');
+}
+
 function getPropertyDecor() {
   if (!Array.isArray(state.player.propertyDecor)) {
     state.player.propertyDecor = [...DEFAULT_DECOR];
@@ -4413,7 +4598,7 @@ async function buyDecorItem(item) {
   if (!list.includes(item.id)) {
     list.push(item.id);
   }
-  world.setPropertyDecor(list);
+  world.setPropertyDecor(list, getPropertyDecorPositions());
 
   const isNo = document.documentElement.lang === 'no';
   const itemName = `${item.icon} ${isNo ? item.nameNo : item.nameEn}`;
@@ -4438,7 +4623,7 @@ async function toggleDecorItem(item) {
     setStatus(t('decorPlacedMsg', { item: itemName }));
     audio.playSfx('collect');
   }
-  world.setPropertyDecor(list);
+  world.setPropertyDecor(list, getPropertyDecorPositions());
   renderDecorOptions();
   if (gearShopOpen) renderGearShop();
   await savePlayer(state.player);
@@ -4474,12 +4659,23 @@ function renderDecorOptions() {
     row.appendChild(info);
 
     if (owned) {
+      const actions = document.createElement('div');
+      actions.className = 'decor-row-actions';
+      if (placed) {
+        const moveBtn = document.createElement('button');
+        moveBtn.type = 'button';
+        moveBtn.className = 'decor-move-btn';
+        moveBtn.textContent = isNo ? '↔️ Flytt' : '↔️ Move';
+        moveBtn.addEventListener('click', () => startDecorMoveMode(item));
+        actions.appendChild(moveBtn);
+      }
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.textContent = placed ? t('decorOn') : t('decorOff');
       btn.className = placed ? 'close-btn' : '';
       btn.addEventListener('click', () => toggleDecorItem(item));
-      row.appendChild(btn);
+      actions.appendChild(btn);
+      row.appendChild(actions);
     } else {
       const badge = document.createElement('span');
       badge.className = 'trade-badge';
@@ -5092,6 +5288,7 @@ function sendPlotInviteTo(targetPlayerId = null, targetName = 'alle') {
     fromName: myName,
     cabinLevel: myCabinLevel,
     decor: myDecor,
+    decorPositions: getPropertyDecorPositions(),
   });
   audio.playSfx('coin');
   setStatus(
@@ -5137,7 +5334,7 @@ function startVisitingPlot(invite) {
     decor: Array.isArray(invite.decor) ? invite.decor : [],
   };
   world.setCabinLevel(visitingPlot.cabinLevel, false);
-  world.setPropertyDecor(visitingPlot.decor);
+  world.setPropertyDecor(visitingPlot.decor, visitingPlot.decorPositions || {});
   if (typeof world.setPlotLabel === 'function') {
     world.setPlotLabel(`${visitingPlot.fromName}s tomt`, '#0f766e');
   }
@@ -5157,7 +5354,7 @@ function stopVisitingPlot() {
   if (!visitingPlot) return;
   visitingPlot = null;
   world.setCabinLevel(getCabin().level, false);
-  world.setPropertyDecor(getPropertyDecor());
+  world.setPropertyDecor(getPropertyDecor(), getPropertyDecorPositions());
   if (typeof world.setPlotLabel === 'function') {
     world.setPlotLabel('Din eiendom', '#2f7d4d');
   }
@@ -5595,7 +5792,7 @@ async function applyCloudStoreToGame() {
     updateFriendsBadge();
     syncNpcMarkers();
     world.setCabinLevel(getCabin().level, false);
-    world.setPropertyDecor(getPropertyDecor());
+    world.setPropertyDecor(getPropertyDecor(), getPropertyDecorPositions());
     syncSurprises();
   } catch (err) {
     console.warn('Feil under synk etter skyhenting:', err);
@@ -5678,7 +5875,7 @@ async function loadGame() {
     updateFriendsBadge();
     syncNpcMarkers();
     world.setCabinLevel(getCabin().level, false);
-    world.setPropertyDecor(getPropertyDecor());
+    world.setPropertyDecor(getPropertyDecor(), getPropertyDecorPositions());
     syncSurprises();
   } catch (err) {
     console.warn('Feil under 3D-synk ved oppstart:', err);
@@ -6328,6 +6525,7 @@ function closeExitLootConfirm() {
 }
 
 function getActiveModalEl() {
+  if (animalNameOpen) return animalNameModalEl;
   if (confirmExitLootOpen) return confirmExitLootModalEl;
   if (adminOpen) return adminModalEl;
   if (townhallOpen) return townhallModalEl;
@@ -6539,6 +6737,12 @@ window.addEventListener('keydown', (event) => {
   if (event.code === 'Escape' && adminOpen) {
     event.preventDefault();
     closeAdminPanel();
+    return;
+  }
+
+  if (event.code === 'Escape' && decorMovingId) {
+    event.preventDefault();
+    stopDecorMoveMode();
     return;
   }
 
@@ -6989,7 +7193,21 @@ slideDuckBtn.addEventListener('pointerdown', (event) => {
 
 // Klikk eller trykk direkte på 3D-ressurser, skattekister eller Byttemarkedet
 worldContainer.addEventListener('pointerdown', (event) => {
-  if (marketOpen || gearShopOpen || casinoOpen || arcadeOpen || adminOpen || townhallOpen || authOpen || playersModalOpen || npcOpen || characterOpen || decorOpen || menuOpen || confirmSlideOpen || questsOpen || petModalOpen || ferryOpen || ferryActive || lootSummaryOpen || slideSummaryOpen || fishModalOpen || questNoticeOpen) return;
+  if (marketOpen || gearShopOpen || casinoOpen || arcadeOpen || adminOpen || townhallOpen || animalNameOpen || authOpen || playersModalOpen || npcOpen || characterOpen || decorOpen || menuOpen || confirmSlideOpen || questsOpen || petModalOpen || ferryOpen || ferryActive || lootSummaryOpen || slideSummaryOpen || fishModalOpen || questNoticeOpen) return;
+  if (decorMovingId && !activeRealm) {
+    const pt = typeof world.pickPropertyPoint === 'function' ? world.pickPropertyPoint(event.clientX, event.clientY) : null;
+    if (pt) {
+      const positions = getPropertyDecorPositions();
+      positions[decorMovingId] = { x: Math.round(pt.x * 10) / 10, z: Math.round(pt.z * 10) / 10 };
+      world.setPropertyDecor(getPropertyDecor(), positions);
+      world.setDecorMoveTarget(positions[decorMovingId]);
+      audio.playSfx('collect');
+      savePlayer(state.player);
+    } else {
+      setStatus('Klikk innenfor din egen tomt for å flytte gjenstanden!');
+    }
+    return;
+  }
   const result = world.handlePointerClick(event.clientX, event.clientY);
   if (!result) return;
 
@@ -8298,6 +8516,48 @@ if (townhallFormEl) {
     audio.playSfx('coin');
     renderTownHallProposals();
     if (adminOpen) renderAdminProposals();
+  });
+}
+
+if (decorMoveDoneBtn) {
+  decorMoveDoneBtn.addEventListener('click', () => stopDecorMoveMode());
+}
+if (decorResetPosBtn) {
+  decorResetPosBtn.addEventListener('click', async () => {
+    state.player.decorPositions = {};
+    world.setPropertyDecor(getPropertyDecor(), {});
+    audio.playSfx('click');
+    setStatus('Alle gjenstander på tomten er tilbake på standardplassene sine!');
+    await savePlayer(state.player);
+  });
+}
+if (animalNameCancelBtn) {
+  animalNameCancelBtn.addEventListener('click', () => {
+    if (animalNameContext && animalNameContext.isRequired) return;
+    closeAnimalNameModal();
+  });
+}
+if (animalNameFormEl) {
+  animalNameFormEl.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!animalNameContext) return;
+    const raw = String(animalNameInputEl?.value || '').trim();
+    const cleaned = censorText(raw).replace(/\*/g, '').trim().slice(0, 16);
+    if (cleaned.length < 2) {
+      if (animalNameErrorEl) {
+        animalNameErrorEl.hidden = false;
+        animalNameErrorEl.textContent = 'Skriv et gyldig, barnevennlig navn (minst 2 tegn)!';
+      }
+      return;
+    }
+    const map = getAnimalNamesMap();
+    map[animalNameContext.animalId] = cleaned;
+    const doneCb = animalNameContext.onDone;
+    closeAnimalNameModal();
+    syncGearAndPet();
+    render();
+    await savePlayer(state.player);
+    if (typeof doneCb === 'function') doneCb(cleaned);
   });
 }
 

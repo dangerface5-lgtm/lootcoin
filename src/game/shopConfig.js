@@ -72,6 +72,17 @@ export const GEAR_ITEMS = [
     speedMultiplier: 1.1,
     description: 'Et kult skateboard med +10 % ekstra fart.',
   },
+  {
+    id: 'horse',
+    name: 'Hest',
+    slot: 'feet',
+    icon: '🐴',
+    priceCoins: 1500,
+    requiredLevel: 30,
+    speedMultiplier: 1.32,
+    isAnimal: true,
+    description: 'En flott ridehest på Nivå 30 som erstatter rulleskøyter og skateboard (+32 % fart)!',
+  },
 ];
 
 export function getGearById(id) {
