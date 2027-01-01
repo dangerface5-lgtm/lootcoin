@@ -15,7 +15,7 @@ import {
 } from './game/escape.js?v=65';
 import { createEscapeWorld3D } from './game/escape3d.js?v=74';
 import { createJungleGame3D } from './game/jungle3d.js?v=74';
-import { createBombermanGame3D } from './game/bomberman3d.js?v=104';
+import { createBombermanGame3D } from './game/bomberman3d.js?v=105';
 import { CASINO_BETS, SLOT_SYMBOLS, flipCasinoCoin, spinSlotMachine } from './game/casino.js';
 import { createFishingController } from './game/fishing.js?v=20';
 import { DECOR_ITEMS, DEFAULT_DECOR, DEFAULT_DECOR_POSITIONS, LT_PRESTIGE_PREVIEW } from './game/decorConfig.js?v=47';
@@ -6562,6 +6562,35 @@ function updateHudLoop() {
   if (shouldPauseWorld !== lastWorldPaused && typeof world.setPaused === 'function') {
     lastWorldPaused = shouldPauseWorld;
     world.setPaused(shouldPauseWorld);
+  }
+  // Ikke bruk CPU på skjult minimap, NPC-søk eller hyppig nettverkssynk mens du spiller Bomberman 2D!
+  if (activeRealm === 'bomber') {
+    if (now - lastPresencePushAt >= 2000) {
+      lastPresencePushAt = now;
+      updateLocalPresence({
+        displayName: state.player.displayName || 'Gjest',
+        x: 44.5,
+        z: 13.5,
+        rotY: 0,
+        zoneId: 'village',
+        isOnProperty: false,
+        plotHostId: null,
+        inMinigame: true,
+        realm: 'bomber',
+        districtId: null,
+        level: state.player.level ?? 1,
+        cabinLevel: getCabin().level,
+        decor: getPropertyDecor(),
+        coins: state.player.coins ?? 0,
+        country: detectRoughCountry(),
+        ageGroup: state.player.ageGroup || 'ukjent',
+        isRegistered: Boolean(getAuthUser()),
+        appearance: state.player.appearance,
+        equipped: getEquipped(),
+      });
+    }
+    requestAnimationFrame(updateHudLoop);
+    return;
   }
   const snapshot = world.getWorldSnapshot();
   const npcStatuses = getNpcStatusMap();

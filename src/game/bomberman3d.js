@@ -24,7 +24,7 @@ const SPAWN_INVULN_SEC = 6.0;                                       // 2s vent +
 const RESPAWN_INVULN_SEC = Math.round(FUSE_SEC * 2 * 100) / 100 + 3; // +3 sek ekstra (~9,50 sek ved respawn!)
 const SHIELD_PICKUP_SEC = Math.round(FUSE_SEC * 3 * 100) / 100 + 3;  // +3 sek ekstra (~12,75 sek fra gullskjold!)
 const RESPAWN_WAIT_SEC = 5.0;                                       // 5 sek ventetid før respawn etter død!
-const SPEED_TABLE = [2.6, 3.5, 4.4, 5.15];                        // Bittelitt raskere start + godt løft per vinge!
+const SPEED_TABLE = [3.05, 3.95, 4.85, 5.55];                       // Kvikkere start + jevn, god stigning per vinge!
 const FLAME_GRACE_BASE = 0.14;                                      // Kort, skarp toleranse i flammen!
 const FLAME_SEC = 0.52;
 
@@ -353,7 +353,12 @@ function createExactAvatar(appearance = {}, equipped = {}, tagText = '', tagColo
     if (obj.isMesh && obj.material) {
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
       mats.forEach((m) => {
-        if (!bodyMats.includes(m)) bodyMats.push(m);
+        if (!bodyMats.includes(m)) {
+          // Sett transparent ÉN gang ved opprettelse så blinking aldri rekompilerer WebGL-shadere!
+          m.transparent = true;
+          m.opacity = 1;
+          bodyMats.push(m);
+        }
       });
     }
   });
@@ -1214,10 +1219,11 @@ export function createBombermanGame3D(container, callbacks = {}) {
     totalBricksClearedAllRounds += initialBrickCount;
     const carryStats = new Map();
     actors.forEach((a) => {
+      // Ny runde = start helt uten oppgraderinger igjen (beholder kun kills!)
       carryStats.set(a.id, {
-        maxBombs: a.maxBombs,
-        range: a.range,
-        speedLevel: a.speedLevel,
+        maxBombs: 1,
+        range: 1,
+        speedLevel: 0,
         kills: a.kills,
       });
     });
@@ -1492,15 +1498,13 @@ export function createBombermanGame3D(container, callbacks = {}) {
           a.avatar.shieldRing.scale.setScalar(sp);
           a.avatar.shieldRing.material.opacity = blinkDim ? 0.35 : 0.88;
         }
-        // Karakteren forblir synlig hele tiden — blinker bare mellom 100 % og 50 % gjennomsiktig!
+        // Karakteren forblir synlig hele tiden — blinker bare mellom 100 % og 50 % gjennomsiktig (ingen shader-hakking!)
         a.avatar.root.visible = true;
         const desiredOp = blinkDim ? 0.5 : 1.0;
         if (a.avatar.lastOp !== desiredOp) {
           a.avatar.lastOp = desiredOp;
           for (const m of a.avatar.bodyMats) {
-            m.transparent = desiredOp < 0.99;
             m.opacity = desiredOp;
-            m.needsUpdate = true;
           }
         }
       } else {
@@ -1510,8 +1514,6 @@ export function createBombermanGame3D(container, callbacks = {}) {
           a.avatar.lastOp = 1.0;
           for (const m of a.avatar.bodyMats) {
             m.opacity = 1.0;
-            m.transparent = false;
-            m.needsUpdate = true;
           }
         }
       }
