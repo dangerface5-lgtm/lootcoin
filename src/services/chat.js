@@ -20,6 +20,8 @@ export async function sendChatMessage({
   zoneId,
   isOnProperty,
   inMinigame,
+  scope = 'public',
+  allowedIds = [],
 }) {
   if (isOnProperty) {
     return {
@@ -48,6 +50,8 @@ export async function sendChatMessage({
     displayName: sanitizeDisplayName(displayName, 'Gjest'),
     text: filtered.text,
     zoneId,
+    scope: scope === 'friends' ? 'friends' : 'public',
+    allowedIds: scope === 'friends' ? Array.from(new Set(allowedIds)) : [],
     sentAt: new Date().toISOString(),
   };
 

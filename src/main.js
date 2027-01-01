@@ -57,7 +57,7 @@ import { createWorld3D } from './game/world3d.js?v=38';
 import { GATES, ISLAND_UNLOCK, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=38';
 import { clearAdminLog, getAdminLog, recordAdminPlayerSeen } from './services/adminLog.js?v=24';
 import { createAudioEngine } from './services/audio.js?v=20';
-import { sendChatMessage, subscribeToChat } from './services/chat.js?v=20';
+import { sendChatMessage, subscribeToChat } from './services/chat.js?v=39';
 import { censorText, sanitizeDisplayName } from './services/moderation.js?v=20';
 import {
   SERVER_REGIONS,
@@ -234,6 +234,16 @@ const playerCountrySelectEl = document.getElementById('player-country-select');
 const mpStatusTextEl = document.getElementById('mp-status-text');
 const onlinePillBtn = document.getElementById('online-pill-btn');
 const onlineCountEl = document.getElementById('online-count');
+const friendsPillBtn = document.getElementById('friends-pill-btn');
+const friendsOnlineCountEl = document.getElementById('friends-online-count');
+const friendsModalEl = document.getElementById('friends-modal');
+const friendsSubtitleEl = document.getElementById('friends-subtitle');
+const closeFriendsBtn = document.getElementById('close-friends-btn');
+const friendsListEl = document.getElementById('friends-list');
+const friendsChatModeBtn = document.getElementById('friends-chat-mode-btn');
+const friendsOpenPlayersBtn = document.getElementById('friends-open-players-btn');
+const chatScopeSelectEl = document.getElementById('chat-scope-select');
+const chatScopeBtn = document.getElementById('chat-scope-btn');
 const playersModalEl = document.getElementById('players-modal');
 const closePlayersBtn = document.getElementById('close-players-btn');
 const playersListEl = document.getElementById('players-list');
@@ -436,6 +446,7 @@ let pendingPetOfferId = null;
 let pendingActivity = 'loot'; // 'loot' eller 'slide'
 let chatOpen = false;
 let playersModalOpen = false;
+let friendsModalOpen = false;
 let inviteModalOpen = false;
 let pendingInvite = null;
 let visitingPlot = null; // { fromPlayerId, fromName, cabinLevel, decor }
@@ -2444,6 +2455,8 @@ function renderGearShop() {
         btn.addEventListener('click', async () => {
           state.player.activePet = isActive ? 'none' : pet.id;
           syncGearAndPet();
+    syncChatScopeUI();
+    updateFriendsBadge();
           renderGearShop();
           await savePlayer(state.player);
         });
@@ -3753,6 +3766,8 @@ function renderCharacterOptions() {
       btn.addEventListener('click', async () => {
         state.player.activePet = pet.id;
         syncGearAndPet();
+    syncChatScopeUI();
+    updateFriendsBadge();
         renderCharacterOptions();
         await savePlayer(state.player);
       });
@@ -3822,6 +3837,8 @@ function closeChat() {
 }
 
 async function submitChat() {
+  const scope = getChatScope();
+  const friendIds = getFriendsList().map((f) => f.playerId);
   const result = await sendChatMessage({
     playerId: sessionPlayerId,
     displayName: state.player.displayName || 'Gjest',
@@ -3829,6 +3846,8 @@ async function submitChat() {
     zoneId: activeRealm === 'loot' ? selectedDistrictId : lastZoneId,
     isOnProperty: activeRealm === 'loot' ? false : isOnProperty,
     inMinigame: activeRealm === 'slide',
+    scope,
+    allowedIds: friendIds,
   });
 
   closeChat();
@@ -3858,12 +3877,13 @@ function renderChatFeed() {
   chatFeedEl.innerHTML = '';
   for (const m of chatHistory) {
     const line = document.createElement('div');
-    line.className = m.isSelf ? 'chat-msg is-self' : 'chat-msg';
-    if (m.expiresAt - now <= 700) {
-      line.classList.add('is-fading');
-    }
+    const classes = ['chat-msg'];
+    if (m.isSelf) classes.push('is-self');
+    if (m.isFriendScope) classes.push('is-friend');
+    if (m.expiresAt - now <= 700) classes.push('is-fading');
+    line.className = classes.join(' ');
     const strong = document.createElement('strong');
-    strong.textContent = `${m.sender}:`;
+    strong.textContent = m.isFriendScope ? `👥 ${m.sender}:` : `${m.sender}:`;
     const span = document.createElement('span');
     span.textContent = ` ${m.text}`;
     line.append(strong, span);
@@ -3871,7 +3891,7 @@ function renderChatFeed() {
   }
 }
 
-function addChatFeedMessage(senderName, text, isSelf = false) {
+function addChatFeedMessage(senderName, text, isSelf = false, isFriendScope = false) {
   if (!chatFeedEl) return;
   const cleanText = String(text || '').trim();
   if (!cleanText) return;
@@ -3880,6 +3900,7 @@ function addChatFeedMessage(senderName, text, isSelf = false) {
     sender: String(senderName || 'Gjest').slice(0, 16),
     text: cleanText,
     isSelf,
+    isFriendScope,
     expiresAt: Date.now() + CHAT_TTL_MS,
   };
   chatHistory.push(entry);
@@ -3950,6 +3971,25 @@ function renderPlayersList() {
     row.appendChild(info);
 
     if (!p.isSelf) {
+      const actions = document.createElement('div');
+      actions.style.display = 'flex';
+      actions.style.gap = '6px';
+      actions.style.flexWrap = 'wrap';
+      actions.style.justifyContent = 'flex-end';
+
+      if (isFriend(p.playerId, safeDisplayName)) {
+        const badge = document.createElement('span');
+        badge.className = 'friend-badge';
+        badge.textContent = '★ Venn';
+        actions.appendChild(badge);
+      } else {
+        const addBtn = document.createElement('button');
+        addBtn.type = 'button';
+        addBtn.textContent = '➕ Venn';
+        addBtn.addEventListener('click', () => addFriend(p.playerId, safeDisplayName));
+        actions.appendChild(addBtn);
+      }
+
       const invBtn = document.createElement('button');
       invBtn.type = 'button';
       invBtn.className = 'secondary-btn';
@@ -3957,11 +3997,187 @@ function renderPlayersList() {
       invBtn.addEventListener('click', () => {
         sendPlotInviteTo(p.playerId, safeDisplayName);
       });
-      row.appendChild(invBtn);
+      actions.appendChild(invBtn);
+      row.appendChild(actions);
     }
 
     playersListEl.appendChild(row);
   }
+}
+
+// --- Venner & chat-modus (Offentlig / Kun venner) ---
+function getFriendsList() {
+  if (!Array.isArray(state.player.friends)) {
+    state.player.friends = [];
+  }
+  return state.player.friends;
+}
+
+function isFriend(playerId, displayName = '') {
+  const list = getFriendsList();
+  return list.some(
+    (f) => f.playerId === playerId || (displayName && f.displayName.toLowerCase() === displayName.toLowerCase())
+  );
+}
+
+function getChatScope() {
+  return state.player.chatScope === 'friends' ? 'friends' : 'public';
+}
+
+async function setChatScope(nextScope) {
+  state.player.chatScope = nextScope === 'friends' ? 'friends' : 'public';
+  syncChatScopeUI();
+  setStatus(
+    state.player.chatScope === 'friends'
+      ? '👥 Chat satt til KUN VENNER.'
+      : '🌍 Chat satt til OFFENTLIG (alle).'
+  );
+  await savePlayer(state.player);
+}
+
+function syncChatScopeUI() {
+  const isFriendsOnly = getChatScope() === 'friends';
+  if (chatScopeBtn) {
+    chatScopeBtn.textContent = isFriendsOnly ? '👥 Venner' : '🌍 Alle';
+    chatScopeBtn.classList.toggle('is-friends', isFriendsOnly);
+  }
+  if (chatScopeSelectEl) {
+    chatScopeSelectEl.value = isFriendsOnly ? 'friends' : 'public';
+  }
+  if (friendsChatModeBtn) {
+    friendsChatModeBtn.textContent = isFriendsOnly ? '👥 Kun venner' : '🌍 Offentlig (alle)';
+    friendsChatModeBtn.classList.toggle('is-active', !isFriendsOnly);
+  }
+}
+
+function getOnlineFriendsCount() {
+  let count = 0;
+  for (const rp of remotePlayersList) {
+    if (isFriend(rp.playerId, rp.displayName)) count += 1;
+  }
+  return count;
+}
+
+function updateFriendsBadge() {
+  const onlineCount = getOnlineFriendsCount();
+  if (friendsOnlineCountEl) {
+    friendsOnlineCountEl.textContent = String(onlineCount);
+  }
+  if (friendsModalOpen) renderFriendsList();
+}
+
+async function addFriend(playerId, displayName) {
+  const cleanName = sanitizeDisplayName(displayName, 'Spiller');
+  if (!playerId || isFriend(playerId, cleanName)) return;
+  getFriendsList().push({
+    playerId,
+    displayName: cleanName,
+    addedAt: new Date().toISOString(),
+  });
+  audio.playSfx('coin');
+  setStatus(`⭐ La til ${cleanName} som venn!`);
+  updateFriendsBadge();
+  if (playersModalOpen) renderPlayersList();
+  await savePlayer(state.player);
+}
+
+async function removeFriend(playerId, displayName) {
+  const list = getFriendsList();
+  state.player.friends = list.filter(
+    (f) => f.playerId !== playerId && (!displayName || f.displayName.toLowerCase() !== displayName.toLowerCase())
+  );
+  audio.playSfx('click');
+  setStatus(`Fjernet ${displayName || 'spilleren'} fra vennelisten.`);
+  updateFriendsBadge();
+  if (playersModalOpen) renderPlayersList();
+  await savePlayer(state.player);
+}
+
+function renderFriendsList() {
+  if (!friendsListEl) return;
+  const list = getFriendsList();
+  const onlineCount = getOnlineFriendsCount();
+  if (friendsSubtitleEl) {
+    friendsSubtitleEl.textContent = `${onlineCount} av ${list.length} venner online nå`;
+  }
+  friendsListEl.innerHTML = '';
+
+  if (list.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'trade-detail';
+    empty.textContent = 'Du har ingen venner i listen ennå. Trykk «Finn & legg til venner» under!';
+    friendsListEl.appendChild(empty);
+    return;
+  }
+
+  for (const f of list) {
+    const liveMatch = remotePlayersList.find(
+      (rp) => rp.playerId === f.playerId || rp.displayName.toLowerCase() === f.displayName.toLowerCase()
+    );
+    const row = document.createElement('div');
+    row.className = 'trade-row';
+
+    const info = document.createElement('div');
+    info.className = 'trade-info';
+    const title = document.createElement('div');
+    title.className = 'trade-title';
+    title.textContent = liveMatch ? `🟢 ${f.displayName}` : `⚪ ${f.displayName}`;
+    const detail = document.createElement('div');
+    detail.className = 'trade-detail';
+    detail.textContent = liveMatch ? describePlayerLocation(liveMatch) : 'Ikke online akkurat nå';
+    info.append(title, detail);
+    row.appendChild(info);
+
+    const actions = document.createElement('div');
+    actions.style.display = 'flex';
+    actions.style.gap = '6px';
+    if (liveMatch) {
+      const invBtn = document.createElement('button');
+      invBtn.type = 'button';
+      invBtn.className = 'secondary-btn';
+      invBtn.textContent = '📨 Inviter';
+      invBtn.addEventListener('click', () => sendPlotInviteTo(liveMatch.playerId, f.displayName));
+      actions.appendChild(invBtn);
+    }
+    const rmBtn = document.createElement('button');
+    rmBtn.type = 'button';
+    rmBtn.className = 'close-btn';
+    rmBtn.textContent = '✕';
+    rmBtn.title = 'Fjern venn';
+    rmBtn.addEventListener('click', () => removeFriend(f.playerId, f.displayName));
+    actions.appendChild(rmBtn);
+    row.appendChild(actions);
+
+    friendsListEl.appendChild(row);
+  }
+}
+
+function openFriendsModal() {
+  if (menuOpen) closeMenuModal();
+  if (questsOpen) closeQuestsModal();
+  if (characterOpen) closeCharacterModal();
+  if (decorOpen) closeDecorModal();
+  if (marketOpen) closeMarket();
+  if (gearShopOpen) closeGearShop();
+  if (casinoOpen) closeCasino();
+  if (arcadeOpen) closeArcade();
+  if (playersModalOpen) closePlayersModal();
+  if (npcOpen) closeNpcModal();
+  if (chatOpen) closeChat();
+
+  friendsModalOpen = true;
+  pressedKeys.clear();
+  updateMovement();
+  syncChatScopeUI();
+  renderFriendsList();
+  friendsModalEl.hidden = false;
+  audio.playSfx('click');
+  focusFirstInModal(friendsModalEl, closeFriendsBtn);
+}
+
+function closeFriendsModal() {
+  friendsModalOpen = false;
+  friendsModalEl.hidden = true;
 }
 
 function sendPlotInviteTo(targetPlayerId = null, targetName = 'alle') {
@@ -4079,7 +4295,12 @@ function closePlayersModal() {
 // Tegn chatboble lokalt, vis i felles chat-hjørne og send videre til andre spillere
 subscribeToChat((message) => {
   world.showChatBubble(message.text, 6);
-  addChatFeedMessage(message.displayName || state.player.displayName || t('guest'), message.text, true);
+  addChatFeedMessage(
+    message.displayName || state.player.displayName || t('guest'),
+    message.text,
+    true,
+    message.scope === 'friends'
+  );
   broadcastChatMessage(message);
 });
 
@@ -4122,13 +4343,19 @@ async function startMultiplayerConnection() {
         displayName: sanitizeDisplayName(p.displayName, 'Spiller'),
       }));
       world.syncRemotePlayers(remotePlayersList);
+      updateFriendsBadge();
       if (playersModalOpen) renderPlayersList();
     },
     onChatMessage: (message) => {
       if (!message || !message.text) return;
       const safeName = sanitizeDisplayName(message.displayName, 'Spiller');
+      const senderIsFriend = isFriend(message.playerId, safeName);
+      // Hvis avsender sendte KUN til venner, vis bare hvis jeg er i vennelisten / har dem som venn!
+      if (message.scope === 'friends' && !senderIsFriend) return;
+      // Hvis jeg selv har valgt «Kun venner»-chat, filtrer bort ikke-venner!
+      if (getChatScope() === 'friends' && !senderIsFriend) return;
       const safeText = censorText(message.text).text;
-      addChatFeedMessage(safeName, safeText, false);
+      addChatFeedMessage(safeName, safeText, false, message.scope === 'friends');
       if (isOnProperty || activeRealm) return;
       world.showRemoteChatBubble(message.playerId, safeText, 6);
     },
@@ -4455,6 +4682,8 @@ async function applyCloudStoreToGame() {
     }
     applySeasonAndHoliday(state.player.seasonOverride || 'auto', true);
     syncGearAndPet();
+    syncChatScopeUI();
+    updateFriendsBadge();
     syncNpcMarkers();
     world.setCabinLevel(getCabin().level, false);
     world.setPropertyDecor(getPropertyDecor());
@@ -4536,6 +4765,8 @@ async function loadGame() {
     }
     applySeasonAndHoliday(state.player.seasonOverride || 'auto', true);
     syncGearAndPet();
+    syncChatScopeUI();
+    updateFriendsBadge();
     syncNpcMarkers();
     world.setCabinLevel(getCabin().level, false);
     world.setPropertyDecor(getPropertyDecor());
@@ -5180,6 +5411,7 @@ function getActiveModalEl() {
   if (slideSummaryOpen) return slideSummaryModalEl;
   if (questNoticeOpen) return questNoticeModalEl;
   if (playersModalOpen) return playersModalEl;
+  if (friendsModalOpen) return friendsModalEl;
   if (casinoOpen) return casinoModalEl;
   if (fishModalOpen) return fishModalEl;
   if (lootSummaryOpen) return lootSummaryModalEl;
@@ -5376,6 +5608,12 @@ window.addEventListener('keydown', (event) => {
   if (event.code === 'Escape' && playersModalOpen) {
     event.preventDefault();
     closePlayersModal();
+    return;
+  }
+
+  if (event.code === 'Escape' && friendsModalOpen) {
+    event.preventDefault();
+    closeFriendsModal();
     return;
   }
 
@@ -6123,6 +6361,52 @@ if (onlinePillBtn) {
     onlinePillBtn.blur();
     if (playersModalOpen) closePlayersModal();
     else openPlayersModal();
+  });
+}
+
+if (friendsPillBtn) {
+  friendsPillBtn.addEventListener('click', () => {
+    friendsPillBtn.blur();
+    if (friendsModalOpen) closeFriendsModal();
+    else openFriendsModal();
+  });
+}
+
+if (closeFriendsBtn) {
+  closeFriendsBtn.addEventListener('click', () => {
+    closeFriendsBtn.blur();
+    closeFriendsModal();
+  });
+}
+
+if (friendsModalEl) {
+  friendsModalEl.addEventListener('click', (event) => {
+    if (event.target === friendsModalEl) closeFriendsModal();
+  });
+}
+
+if (friendsOpenPlayersBtn) {
+  friendsOpenPlayersBtn.addEventListener('click', () => {
+    closeFriendsModal();
+    openPlayersModal();
+  });
+}
+
+if (friendsChatModeBtn) {
+  friendsChatModeBtn.addEventListener('click', () => {
+    setChatScope(getChatScope() === 'friends' ? 'public' : 'friends');
+  });
+}
+
+if (chatScopeBtn) {
+  chatScopeBtn.addEventListener('click', () => {
+    setChatScope(getChatScope() === 'friends' ? 'public' : 'friends');
+  });
+}
+
+if (chatScopeSelectEl) {
+  chatScopeSelectEl.addEventListener('change', () => {
+    setChatScope(chatScopeSelectEl.value);
   });
 }
 

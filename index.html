@@ -9,7 +9,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./assets/images/icon.svg" type="image/svg+xml" />
     <title>LootCoin</title>
-    <link rel="stylesheet" href="./src/styles.css?v=38" />
+    <link rel="stylesheet" href="./src/styles.css?v=39" />
   </head>
   <body>
     <div class="game-shell">
@@ -53,6 +53,10 @@
           <button id="online-pill-btn" type="button" class="resource-item online-pill-wrap online-pill-btn" title="Spillere online">
             <span class="online-dot" aria-hidden="true"></span>
             <strong id="online-count">1</strong>
+          </button>
+          <button id="friends-pill-btn" type="button" class="resource-item online-pill-wrap friends-pill-btn" title="Venner online">
+            <span aria-hidden="true">👥</span>
+            <strong id="friends-online-count">0</strong>
           </button>
         </div>
 
@@ -110,6 +114,27 @@
           <div class="menu-actions pet-modal-actions">
             <button id="invite-decline-btn" type="button" class="close-btn">Ikke nå</button>
             <button id="invite-accept-btn" type="button">Bli med &amp; se huset!</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Venner-vindu (se venner online/offline, chat-valg, inviter eller fjern!) -->
+      <div id="friends-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="friends-title" hidden>
+        <div class="market-dialog menu-dialog">
+          <div class="market-header">
+            <div>
+              <h2 id="friends-title">👥 Mine venner</h2>
+              <p id="friends-subtitle" class="market-subtitle">0 venner online nå</p>
+            </div>
+            <button id="close-friends-btn" type="button" class="close-btn" data-i18n="close">Lukk</button>
+          </div>
+          <div class="setting-row" style="margin-bottom: 10px;">
+            <span>Chat-synlighet</span>
+            <button id="friends-chat-mode-btn" type="button" class="choice-btn is-active">🌍 Offentlig (alle)</button>
+          </div>
+          <div id="friends-list" class="market-trades"></div>
+          <div class="menu-actions" style="margin-top: 12px;">
+            <button id="friends-open-players-btn" type="button" class="secondary-btn">🟢 Finn &amp; legg til venner</button>
           </div>
         </div>
       </div>
@@ -280,6 +305,14 @@
             </label>
 
             <div id="mp-status-text" class="trade-detail" style="font-size: 0.78rem;"></div>
+
+            <label class="setting-row" for="chat-scope-select">
+              <span>Chat-modus</span>
+              <select id="chat-scope-select" class="lang-select">
+                <option value="public">🌍 Offentlig (alle)</option>
+                <option value="friends">👥 Kun venner</option>
+              </select>
+            </label>
 
             <label class="setting-row" for="music-toggle">
               <span data-i18n="musicLabel">Eventyr- og actionmusikk</span>
@@ -508,6 +541,7 @@
 
       <!-- Chat-felt (vises når du trykker Enter i offentlig område) -->
       <form id="chat-bar" class="hud-card chat-bar" hidden>
+        <button id="chat-scope-btn" type="button" class="chat-scope-btn" title="Bytt mellom offentlig chat og kun venner">🌍 Alle</button>
         <input
           id="chat-input"
           type="text"
@@ -765,6 +799,6 @@
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=38"></script>
+    <script type="module" src="./src/main.js?v=39"></script>
   </body>
 </html>
