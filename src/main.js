@@ -2463,7 +2463,7 @@ function appendGearItemRow(item, coins, playerLevel, equipped) {
         isRequired: !getAnimalName(item.id),
         onDone: () => {
           syncGearAndPet();
-          renderGearShop();
+          openGearShop(mallView);
         },
       });
     });
@@ -2714,7 +2714,7 @@ function renderGearShop() {
             isRequired: !getAnimalName(pet.id),
             onDone: () => {
               syncGearAndPet();
-              renderGearShop();
+              openGearShop('pets');
             },
           });
         });
@@ -4937,6 +4937,57 @@ function renderCharacterOptions() {
     petRow.appendChild(btn);
   }
   petGroup.append(petTitle, petRow);
+
+  // Egen «Mine dyr»-oversikt i Karakter hvor du kan endre navn på katt, hund og hest når som helst!
+  const ownedAnimals = [];
+  for (const pet of PETS) {
+    if (pet.id !== 'none' && ownsPet(pet.id)) {
+      ownedAnimals.push({ id: pet.id, icon: pet.icon, speciesLabel: t(`pet_${pet.id}`) });
+    }
+  }
+  if (typeof ownsGear === 'function' && ownsGear('horse')) {
+    ownedAnimals.push({ id: 'horse', icon: '🐴', speciesLabel: 'Ridehest' });
+  }
+  if (ownedAnimals.length > 0) {
+    const myAnimalsWrap = document.createElement('div');
+    myAnimalsWrap.className = 'option-group';
+    myAnimalsWrap.style.marginTop = '8px';
+    const myAnimalsLabel = document.createElement('div');
+    myAnimalsLabel.className = 'option-label';
+    myAnimalsLabel.textContent = '🐾 Mine dyr (endre navn)';
+    myAnimalsWrap.appendChild(myAnimalsLabel);
+
+    for (const animal of ownedAnimals) {
+      const row = document.createElement('div');
+      row.className = 'trade-row';
+      row.style.marginBottom = '6px';
+      const info = document.createElement('div');
+      info.className = 'trade-info';
+      const title = document.createElement('div');
+      title.className = 'trade-title';
+      title.textContent = `${animal.icon} ${formatAnimalLabel(animal.id, animal.speciesLabel)}`;
+      info.appendChild(title);
+      const renameBtn = document.createElement('button');
+      renameBtn.type = 'button';
+      renameBtn.className = 'secondary-btn';
+      renameBtn.textContent = '✏️ Endre navn';
+      renameBtn.addEventListener('click', () => {
+        openAnimalNameModal({
+          animalId: animal.id,
+          icon: animal.icon,
+          speciesLabel: animal.speciesLabel,
+          isRequired: !getAnimalName(animal.id),
+          onDone: () => {
+            syncGearAndPet();
+            openCharacterModal();
+          },
+        });
+      });
+      row.append(info, renameBtn);
+      myAnimalsWrap.appendChild(row);
+    }
+    petGroup.appendChild(myAnimalsWrap);
+  }
 
   // Vis metthet-linje når spilleren har et aktivt kjæledyr
   const activePet = getCurrentActivePet();
@@ -9153,7 +9204,8 @@ if (animalNameFormEl) {
     event.preventDefault();
     if (!animalNameContext) return;
     const raw = String(animalNameInputEl?.value || '').trim();
-    const cleaned = censorText(raw).replace(/\*/g, '').trim().slice(0, 16);
+    const filtered = censorText(raw);
+    const cleaned = String(filtered?.text ?? raw).replace(/\*/g, '').trim().slice(0, 16);
     if (cleaned.length < 2) {
       if (animalNameErrorEl) {
         animalNameErrorEl.hidden = false;
@@ -9163,11 +9215,13 @@ if (animalNameFormEl) {
     }
     const map = getAnimalNamesMap();
     map[animalNameContext.animalId] = cleaned;
+    const savedIcon = animalNameContext.icon;
     const doneCb = animalNameContext.onDone;
     closeAnimalNameModal();
     syncGearAndPet();
     render();
     await savePlayer(state.player);
+    setStatus(`${savedIcon} Navn lagret: «${cleaned}»!`);
     if (typeof doneCb === 'function') doneCb(cleaned);
   });
 }
