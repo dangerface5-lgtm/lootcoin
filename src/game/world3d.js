@@ -3732,12 +3732,14 @@ export function createWorld3D(container) {
     remoteAvatars.delete(playerId);
   }
 
-  function syncRemotePlayers(list = []) {
+  function syncRemotePlayers(list = [], localPlotHostId = null) {
     const visibleIds = new Set();
     for (const p of list) {
       if (!p || !p.playerId) continue;
-      // Privat tomt og minigames vises ikke i det offentlige byrommet
-      if (p.isOnProperty || p.inMinigame) continue;
+      if (p.inMinigame) continue;
+      // Spillere på en privat tomt vises BARE for verten og andre som besøker samme tomt!
+      const samePlot = Boolean(p.plotHostId && localPlotHostId && p.plotHostId === localPlotHostId);
+      if (p.isOnProperty && !samePlot) continue;
       visibleIds.add(p.playerId);
 
       const a = p.appearance || {};
@@ -3756,10 +3758,10 @@ export function createWorld3D(container) {
         avatar.root.position.set(p.x ?? 0, 0, p.z ?? 2.2);
         avatar.root.rotation.y = p.rotY ?? 0;
 
-        const nameSprite = createLabelSprite(labelText, '#0e7490');
+        const nameSprite = createLabelSprite(labelText, samePlot ? '#0f766e' : '#0e7490');
         nameSprite.scale.set(2.3, 0.62, 1);
         nameSprite.position.set(0, 2.38, 0);
-        nameSprite.visible = false;
+        nameSprite.visible = samePlot;
         avatar.root.add(nameSprite);
 
         overworldGroup.add(avatar.root);
@@ -3768,6 +3770,7 @@ export function createWorld3D(container) {
           nameSprite,
           labelText,
           appKey,
+          onSamePlot: samePlot,
           targetX: p.x ?? 0,
           targetZ: p.z ?? 2.2,
           targetRotY: p.rotY ?? 0,
@@ -3776,6 +3779,8 @@ export function createWorld3D(container) {
         };
         remoteAvatars.set(p.playerId, entry);
       } else {
+        entry.onSamePlot = samePlot;
+        if (samePlot) entry.nameSprite.visible = true;
         entry.targetX = p.x ?? entry.targetX;
         entry.targetZ = p.z ?? entry.targetZ;
         entry.targetRotY = p.rotY ?? entry.targetRotY;
@@ -4499,7 +4504,7 @@ export function createWorld3D(container) {
           entry.avatar.root.position.x - player.root.position.x,
           entry.avatar.root.position.z - player.root.position.z
         );
-        const showNick = !activeRealm && distToMe <= NAME_PROXIMITY_DIST;
+        const showNick = !activeRealm && (entry.onSamePlot || distToMe <= NAME_PROXIMITY_DIST);
         entry.nameSprite.visible = showNick;
         if (showNick) anyRemoteNearby = true;
 

@@ -195,6 +195,20 @@ body {
   color: #ffe066;
 }
 
+.chat-msg.is-plot {
+  background: rgba(15, 118, 110, 0.88);
+  border: 1px solid rgba(94, 234, 212, 0.65);
+}
+
+.chat-msg.is-plot strong {
+  color: #99f6e4;
+}
+
+.chat-scope-btn.is-plot {
+  background: #0f766e !important;
+  color: #ffffff !important;
+}
+
 @media (max-width: 640px) {
   .chat-feed {
     left: 6px;

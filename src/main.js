@@ -54,7 +54,7 @@ import {
   getUpgradeButtonLabel,
   getUpgradeCost,
 } from './game/state.js?v=23';
-import { createWorld3D } from './game/world3d.js?v=47';
+import { createWorld3D } from './game/world3d.js?v=50';
 import { CANNON_PORTAL, GATES, ISLAND_UNLOCK, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, TOWN_HALL_SPOT, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=47';
 import {
   MIN_PROPOSAL_LEVEL,
@@ -72,7 +72,7 @@ import {
 } from './services/proposals.js?v=44';
 import { clearAdminLog, getAdminLog, recordAdminPlayerSeen } from './services/adminLog.js?v=24';
 import { createAudioEngine } from './services/audio.js?v=20';
-import { sendChatMessage, subscribeToChat } from './services/chat.js?v=39';
+import { sendChatMessage, subscribeToChat } from './services/chat.js?v=50';
 import { censorText, sanitizeDisplayName } from './services/moderation.js?v=20';
 import {
   SERVER_REGIONS,
@@ -83,7 +83,7 @@ import {
   connectMultiplayer,
   getMultiplayerInfo,
   updateLocalPresence,
-} from './services/multiplayer.js?v=44';
+} from './services/multiplayer.js?v=50';
 import {
   getLanguagePreference,
   setLanguagePreference,
@@ -4902,10 +4902,6 @@ function renderCharacterOptions() {
 }
 
 function openChat() {
-  if (isOnProperty && !activeRealm) {
-    setStatus('Du er på din egen tomt – gå ut i det offentlige rommet for å chatte.');
-    return;
-  }
   if (activeRealm && activeRealm !== 'loot') {
     setStatus('Chatten er bare åpen i byen og under looting.');
     return;
@@ -4930,6 +4926,8 @@ function closeChat() {
 async function submitChat() {
   const scope = getChatScope();
   const friendIds = getFriendsList().map((f) => f.playerId);
+  const myPlotHostId = getMyPlotHostId();
+  const effectiveScope = scope === 'plot' && myPlotHostId ? 'plot' : scope === 'friends' ? 'friends' : 'public';
   const result = await sendChatMessage({
     playerId: sessionPlayerId,
     displayName: state.player.displayName || 'Gjest',
@@ -4937,7 +4935,8 @@ async function submitChat() {
     zoneId: activeRealm === 'loot' ? selectedDistrictId : lastZoneId,
     isOnProperty: activeRealm === 'loot' ? false : isOnProperty,
     inMinigame: activeRealm === 'slide',
-    scope,
+    scope: effectiveScope,
+    plotHostId: myPlotHostId,
     allowedIds: friendIds,
   });
 
@@ -4970,11 +4969,13 @@ function renderChatFeed() {
     const line = document.createElement('div');
     const classes = ['chat-msg'];
     if (m.isSelf) classes.push('is-self');
-    if (m.isFriendScope) classes.push('is-friend');
+    if (m.scope === 'friends' || m.isFriendScope) classes.push('is-friend');
+    if (m.scope === 'plot') classes.push('is-plot');
     if (m.expiresAt - now <= 700) classes.push('is-fading');
     line.className = classes.join(' ');
     const strong = document.createElement('strong');
-    strong.textContent = m.isFriendScope ? `👥 ${m.sender}:` : `${m.sender}:`;
+    const prefix = m.scope === 'plot' ? '🏠 ' : (m.scope === 'friends' || m.isFriendScope) ? '👥 ' : '';
+    strong.textContent = `${prefix}${m.sender}:`;
     const span = document.createElement('span');
     span.textContent = ` ${m.text}`;
     line.append(strong, span);
@@ -4982,16 +4983,18 @@ function renderChatFeed() {
   }
 }
 
-function addChatFeedMessage(senderName, text, isSelf = false, isFriendScope = false) {
+function addChatFeedMessage(senderName, text, isSelf = false, scopeOrFriend = false) {
   if (!chatFeedEl) return;
   const cleanText = String(text || '').trim();
   if (!cleanText) return;
+  const scope = scopeOrFriend === 'plot' ? 'plot' : scopeOrFriend === 'friends' || scopeOrFriend === true ? 'friends' : 'public';
   const entry = {
     id: `${Date.now()}-${Math.random()}`,
     sender: String(senderName || 'Gjest').slice(0, 16),
     text: cleanText,
     isSelf,
-    isFriendScope,
+    isFriendScope: scope === 'friends',
+    scope,
     expiresAt: Date.now() + CHAT_TTL_MS,
   };
   chatHistory.push(entry);
@@ -5120,33 +5123,73 @@ function isFriend(playerId, displayName = '') {
   );
 }
 
+function getMyPlotHostId() {
+  if (visitingPlot) return visitingPlot.fromPlayerId;
+  if (isOnProperty) return sessionPlayerId;
+  return null;
+}
+
+function getPlotVisitorsCount() {
+  const hostId = getMyPlotHostId();
+  if (!hostId) return 0;
+  return remotePlayersList.filter((rp) => rp.plotHostId && rp.plotHostId === hostId).length;
+}
+
 function getChatScope() {
-  return state.player.chatScope === 'friends' ? 'friends' : 'public';
+  if (state.player.chatScope === 'plot') return 'plot';
+  if (state.player.chatScope === 'friends') return 'friends';
+  return 'public';
 }
 
 async function setChatScope(nextScope) {
-  state.player.chatScope = nextScope === 'friends' ? 'friends' : 'public';
+  state.player.chatScope = nextScope === 'plot' ? 'plot' : nextScope === 'friends' ? 'friends' : 'public';
   syncChatScopeUI();
   setStatus(
-    state.player.chatScope === 'friends'
-      ? '👥 Chat satt til KUN VENNER.'
-      : '🌍 Chat satt til OFFENTLIG (alle).'
+    state.player.chatScope === 'plot'
+      ? '🏠 Privat tomt-chat! Bare du og besøkende på tomten ser meldingene.'
+      : state.player.chatScope === 'friends'
+        ? '👥 Chat satt til KUN VENNER.'
+        : '🌍 Chat satt til OFFENTLIG (alle).'
   );
   await savePlayer(state.player);
 }
 
 function syncChatScopeUI() {
-  const isFriendsOnly = getChatScope() === 'friends';
+  const scope = getChatScope();
+  const isPlot = scope === 'plot';
+  const isFriendsOnly = scope === 'friends';
   if (chatScopeBtn) {
-    chatScopeBtn.textContent = isFriendsOnly ? '👥 Venner' : '🌍 Alle';
+    chatScopeBtn.textContent = isPlot ? '🏠 Tomt' : isFriendsOnly ? '👥 Venner' : '🌍 Alle';
     chatScopeBtn.classList.toggle('is-friends', isFriendsOnly);
+    chatScopeBtn.classList.toggle('is-plot', isPlot);
   }
   if (chatScopeSelectEl) {
-    chatScopeSelectEl.value = isFriendsOnly ? 'friends' : 'public';
+    chatScopeSelectEl.value = scope;
   }
   if (friendsChatModeBtn) {
-    friendsChatModeBtn.textContent = isFriendsOnly ? '👥 Kun venner' : '🌍 Offentlig (alle)';
-    friendsChatModeBtn.classList.toggle('is-active', !isFriendsOnly);
+    friendsChatModeBtn.textContent = isPlot
+      ? '🏠 Privat tomt-chat'
+      : isFriendsOnly
+        ? '👥 Kun venner'
+        : '🌍 Offentlig (alle)';
+    friendsChatModeBtn.classList.toggle('is-active', scope === 'public');
+  }
+}
+
+function updatePlotPresenceBanner() {
+  if (!visitBannerEl || !visitBannerTextEl) return;
+  if (visitingPlot) {
+    const others = getPlotVisitorsCount();
+    visitBannerTextEl.textContent = `🏠 Besøker ${visitingPlot.fromName}s tomt (lvl ${visitingPlot.cabinLevel}) · ${others > 0 ? `${others} der · ` : ''}💬 Privat chat`;
+    visitBannerEl.hidden = false;
+    if (visitHomeBtn) visitHomeBtn.hidden = false;
+  } else if (isOnProperty && getPlotVisitorsCount() > 0) {
+    const count = getPlotVisitorsCount();
+    visitBannerTextEl.textContent = `🏠 ${count} besøkende på tomten din · 💬 Privat tomt-chat aktiv`;
+    visitBannerEl.hidden = false;
+    if (visitHomeBtn) visitHomeBtn.hidden = true;
+  } else {
+    visitBannerEl.hidden = true;
   }
 }
 
@@ -5299,11 +5342,15 @@ function sendPlotInviteTo(targetPlayerId = null, targetName = 'alle') {
     decor: myDecor,
     decorPositions: getPropertyDecorPositions(),
   });
+  // Bytt automatisk til privat tomt-chat når du inviterer noen til tomten din!
+  state.player.chatScope = 'plot';
+  syncChatScopeUI();
+  savePlayer(state.player);
   audio.playSfx('coin');
   setStatus(
     targetPlayerId
-      ? `📨 Inviterte ${targetName} til huset ditt (Nivå ${myCabinLevel})!`
-      : `📨 Inviterte alle online til huset ditt (Nivå ${myCabinLevel})!`
+      ? `📨 Inviterte ${targetName} til huset ditt (lvl ${myCabinLevel})! Privat tomt-chat er nå aktiv.`
+      : `📨 Inviterte alle online til huset ditt (lvl ${myCabinLevel})! Privat tomt-chat er nå aktiv.`
   );
 }
 
@@ -5341,6 +5388,7 @@ function startVisitingPlot(invite) {
     fromName: sanitizeDisplayName(invite.fromName, 'Spiller'),
     cabinLevel: Math.max(1, Number(invite.cabinLevel || 1)),
     decor: Array.isArray(invite.decor) ? invite.decor : [],
+    decorPositions: invite.decorPositions && typeof invite.decorPositions === 'object' ? invite.decorPositions : {},
   };
   world.setCabinLevel(visitingPlot.cabinLevel, false);
   world.setPropertyDecor(visitingPlot.decor, visitingPlot.decorPositions || {});
@@ -5350,11 +5398,12 @@ function startVisitingPlot(invite) {
   if (typeof world.teleportPlayer === 'function') {
     world.teleportPlayer(0, -1.6);
   }
-  if (visitBannerEl && visitBannerTextEl) {
-    visitBannerTextEl.textContent = `🏠 Besøker ${visitingPlot.fromName}s tomt (${getTranslatedBuildingName(visitingPlot.cabinLevel)} · Nivå ${visitingPlot.cabinLevel})`;
-    visitBannerEl.hidden = false;
-  }
-  setStatus(`🏠 Du besøker nå ${visitingPlot.fromName} sin eiendom!`);
+  // Slå på privat tomt-chat automatisk når du besøker en venns tomt!
+  state.player.chatScope = 'plot';
+  syncChatScopeUI();
+  world.syncRemotePlayers(remotePlayersList, getMyPlotHostId());
+  updatePlotPresenceBanner();
+  setStatus(`🏠 Du besøker nå ${visitingPlot.fromName} sin eiendom! 💬 Privat tomt-chat aktiv!`);
   audio.playSfx('upgrade');
   render();
 }
@@ -5362,6 +5411,10 @@ function startVisitingPlot(invite) {
 function stopVisitingPlot() {
   if (!visitingPlot) return;
   visitingPlot = null;
+  if (state.player.chatScope === 'plot') {
+    state.player.chatScope = 'public';
+    syncChatScopeUI();
+  }
   world.setCabinLevel(getCabin().level, false);
   world.setPropertyDecor(getPropertyDecor(), getPropertyDecorPositions());
   if (typeof world.setPlotLabel === 'function') {
@@ -5370,7 +5423,8 @@ function stopVisitingPlot() {
   if (typeof world.teleportPlayer === 'function') {
     world.teleportPlayer(0, 2.2);
   }
-  if (visitBannerEl) visitBannerEl.hidden = true;
+  world.syncRemotePlayers(remotePlayersList, getMyPlotHostId());
+  updatePlotPresenceBanner();
   setStatus('🏠 Tilbake på din egen eiendom!');
   audio.playSfx('click');
   render();
@@ -5408,7 +5462,7 @@ subscribeToChat((message) => {
     message.displayName || state.player.displayName || t('guest'),
     message.text,
     true,
-    message.scope === 'friends'
+    message.scope
   );
   broadcastChatMessage(message);
 });
@@ -5451,7 +5505,8 @@ async function startMultiplayerConnection() {
         ...p,
         displayName: sanitizeDisplayName(p.displayName, 'Spiller'),
       }));
-      world.syncRemotePlayers(remotePlayersList);
+      world.syncRemotePlayers(remotePlayersList, getMyPlotHostId());
+      updatePlotPresenceBanner();
       updateFriendsBadge();
       if (playersModalOpen) renderPlayersList();
     },
@@ -5459,13 +5514,25 @@ async function startMultiplayerConnection() {
       if (!message || !message.text) return;
       const safeName = sanitizeDisplayName(message.displayName, 'Spiller');
       const senderIsFriend = isFriend(message.playerId, safeName);
-      // Hvis avsender sendte KUN til venner, vis bare hvis jeg er i vennelisten / har dem som venn!
-      if (message.scope === 'friends' && !senderIsFriend) return;
-      // Hvis jeg selv har valgt «Kun venner»-chat, filtrer bort ikke-venner!
-      if (getChatScope() === 'friends' && !senderIsFriend) return;
+      const myPlotHostId = getMyPlotHostId();
+
+      // Privat tomt-chat: vis BARE til verten og besøkende på nøyaktig samme tomt!
+      if (message.scope === 'plot') {
+        if (!myPlotHostId || message.plotHostId !== myPlotHostId) return;
+      } else {
+        // Hvis avsender sendte KUN til venner, vis bare hvis vi er venner!
+        if (message.scope === 'friends' && !senderIsFriend) return;
+        // Hvis jeg selv har valgt «Kun venner»-chat, filtrer bort ikke-venner!
+        if (getChatScope() === 'friends' && !senderIsFriend) return;
+        // Hvis jeg står i privat tomt-chat, skjul offentlig støy fra byen!
+        if (getChatScope() === 'plot' && myPlotHostId) return;
+      }
+
       const safeText = censorText(message.text).text;
-      addChatFeedMessage(safeName, safeText, false, message.scope === 'friends');
-      if (isOnProperty || activeRealm) return;
+      addChatFeedMessage(safeName, safeText, false, message.scope);
+      if (activeRealm) return;
+      const senderOnSamePlot = Boolean(myPlotHostId && message.scope === 'plot' && message.plotHostId === myPlotHostId);
+      if (isOnProperty && !senderOnSamePlot) return;
       world.showRemoteChatBubble(message.playerId, safeText, 6);
     },
     onPlotInvite: (invite) => {
@@ -6255,7 +6322,8 @@ function updateHudLoop() {
     z: snapshot.playerZ,
     rotY: snapshot.playerRotY || 0,
     zoneId: snapshot.zone.id,
-    isOnProperty: snapshot.isOnProperty,
+    isOnProperty: snapshot.isOnProperty || Boolean(visitingPlot),
+    plotHostId: getMyPlotHostId(),
     inMinigame: Boolean(activeRealm),
     realm: activeRealm,
     districtId: activeRealm === 'loot' ? selectedDistrictId : null,
@@ -6327,8 +6395,9 @@ function updateHudLoop() {
     fishing.cancel();
   }
 
-  if (isOnProperty && chatOpen) {
-    closeChat();
+  if (propertyChanged) {
+    world.syncRemotePlayers(remotePlayersList, getMyPlotHostId());
+    updatePlotPresenceBanner();
   }
 
 
@@ -7821,7 +7890,9 @@ if (friendsChatModeBtn) {
 
 if (chatScopeBtn) {
   chatScopeBtn.addEventListener('click', () => {
-    setChatScope(getChatScope() === 'friends' ? 'public' : 'friends');
+    const cur = getChatScope();
+    const next = cur === 'public' ? 'friends' : cur === 'friends' ? 'plot' : 'public';
+    setChatScope(next);
   });
 }
 

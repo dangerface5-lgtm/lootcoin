@@ -17,7 +17,7 @@ Endringer her lagres i skyen uten at du trenger PC.
 - [x] **Administrator-panel** (Meny → Admin: online spillere, historikk, klokkeslett, søk, JSON-eksport + `admin_player_logs` skisse for server/IP senere)
 - [x] **Fiskeplass (`F`)** med hoppende 3D-fisk, vannringer og sjelden **1-av-50 bonus**
 - [x] **Kjæledyr & ridehest**: 🐈 **Katt** (nivå 10, 200 mynter – selv-loot rolig), 🐕 **Hund** (nivå 20, 450 mynter – rask selv-loot + kister/oppdragsting!) og **🐴 Hest** (nivå 30, 1500 mynter, +32 % fart – erstatter rulleskøyter & skateboard!). **Alle dyr får eget navn!**
-- [x] **Boligoppgradering**: `Telt` → `Hytte` → `Hus` → `Herregård` → `Slott` + **ekstra frodig 3D-blomsterbed** + **flytt alle gjenstander fritt rundt på tomten!**
+- [x] **Boligoppgradering**: `Telt` → `Hytte` → `Hus` → `Herregård` → `Slott` + **ekstra frodig 3D-blomsterbed** + **flytt alle gjenstander fritt rundt på tomten!** + **inviter venner som synes i 3D på tomten & privat tomt-chat (`🏠 Tomt`)!**
 - [x] **3D-vannsklie** (bonusrunde med sveip på mobil og turbo/kombo)
 - [x] **Mobilversjon** med flytende 360° touch-joystick, `Handl`-knapp, `Chat`-knapp og app-ikon
 

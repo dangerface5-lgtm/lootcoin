@@ -21,19 +21,13 @@ export async function sendChatMessage({
   isOnProperty,
   inMinigame,
   scope = 'public',
+  plotHostId = null,
   allowedIds = [],
 }) {
-  if (isOnProperty) {
-    return {
-      ok: false,
-      reason: 'Du er på din egen tomt – gå ut i det offentlige rommet for å chatte.',
-    };
-  }
-
   if (inMinigame) {
     return {
       ok: false,
-      reason: 'Chatten er bare åpen i byen og under looting.',
+      reason: 'Chatten er bare åpen i byen, på tomten og under looting.',
     };
   }
 
@@ -43,6 +37,7 @@ export async function sendChatMessage({
   }
 
   const filtered = censorText(rawText);
+  const cleanScope = scope === 'plot' ? 'plot' : scope === 'friends' ? 'friends' : 'public';
 
   const message = {
     id: `local-${Date.now()}`,
@@ -50,8 +45,10 @@ export async function sendChatMessage({
     displayName: sanitizeDisplayName(displayName, 'Gjest'),
     text: filtered.text,
     zoneId,
-    scope: scope === 'friends' ? 'friends' : 'public',
-    allowedIds: scope === 'friends' ? Array.from(new Set(allowedIds)) : [],
+    isOnProperty: Boolean(isOnProperty),
+    scope: cleanScope,
+    plotHostId: cleanScope === 'plot' ? (plotHostId || null) : null,
+    allowedIds: cleanScope === 'friends' ? Array.from(new Set(allowedIds)) : [],
     sentAt: new Date().toISOString(),
   };
 

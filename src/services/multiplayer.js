@@ -152,6 +152,7 @@ function hasMeaningfulChange(prev, next) {
   if (Math.abs((next.z || 0) - (prev.z || 0)) > 0.08) return true;
   if (Math.abs((next.rotY || 0) - (prev.rotY || 0)) > 0.14) return true;
   if (next.isOnProperty !== prev.isOnProperty) return true;
+  if (next.plotHostId !== prev.plotHostId) return true;
   if (next.inMinigame !== prev.inMinigame) return true;
   if (next.realm !== prev.realm) return true;
   if (next.districtId !== prev.districtId) return true;
