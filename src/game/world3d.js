@@ -1676,14 +1676,32 @@ export function createWorld3D(container) {
   sunLight.shadow.camera.bottom = -34;
   scene.add(sunLight);
 
-  // Vannflate rundt hele øya
+  // Vannflate rundt hele øya (tydelig blått hav mellom byen og Gulløya!)
   const water = new THREE.Mesh(
-    new THREE.PlaneGeometry(290, 220),
-    createSoftMaterial(0x63b2d9, 0.35, 0.08)
+    new THREE.PlaneGeometry(310, 240),
+    createSoftMaterial(0x0ea5e9, 0.24, 0.14)
   );
   water.rotation.x = -Math.PI / 2;
-  water.position.set(18, -0.9, 0);
+  water.position.set(22, -0.46, 0);
   overworldGroup.add(water);
+
+  // Levende hvite bølgelinjer i ferjesundet mellom Landsbyen og Gulløya (x ≈ 66..78)!
+  const straitWaves = [];
+  const waveMat = new THREE.MeshBasicMaterial({
+    color: 0xe0f2fe,
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+  });
+  for (let i = 0; i < 16; i += 1) {
+    const w = new THREE.Mesh(new THREE.PlaneGeometry(1.4 + (i % 3) * 0.7, 0.22), waveMat);
+    w.rotation.x = -Math.PI / 2;
+    const wx = 67.2 + (i % 4) * 3.1;
+    const wz = -14 + Math.floor(i / 4) * 8.5 + (i % 2) * 2.2;
+    w.position.set(wx, -0.41, wz);
+    overworldGroup.add(w);
+    straitWaves.push({ mesh: w, baseX: wx, baseZ: wz, phase: i * 0.9 });
+  }
 
   // Hjelper for å bygge organiske, buede øyer og kystlinjer (ingen skarpe firkanter!)
   function createOrganicPlate(cx, cz, rx, rz, wobbleSeed, thickness, topY, color, roughness = 0.92, lobes = 3, amp = 0.14) {
@@ -1721,12 +1739,12 @@ export function createWorld3D(container) {
     return mesh;
   }
 
-  // Organiske landmasser med myke kystlinjer, sandbrem og jordklipper (dekker hele gåbart område!)
+  // Organiske landmasser med myke kystlinjer, sandbrem og tydelig ÅPENT HAV mellom byen og Gulløya!
   const zoneLandConfigs = {
     home: { cx: 0, cz: -0.9, rx: 13.8, rz: 14.2, seed: 0.8, lobes: 3, amp: 0.08, top: 0x78be5d, sand: 0xe6d29f },
-    village: { cx: 38, cz: 1.0, rx: 32.8, rz: 26.2, seed: 1.9, lobes: 4, amp: 0.08, top: 0x91c46d, sand: 0xe2ce9a },
+    village: { cx: 36.2, cz: 1.0, rx: 27.6, rz: 25.8, seed: 1.9, lobes: 4, amp: 0.04, top: 0x91c46d, sand: 0xe2ce9a },
     forest: { cx: -19.2, cz: 0.5, rx: 11.4, rz: 12.4, seed: 3.1, lobes: 3, amp: 0.11, top: 0x529963, sand: 0xbda87c },
-    island: { cx: 94.0, cz: 0, rx: 19.2, rz: 14.8, seed: 2.3, lobes: 4, amp: 0.11, top: 0xf4d58d, sand: 0xecd086 },
+    island: { cx: 94.8, cz: 0, rx: 14.8, rz: 13.8, seed: 2.3, lobes: 4, amp: 0.05, top: 0xf4d58d, sand: 0xecd086 },
   };
 
   // Lagrer material-referanser til fastlandet så årstider (snø på vinteren!) kan byttes live.
@@ -1801,8 +1819,8 @@ export function createWorld3D(container) {
 
     // Myk sand-/strandkant litt utenfor gresset
     if (zone.id === 'island') {
-      // Turkis lagune rundt Gulløya
-      overworldGroup.add(createOrganicPlate(cfg.cx, cfg.cz, cfg.rx + 4.4, cfg.rz + 3.8, cfg.seed, 0.16, -0.56, 0x36c7d9, 0.28, cfg.lobes, 0.13));
+      // Turkis lagune rundt Gulløya (litt over dyphavet for vakker overgang!)
+      overworldGroup.add(createOrganicPlate(cfg.cx, cfg.cz, cfg.rx + 3.2, cfg.rz + 2.8, cfg.seed, 0.08, -0.36, 0x22d3ee, 0.25, cfg.lobes, 0.07));
     }
     const sandPlate = createOrganicPlate(cfg.cx, cfg.cz, cfg.rx + 1.25, cfg.rz + 1.15, cfg.seed + 0.25, 0.85, -0.22, cfg.sand, 0.94, cfg.lobes, cfg.amp);
     overworldGroup.add(sandPlate);
@@ -2852,8 +2870,8 @@ export function createWorld3D(container) {
     return { group: pg, ring };
   };
 
-  const ferryMainland = createFerryPier(64.2, 2.0, '⛴️ Ferje · Gulløya', '#0284c7');
-  const ferryIsland = createFerryPier(78.4, 2.0, '⛴️ Ferje · Fastland', '#0284c7');
+  const ferryMainland = createFerryPier(65.4, 2.0, '⛴️ Ferje · Gulløya', '#0284c7');
+  const ferryIsland = createFerryPier(78.2, 2.0, '⛴️ Ferje · Fastland', '#0284c7');
 
   // 3D-ferjebåt
   const ferryBoat = new THREE.Group();
@@ -2910,7 +2928,7 @@ export function createWorld3D(container) {
 
   const FERRY_DOCK_MAINLAND_X = 67.2;
   const FERRY_DOCK_ISLAND_X = 75.4;
-  ferryBoat.position.set(FERRY_DOCK_MAINLAND_X, -0.32, 2.0);
+  ferryBoat.position.set(FERRY_DOCK_MAINLAND_X, -0.18, 2.0);
   overworldGroup.add(ferryBoat);
 
   // Ryddig, åpent Sentrumstorg rundt fontenen (ingen boder som blokkerer Kjøpesenteret eller Byttehandler!)
@@ -4326,7 +4344,7 @@ export function createWorld3D(container) {
       const elapsed = clock.elapsedTime;
 
       // Animer ferjebåten (vugger lett i bølgene) og evt. overfart!
-      ferryBoat.position.y = -0.32 + Math.sin(elapsed * 2.4) * 0.08;
+      ferryBoat.position.y = -0.18 + Math.sin(elapsed * 2.4) * 0.08;
       ferryBoat.rotation.z = Math.sin(elapsed * 1.9) * 0.03;
       sunOrb.rotation.y += dt * 1.2;
       sunOrb.position.y = 2.0 + Math.sin(elapsed * 2.6) * 0.14;
@@ -4819,6 +4837,12 @@ export function createWorld3D(container) {
       for (const cloud of clouds) {
         cloud.position.x += dt * 0.35;
         if (cloud.position.x > 52) cloud.position.x = -32;
+      }
+
+      // Animer myke hvite bølger i ferjesundet mellom Landsbyen og Gulløya!
+      for (const wv of straitWaves) {
+        wv.mesh.position.x = wv.baseX + Math.sin(elapsed * 1.4 + wv.phase) * 0.45;
+        wv.mesh.position.z = wv.baseZ + Math.cos(elapsed * 1.1 + wv.phase) * 0.3;
       }
 
       // Animer myk, realistisk vintersnø i to dybdelag med naturlig vinddrift (aldri over Gulløya!)

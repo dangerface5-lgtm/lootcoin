@@ -9,12 +9,7 @@
 // - I tillegg finnes 3 fysiske, klikkbare ledetråd-ting i hvert rom som hjelper spilleren med gåtene!
 
 import * as THREE from 'three';
-import {
-  getClothingHex,
-  getHatHex,
-  getSkinHex,
-  normalizeAppearance,
-} from './characterConfig.js';
+import { buildCharacterVisual } from './characterMesh.js?v=72';
 
 const MOVE_SPEED = 7.4;
 
@@ -269,12 +264,8 @@ function makeHazardStripeTexture() {
   return tex;
 }
 
-function createAvatarMesh(appearance = {}) {
-  const app = normalizeAppearance(appearance || {});
+function createAvatarMesh(appearance = {}, equipped = {}) {
   const root = new THREE.Group();
-  const body = new THREE.Group();
-  root.add(body);
-
   const shadow = new THREE.Mesh(
     new THREE.CircleGeometry(0.55, 16),
     new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.34 })
@@ -283,26 +274,9 @@ function createAvatarMesh(appearance = {}) {
   shadow.position.y = 0.03;
   root.add(shadow);
 
-  const shirtMat = makeMat(getClothingHex(app.clothingColor));
-  const skinMat = makeMat(getSkinHex(app.skinTone));
-  const hatMat = makeMat(getHatHex(app.hatColor));
-  const pantsMat = makeMat(0x334155);
-
-  const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.48, 0.26), pantsMat);
-  leftLeg.position.set(-0.16, 0.24, 0);
-  const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.48, 0.26), pantsMat);
-  rightLeg.position.set(0.16, 0.24, 0);
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.68, 0.38), shirtMat);
-  torso.position.set(0, 0.82, 0);
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.56, 0.56), skinMat);
-  head.position.set(0, 1.46, 0);
-  const hat = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.2, 0.62), hatMat);
-  hat.position.set(0, 1.82, 0);
-  const eyes = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.08, 0.06), makeMat(0x0f172a));
-  eyes.position.set(0, 1.46, 0.28);
-
-  body.add(leftLeg, rightLeg, torso, head, hat, eyes);
-  return { root, body, leftLeg, rightLeg };
+  const visual = buildCharacterVisual(appearance || {}, equipped || {});
+  root.add(visual.bodyGroup);
+  return { root, body: visual.bodyGroup, leftLeg: visual.leftLeg, rightLeg: visual.rightLeg };
 }
 
 const PUZZLE_ICONS = {
@@ -1339,14 +1313,14 @@ export function createEscapeWorld3D(container, callbacks = {}) {
     }
   }
 
-  function setPartner(active, name = 'Venn', appearance = {}) {
+  function setPartner(active, name = 'Venn', appearance = {}, equipped = {}) {
     if (partnerAvatar) {
       scene.remove(partnerAvatar.root);
       partnerAvatar = null;
       partnerTag = null;
     }
     if (!active) return;
-    partnerAvatar = createAvatarMesh(appearance);
+    partnerAvatar = createAvatarMesh(appearance, equipped);
     partnerTag = makeLabelSprite(`👥 ${name}`, '#0f766e', 2.2, 0.56);
     partnerTag.sprite.position.set(0, 2.38, 0);
     partnerAvatar.root.add(partnerTag.sprite);
@@ -1360,11 +1334,11 @@ export function createEscapeWorld3D(container, callbacks = {}) {
     partnerTarget.z = Math.max(-4.8, Math.min(5.6, Number(z) || 0));
   }
 
-  function setPlayerAppearance(appearance) {
+  function setPlayerAppearance(appearance, equipped = {}) {
     const pos = player.root.position.clone();
     const rot = player.root.rotation.y;
     scene.remove(player.root);
-    player = createAvatarMesh(appearance);
+    player = createAvatarMesh(appearance, equipped);
     player.root.position.copy(pos);
     player.root.rotation.y = rot;
     scene.add(player.root);
@@ -1587,8 +1561,8 @@ export function createEscapeWorld3D(container, callbacks = {}) {
     renderer.render(scene, camera);
   }
 
-  function start(appearance = {}) {
-    setPlayerAppearance(appearance);
+  function start(appearance = {}, equipped = {}) {
+    setPlayerAppearance(appearance, equipped);
     if (!running) {
       running = true;
       resize();

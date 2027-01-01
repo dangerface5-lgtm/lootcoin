@@ -13,8 +13,8 @@ import {
   loadEscapeSkill,
   updateEscapeSkillAfterRun,
 } from './game/escape.js?v=65';
-import { createEscapeWorld3D } from './game/escape3d.js?v=70';
-import { createJungleGame3D } from './game/jungle3d.js?v=70';
+import { createEscapeWorld3D } from './game/escape3d.js?v=72';
+import { createJungleGame3D } from './game/jungle3d.js?v=72';
 import { CASINO_BETS, SLOT_SYMBOLS, flipCasinoCoin, spinSlotMachine } from './game/casino.js';
 import { createFishingController } from './game/fishing.js?v=20';
 import { DECOR_ITEMS, DEFAULT_DECOR, DEFAULT_DECOR_POSITIONS, LT_PRESTIGE_PREVIEW } from './game/decorConfig.js?v=47';
@@ -66,7 +66,7 @@ import {
   getUpgradeButtonLabel,
   getUpgradeCost,
 } from './game/state.js?v=23';
-import { createWorld3D } from './game/world3d.js?v=70';
+import { createWorld3D } from './game/world3d.js?v=73';
 import { CANNON_PORTAL, ESCAPE_PORTAL, GATES, GOKART_PORTAL, ISLAND_UNLOCK, JUNGLE_PORTAL, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, TOWN_HALL_SPOT, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=69';
 import {
   MIN_PROPOSAL_LEVEL,
@@ -10498,7 +10498,7 @@ function openEscapeLobby3D() {
   if (escapeOverlayEl) escapeOverlayEl.hidden = false;
   escapeWorld.buildLobby();
   escapeWorld.setPartner(false);
-  escapeWorld.start(state.player.appearance);
+  escapeWorld.start(state.player.appearance, getEquipped());
   showEscapeRoomToast('Velkommen til Escape Room-lobbyen! Gå til eller klikk på en dør 🚪', 3400);
   audio.playSfx('click');
 }
@@ -10777,7 +10777,7 @@ function closeEscapeRun(notifyPartner = true, returnToLobby = true) {
     if (escapeOverlayEl) escapeOverlayEl.hidden = false;
     escapeWorld.buildLobby();
     escapeWorld.setPartner(false);
-    escapeWorld.start(state.player.appearance);
+    escapeWorld.start(state.player.appearance, getEquipped());
     showEscapeRoomToast('Tilbake i Escape Room-lobbyen! Velg et nytt rom 🚪', 2600);
   } else {
     escapeWorld.stop();
@@ -11093,8 +11093,8 @@ function startEscapeRun({ roomId = 'pharaoh', tier = 1, seed = Date.now(), coopP
     ? remotePlayersList.find((p) => p.playerId === coopPartnerId)
     : null;
   escapeWorld.buildRoom(run, 0);
-  escapeWorld.setPartner(Boolean(coopPartnerId), coopPartnerName || 'Venn', partnerEntry?.appearance || {});
-  escapeWorld.start(state.player.appearance);
+  escapeWorld.setPartner(Boolean(coopPartnerId), coopPartnerName || 'Venn', partnerEntry?.appearance || {}, partnerEntry?.equipped || {});
+  escapeWorld.start(state.player.appearance, getEquipped());
   updateEscapeCluesBadge();
   renderEscapeProgress();
   showEscapeRoomToast(`Utforsk rommet! Finn 🔍 ledetråder og åpne de ${run.stages.length} låsene!`, 3800);
@@ -11401,6 +11401,19 @@ const jungleGame = createJungleGame3D(jungleStageEl, {
     audio.playSfx('miss');
     showJungleToast('🪵 Dunk! Hopp over stokken!', 1400);
   },
+  onEvent: (ev) => {
+    audio.playSfx('upgrade');
+    if (ev?.msg) showJungleToast(ev.msg, 2400);
+    if (jungleCoopPartnerId && jungleRunId && ev?.triggerId) {
+      broadcastJungleEvent({
+        kind: 'trigger',
+        targetPlayerId: jungleCoopPartnerId,
+        runId: jungleRunId,
+        triggerId: ev.triggerId,
+        msg: ev.msg || '',
+      });
+    }
+  },
   onCollect: (ev) => {
     audio.playSfx('coin');
     if (ev.kind === 'chest') showJungleToast(`🏆 Skattekiste! +${ev.coins} mynter!`, 1800);
@@ -11521,9 +11534,11 @@ function startJungleRun({ seed = Date.now(), coopPartnerId = null, coopPartnerNa
   jungleGame.start({
     seed,
     appearance: state.player.appearance,
+    equipped: getEquipped(),
     partnerActive: Boolean(coopPartnerId),
     partnerName: coopPartnerName || 'Venn',
     partnerAppearance: partnerEntry?.appearance || {},
+    partnerEquipped: partnerEntry?.equipped || {},
   });
   showJungleToast('🌴 Løp gjennom jungelen! Hopp med Space over kasser og stokker!', 3200);
   audio.playSfx('click');
@@ -11623,6 +11638,11 @@ function handleJungleNetworkEvent(ev) {
   if (activeRealm !== 'jungle' || (ev.runId && ev.runId !== jungleRunId)) return;
   if (ev.kind === 'pos') {
     jungleGame.setPartnerPosition(ev.x, ev.y, ev.z);
+  } else if (ev.kind === 'trigger') {
+    if (ev.triggerId === 'pirate-door') jungleGame.unlockPirateDoor(true);
+    else jungleGame.activateTrigger(ev.triggerId, true);
+    audio.playSfx('upgrade');
+    if (ev.msg) showJungleToast(`👥 ${ev.msg}`, 2200);
   } else if (ev.kind === 'collect') {
     const got = jungleGame.markLootCollected(ev.lootId);
     if (got) {
