@@ -15,7 +15,7 @@ import {
 } from './game/escape.js?v=65';
 import { createEscapeWorld3D } from './game/escape3d.js?v=74';
 import { createJungleGame3D } from './game/jungle3d.js?v=74';
-import { createBombermanGame3D } from './game/bomberman3d.js?v=82';
+import { createBombermanGame3D } from './game/bomberman3d.js?v=89';
 import { CASINO_BETS, SLOT_SYMBOLS, flipCasinoCoin, spinSlotMachine } from './game/casino.js';
 import { createFishingController } from './game/fishing.js?v=20';
 import { DECOR_ITEMS, DEFAULT_DECOR, DEFAULT_DECOR_POSITIONS, LT_PRESTIGE_PREVIEW } from './game/decorConfig.js?v=47';
@@ -6730,7 +6730,7 @@ function updateHudLoop() {
   } else if (activeRealm === 'gokart') {
     zoneNameEl.textContent = '🏎️ Gokart 3D';
   } else if (activeRealm === 'bomber') {
-    zoneNameEl.textContent = '💥 Bomberman 3D';
+    zoneNameEl.textContent = '💥 Bomberman 2D';
   } else if (activeRealm === 'jungle') {
     zoneNameEl.textContent = '🌴 Jungel-skattejakt';
   } else if (activeRealm === 'escape-lobby') {
@@ -6825,7 +6825,7 @@ function updateHudLoop() {
     } else if (nextJunglePortal && !prevJunglePortal && !confirmSlideOpen && !roundActive) {
       setStatus('🌴 Jungel-skattejakt! Trykk Enter eller Space for å løpe hinderløype på Gulløya!');
     } else if (nextBomberPortal && !prevBomberPortal && !confirmSlideOpen && !roundActive) {
-      setStatus('💥 Bomberman 3D! Trykk Enter eller Space for opptil 8 spillere (+20 🪙 per kill)!');
+      setStatus('💥 Bomberman 2D! Trykk Enter eller Space for opptil 8 spillere (+20 🪙 per kill)!');
     } else if (marketChanged && nearMarket && !marketOpen && !roundActive) {
       setStatus(t('msgMarketNear'));
     } else if (gearChanged && nearGearShop && !gearShopOpen && !roundActive) {
@@ -7534,7 +7534,13 @@ window.addEventListener('keydown', (event) => {
     }
     if (event.code === 'Space' && !event.repeat) {
       event.preventDefault();
-      bomberGame.dropLocalBomb();
+      if (bomberGame.isWaitingRespawn()) {
+        bomberGame.respawnLocal();
+        if (bomberDropBtn) bomberDropBtn.textContent = '💥 BOMBE';
+        showBomberToast('↻ Startet på ny plass! Pass deg for bombene!', 1800);
+      } else {
+        bomberGame.dropLocalBomb();
+      }
       return;
     }
     return;
@@ -9215,7 +9221,13 @@ if (mobileActionBtn) {
       return;
     }
     if (activeRealm === 'bomber') {
-      bomberGame.dropLocalBomb();
+      if (bomberGame.isWaitingRespawn()) {
+        bomberGame.respawnLocal();
+        if (bomberDropBtn) bomberDropBtn.textContent = '💥 BOMBE';
+        showBomberToast('↻ Startet på ny plass! Pass deg for bombene!', 1800);
+      } else {
+        bomberGame.dropLocalBomb();
+      }
       return;
     }
     if (activeRealm === 'slide') {
@@ -9586,7 +9598,7 @@ function getPlaceInfoForSnapshot(snapshot) {
       icon: '💥',
       title: BOMBER_PORTAL.name,
       tag: 'Portal',
-      text: 'Klassisk 3D bombe-arena for opptil 8 spillere! +20 🪙 per kill!',
+      text: 'Klassisk 2D bombe-arena for opptil 8 spillere! +20 🪙 per kill!',
       actionLabel: 'Spill',
       onAction: () => openBomberSetupModal(),
     };
@@ -11888,6 +11900,8 @@ const bomberKillsPillEl = document.getElementById('bomber-kills-pill');
 const bomberBombsValEl = document.getElementById('bomber-bombs-val');
 const bomberRangeValEl = document.getElementById('bomber-range-val');
 const bomberSpeedValEl = document.getElementById('bomber-speed-val');
+const bomberShieldPillEl = document.getElementById('bomber-shield-pill');
+const bomberShieldValEl = document.getElementById('bomber-shield-val');
 const bomberExitBtn = document.getElementById('bomber-exit-btn');
 const bomberDropBtn = document.getElementById('bomber-drop-btn');
 const bomberToastEl = document.getElementById('bomber-toast');
@@ -11923,16 +11937,12 @@ const bomberGame = createBombermanGame3D(bomberStageEl, {
     }
   },
   onExplode: () => audio.playSfx('miss'),
-  onPowerUp: async (type) => {
+  onPowerUp: (type) => {
     audio.playSfx('coin');
-    if (type === 'coins') {
-      state.player.coins = (state.player.coins ?? 0) + 6;
-      render();
-      await savePlayer(state.player);
-      showBomberToast('🪙 Gullpose! +6 mynter!', 1300);
-    } else if (type === 'bomb') showBomberToast('Gullbombe! +1 ekstra bombe!', 1400);
+    if (type === 'bomb') showBomberToast('Gullbombe! +1 ekstra bombe!', 1400);
     else if (type === 'flame') showBomberToast('Gullblad! Lengre eksplosjon!', 1400);
     else if (type === 'speed') showBomberToast('Gullvinge! Mer fart!', 1400);
+    else if (type === 'shield') showBomberToast('Gullskjold! Udødelig i ~3 bomber!', 1800);
   },
   onKill: async (ev) => {
     audio.playSfx('upgrade');
@@ -11946,10 +11956,28 @@ const bomberGame = createBombermanGame3D(bomberStageEl, {
       showBomberToast(`💥 ${ev.killerName} slo ut ${ev.victimName}!`, 1600);
     }
   },
+  onLocalDeath: async () => {
+    const lost = Math.min(state.player.coins ?? 0, 1);
+    state.player.coins = Math.max(0, (state.player.coins ?? 0) - lost);
+    render();
+    await savePlayer(state.player);
+    if (bomberDropBtn) bomberDropBtn.textContent = '↻ START PÅ NYTT';
+    showBomberToast(
+      lost > 0
+        ? '😵 Du døde og mistet 1 🪙 gull! Trykk Space for å starte på en annen plass!'
+        : '😵 Du døde! Trykk Space for å starte på en annen plass!',
+      6000
+    );
+  },
+  onRespawn: ({ x, z }) => {
+    audio.playSfx('coin');
+    if (bomberDropBtn) bomberDropBtn.textContent = '💥 BOMBE';
+    if (activeRealm === 'bomber' && bomberMatchId) {
+      broadcastBomberEvent({ kind: 'respawn', matchId: bomberMatchId, actorId: sessionPlayerId, x, z });
+    }
+  },
   onEliminated: (ev) => {
-    if (ev.isLocal) {
-      showBomberToast('😵 Du ble sprengt!', 2400);
-    } else {
+    if (!ev.isLocal) {
       showBomberToast(`💨 ${ev.victimName} er ute!`, 1400);
     }
   },
@@ -11971,15 +11999,16 @@ const bomberGame = createBombermanGame3D(bomberStageEl, {
     if (bomberBombsValEl) bomberBombsValEl.textContent = String(hud.maxBombs);
     if (bomberRangeValEl) bomberRangeValEl.textContent = String(hud.range);
     if (bomberSpeedValEl) bomberSpeedValEl.textContent = String(hud.speed);
+    if (bomberShieldPillEl && bomberShieldValEl) {
+      const sh = Number(hud.shieldSec) || 0;
+      bomberShieldPillEl.hidden = sh <= 0;
+      if (sh > 0) bomberShieldValEl.textContent = `${Math.ceil(sh)}s`;
+    }
   },
-  onRoundClear: async ({ clearedRound, nextRound }) => {
-    state.player.coins = (state.player.coins ?? 0) + 30;
-    grantXp(30, true);
-    render();
-    await savePlayer(state.player);
+  onRoundClear: ({ clearedRound, nextRound }) => {
     launchConfetti();
     audio.playSfx('upgrade');
-    showBomberToast(`🏆 Runde ${clearedRound} klar! +30 🪙 & +30 XP! Runde ${nextRound} starter med nye plasseringer!`, 2600);
+    showBomberToast(`🏆 Runde ${clearedRound} klar! Runde ${nextRound} starter med nye blokker!`, 2600);
   },
   onMatchEnd: async (res) => {
     setTimeout(async () => {
@@ -12070,7 +12099,7 @@ function renderBomberSetupUI() {
   if (bomberSetupNoteEl) {
     bomberSetupNoteEl.hidden = false;
     if (totalCount === 1) {
-      bomberSetupNoteEl.textContent = 'Alene-modus · Spreng alle de røde blokkene: +30 🪙 & +30 XP! (Ingen boter)';
+      bomberSetupNoteEl.textContent = 'Alene-modus · Spreng alle de røde blokkene for å starte neste runde! (-1 🪙 ved død)';
     } else {
       const winReward = totalCount >= 5 ? 75 : 45;
       bomberSetupNoteEl.textContent =
@@ -12121,11 +12150,12 @@ function startBomberMatch({ seed = Date.now(), matchId = null, slotConfigs = [] 
   updateMovement();
 
   if (bomberOverlayEl) bomberOverlayEl.hidden = false;
+  if (bomberDropBtn) bomberDropBtn.textContent = '💥 BOMBE';
   bomberGame.start({ seed, slotConfigs });
   const isSolo = slotConfigs.length <= 1;
   showBomberToast(
     isSolo
-      ? '💥 Spreng alle de røde blokkene for å vinne (+30 🪙 & +30 XP)!'
+      ? '💥 Spreng alle de røde blokkene for å starte neste runde!'
       : '💥 Multiplayer! Bomb murstein for power-ups · +20 🪙 per kill!',
     3200
   );
@@ -12152,9 +12182,9 @@ function handleBomberNetworkEvent(ev) {
     if (activeRealm) return;
     pendingBomberInvite = ev;
     pendingBomberStart = null;
-    if (bomberInviteTitleEl) bomberInviteTitleEl.textContent = `💥 ${senderName} inviterer til Bomberman 3D!`;
+    if (bomberInviteTitleEl) bomberInviteTitleEl.textContent = `💥 ${senderName} inviterer til Bomberman 2D!`;
     if (bomberInviteTextEl) {
-      bomberInviteTextEl.textContent = `Bli med i en ${ev.totalCount}-spillers Bomberman 3D-kamp (kun ekte spillere)! +20 🪙 per kill!`;
+      bomberInviteTextEl.textContent = `Bli med i en ${ev.totalCount}-spillers Bomberman 2D-kamp (kun ekte spillere)! +20 🪙 per kill!`;
     }
     bomberInviteOpen = true;
     if (bomberInviteModalEl) {
@@ -12183,6 +12213,8 @@ function handleBomberNetworkEvent(ev) {
   } else if (ev.kind === 'quit') {
     bomberGame.removeActor(ev.actorId);
     showBomberToast(`👋 ${senderName} forlot kampen!`, 1600);
+  } else if (ev.kind === 'respawn') {
+    bomberGame.respawnRemote(ev.actorId, ev.x, ev.z);
   }
 }
 
@@ -12280,7 +12312,13 @@ if (bomberInviteAcceptBtn) {
 if (bomberDropBtn) {
   bomberDropBtn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
-    bomberGame.dropLocalBomb();
+    if (bomberGame.isWaitingRespawn()) {
+      bomberGame.respawnLocal();
+      bomberDropBtn.textContent = '💥 BOMBE';
+      showBomberToast('↻ Startet på ny plass! Pass deg for bombene!', 1800);
+    } else {
+      bomberGame.dropLocalBomb();
+    }
   });
 }
 if (bomberExitBtn) {
