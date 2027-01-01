@@ -404,8 +404,8 @@ export function createBombermanGame3D(container, callbacks = {}) {
   camera.position.set(0, 32, 0);
   camera.lookAt(0, 0, 0);
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', alpha: false });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.shadowMap.enabled = false;
   container.appendChild(renderer.domElement);
 
@@ -1526,9 +1526,14 @@ export function createBombermanGame3D(container, callbacks = {}) {
   function loop(now) {
     if (!running) return;
     rafId = requestAnimationFrame(loop);
+    if (!lastTime) {
+      lastTime = now;
+      renderer.render(scene, camera);
+      return;
+    }
     const rawDt = (now - lastTime) / 1000;
-    const dt = rawDt > 0 ? Math.min(rawDt, 0.05) : 0.016;
     lastTime = now;
+    const dt = rawDt > 0 ? Math.min(rawDt, 0.05) : 0;
     elapsed += dt;
 
     if (localActor && localActor.alive && !waitingRespawn && !matchEnded) {
@@ -1754,7 +1759,7 @@ export function createBombermanGame3D(container, callbacks = {}) {
       running = true;
       resize();
       renderer.compile(scene, camera);
-      lastTime = performance.now();
+      lastTime = 0;
       rafId = requestAnimationFrame(loop);
     }
     if (!bombClockTimer) {

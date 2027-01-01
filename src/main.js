@@ -15,7 +15,7 @@ import {
 } from './game/escape.js?v=65';
 import { createEscapeWorld3D } from './game/escape3d.js?v=74';
 import { createJungleGame3D } from './game/jungle3d.js?v=74';
-import { createBombermanGame3D } from './game/bomberman3d.js?v=108';
+import { createBombermanGame3D } from './game/bomberman3d.js?v=109';
 import { CASINO_BETS, SLOT_SYMBOLS, flipCasinoCoin, spinSlotMachine } from './game/casino.js';
 import { createFishingController } from './game/fishing.js?v=20';
 import { DECOR_ITEMS, DEFAULT_DECOR, DEFAULT_DECOR_POSITIONS, LT_PRESTIGE_PREVIEW } from './game/decorConfig.js?v=47';
@@ -5748,8 +5748,10 @@ async function startMultiplayerConnection() {
         ...p,
         displayName: sanitizeDisplayName(p.displayName, 'Spiller'),
       }));
-      world.syncRemotePlayers(remotePlayersList, getMyPlotHostId());
-      updatePlotPresenceBanner();
+      if (activeRealm !== 'bomber') {
+        world.syncRemotePlayers(remotePlayersList, getMyPlotHostId());
+        updatePlotPresenceBanner();
+      }
       updateFriendsBadge();
       if (playersModalOpen) renderPlayersList();
     },
@@ -12311,6 +12313,8 @@ function startBomberMatch({ seed = Date.now(), matchId = null, slotConfigs = [] 
   clearBomberMoveStacks();
   updateMovement();
 
+  const gameShellEl = document.querySelector('.game-shell');
+  if (gameShellEl) gameShellEl.classList.add('in-bomber');
   if (bomberOverlayEl) bomberOverlayEl.hidden = false;
   if (bomberDropBtn) bomberDropBtn.textContent = '💥 BOMBE';
   if (bomberChatLogEl) bomberChatLogEl.innerHTML = '';
@@ -12333,8 +12337,12 @@ function closeBomberMatch(notify = true) {
   }
   bomberGame.stop();
   bomberMatchId = null;
+  const gameShellEl = document.querySelector('.game-shell');
+  if (gameShellEl) gameShellEl.classList.remove('in-bomber');
   if (bomberOverlayEl) bomberOverlayEl.hidden = true;
   if (activeRealm === 'bomber') activeRealm = null;
+  world.syncRemotePlayers(remotePlayersList, getMyPlotHostId());
+  updatePlotPresenceBanner();
   roundActive = false;
   lastZoneText = '';
   setStatus('Tilbake i byen!');
