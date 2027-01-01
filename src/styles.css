@@ -2167,7 +2167,7 @@ body.is-mobile .controls-hint {
 
   .minimap-card {
     right: 6px;
-    top: 96px;
+    top: 140px;
     bottom: auto;
     width: 112px;
     padding: 4px;
@@ -3076,17 +3076,40 @@ body.is-mobile .controls-hint {
 
 @media (max-width: 640px) {
   .holiday-banner {
-    top: 132px;
-    padding: 5px 10px;
-    gap: 6px;
+    top: 140px;
+    left: 6px;
+    transform: none;
+    max-width: calc(100vw - 128px);
+    padding: 4px 8px;
+    gap: 5px;
+    border-width: 1.5px;
+    animation: none;
+  }
+
+  .holiday-banner.is-fading {
+    transform: translateY(-6px) scale(0.96);
+  }
+
+  .holiday-banner.is-newyear {
+    animation: holidayShimmer 4.5s ease-in-out infinite;
+  }
+
+  .holiday-banner-icon {
+    font-size: 1.05rem;
   }
 
   .holiday-banner-copy strong {
-    font-size: 0.78rem;
+    font-size: 0.72rem;
   }
 
   .holiday-banner-copy span {
-    font-size: 0.64rem;
+    font-size: 0.6rem;
+    line-height: 1.15;
+  }
+
+  .holiday-banner-close {
+    padding: 1px 6px;
+    font-size: 0.85rem;
   }
 }
 
@@ -3207,14 +3230,48 @@ body.is-mobile .controls-hint {
 
 @media (max-width: 640px) {
   .tip-bubble {
-    top: 132px;
-    padding: 7px 10px;
-    gap: 7px;
-    max-width: 94vw;
+    top: 140px;
+    left: 6px;
+    transform: none;
+    padding: 5px 8px 6px;
+    gap: 5px;
+    max-width: calc(100vw - 128px);
+    border-radius: 12px;
+    border-width: 1.5px;
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.2);
+    animation: none;
+  }
+
+  .tip-bubble.is-fading {
+    transform: translateY(-6px) scale(0.96);
+  }
+
+  .tip-bubble::after {
+    display: none;
+  }
+
+  .tip-bubble-icon {
+    font-size: 1.05rem;
   }
 
   .tip-bubble-body {
-    font-size: 0.74rem;
+    font-size: 0.65rem;
+    line-height: 1.18;
+    min-width: 0;
+  }
+
+  .tip-bubble-body strong {
+    font-size: 0.7rem;
+  }
+
+  .tip-bubble-action {
+    padding: 3px 7px !important;
+    font-size: 0.64rem !important;
+  }
+
+  .tip-bubble-close {
+    padding: 1px 6px;
+    font-size: 0.82rem;
   }
 }
 
@@ -3353,18 +3410,56 @@ body.is-mobile .controls-hint {
 
 @media (max-width: 640px) {
   .place-info-bubble {
-    top: 132px;
-    padding: 7px 10px;
-    gap: 7px;
-    max-width: 94vw;
+    top: 140px;
+    left: 6px;
+    transform: none;
+    padding: 5px 8px 6px;
+    gap: 6px;
+    max-width: calc(100vw - 128px);
+    border-radius: 12px;
+    border-width: 1.5px;
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.2);
+    animation: none;
+  }
+
+  .place-info-bubble.is-fading {
+    transform: translateY(-6px) scale(0.96);
+  }
+
+  .place-info-bubble::after {
+    display: none;
+  }
+
+  .place-info-icon {
+    font-size: 1.08rem;
   }
 
   .place-info-body {
-    font-size: 0.73rem;
+    font-size: 0.64rem;
+    line-height: 1.18;
+    min-width: 0;
+  }
+
+  .place-info-body > span {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    line-height: 1.25;
+    padding-bottom: 1px;
   }
 
   .place-info-head strong {
-    font-size: 0.79rem;
+    font-size: 0.72rem;
+  }
+
+  .place-info-tag {
+    display: none;
+  }
+
+  .place-info-action {
+    padding: 4px 8px !important;
+    font-size: 0.66rem !important;
   }
 }
 
