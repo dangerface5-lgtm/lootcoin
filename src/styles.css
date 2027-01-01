@@ -1615,6 +1615,10 @@ button:disabled {
   color: #0f172a;
 }
 
+#friend-request-modal {
+  z-index: 63;
+}
+
 #animal-name-modal {
   z-index: 64;
 }

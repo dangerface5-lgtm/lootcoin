@@ -9,7 +9,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./assets/images/icon.svg" type="image/svg+xml" />
     <title>LootCoin</title>
-    <link rel="stylesheet" href="./src/styles.css?v=51" />
+    <link rel="stylesheet" href="./src/styles.css?v=52" />
   </head>
   <body>
     <div class="game-shell">
@@ -125,6 +125,19 @@
           <div class="menu-actions pet-modal-actions">
             <button id="invite-decline-btn" type="button" class="close-btn">Ikke nå</button>
             <button id="invite-accept-btn" type="button">Bli med &amp; se huset!</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Venn-forespørsel (den andre må godkjenne før man blir venner!) -->
+      <div id="friend-request-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="friend-request-title" hidden>
+        <div class="market-dialog menu-dialog loot-summary-dialog">
+          <div class="pet-hero-icon" aria-hidden="true">👥</div>
+          <h2 id="friend-request-title">Venneforespørsel!</h2>
+          <p id="friend-request-text" class="pet-modal-text"></p>
+          <div class="menu-actions pet-modal-actions">
+            <button id="friend-req-decline-btn" type="button" class="close-btn">Avslå</button>
+            <button id="friend-req-accept-btn" type="button">✅ Godkjenn venn!</button>
           </div>
         </div>
       </div>
@@ -967,6 +980,6 @@
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=51"></script>
+    <script type="module" src="./src/main.js?v=52"></script>
   </body>
 </html>

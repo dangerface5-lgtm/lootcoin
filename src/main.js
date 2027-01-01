@@ -78,12 +78,13 @@ import {
   SERVER_REGIONS,
   broadcastCannonEvent,
   broadcastChatMessage,
+  broadcastFriendEvent,
   broadcastPlotInvite,
   broadcastProposalEvent,
   connectMultiplayer,
   getMultiplayerInfo,
   updateLocalPresence,
-} from './services/multiplayer.js?v=50';
+} from './services/multiplayer.js?v=52';
 import {
   getLanguagePreference,
   setLanguagePreference,
@@ -349,6 +350,11 @@ const inviteTitleEl = document.getElementById('invite-title');
 const inviteTextEl = document.getElementById('invite-text');
 const inviteAcceptBtn = document.getElementById('invite-accept-btn');
 const inviteDeclineBtn = document.getElementById('invite-decline-btn');
+const friendReqModalEl = document.getElementById('friend-request-modal');
+const friendReqTitleEl = document.getElementById('friend-request-title');
+const friendReqTextEl = document.getElementById('friend-request-text');
+const friendReqAcceptBtn = document.getElementById('friend-req-accept-btn');
+const friendReqDeclineBtn = document.getElementById('friend-req-decline-btn');
 const chatFeedEl = document.getElementById('chat-feed');
 const sfxToggleEl = document.getElementById('sfx-toggle');
 const volumeSliderEl = document.getElementById('volume-slider');
@@ -5082,11 +5088,18 @@ function renderPlayersList() {
         badge.className = 'friend-badge';
         badge.textContent = '★ Venn';
         actions.appendChild(badge);
+      } else if (pendingOutgoingFriends.has(p.playerId)) {
+        const pendingBtn = document.createElement('button');
+        pendingBtn.type = 'button';
+        pendingBtn.className = 'close-btn';
+        pendingBtn.disabled = true;
+        pendingBtn.textContent = '⏳ Sendt';
+        actions.appendChild(pendingBtn);
       } else {
         const addBtn = document.createElement('button');
         addBtn.type = 'button';
         addBtn.textContent = '➕ Venn';
-        addBtn.addEventListener('click', () => addFriend(p.playerId, safeDisplayName));
+        addBtn.addEventListener('click', () => sendFriendRequest(p.playerId, safeDisplayName));
         actions.appendChild(addBtn);
       }
 
@@ -5215,7 +5228,25 @@ function updateFriendsBadge() {
   if (friendsModalOpen) renderFriendsList();
 }
 
-async function addFriend(playerId, displayName) {
+const pendingOutgoingFriends = new Set();
+let friendReqOpen = false;
+let pendingFriendRequest = null;
+
+function sendFriendRequest(playerId, displayName) {
+  const cleanName = sanitizeDisplayName(displayName, 'Spiller');
+  if (!playerId || isFriend(playerId, cleanName) || pendingOutgoingFriends.has(playerId)) return;
+  pendingOutgoingFriends.add(playerId);
+  broadcastFriendEvent({
+    kind: 'request',
+    targetPlayerId: playerId,
+    fromName: sanitizeDisplayName(state.player.displayName, 'Spiller'),
+  });
+  audio.playSfx('coin');
+  setStatus(`📨 Sendte venneforespørsel til ${cleanName}! Venter på godkjenning.`);
+  if (playersModalOpen) renderPlayersList();
+}
+
+async function addFriendConfirmed(playerId, displayName, announce = true) {
   const cleanName = sanitizeDisplayName(displayName, 'Spiller');
   if (!playerId || isFriend(playerId, cleanName)) return;
   getFriendsList().push({
@@ -5223,11 +5254,52 @@ async function addFriend(playerId, displayName) {
     displayName: cleanName,
     addedAt: new Date().toISOString(),
   });
-  audio.playSfx('coin');
-  setStatus(`⭐ La til ${cleanName} som venn!`);
+  pendingOutgoingFriends.delete(playerId);
+  if (announce) {
+    audio.playSfx('upgrade');
+    setStatus(`🎉 Du og ${cleanName} er nå venner!`);
+  }
   updateFriendsBadge();
   if (playersModalOpen) renderPlayersList();
   await savePlayer(state.player);
+}
+
+function handleFriendNetworkEvent(ev) {
+  if (!ev || !ev.kind) return;
+  const senderName = sanitizeDisplayName(ev.fromName, 'Spiller');
+  if (ev.kind === 'request') {
+    if (isFriend(ev.fromPlayerId, senderName)) return;
+    if (activeRealm === 'cannon' || activeRealm === 'slide' || activeRealm === 'loot') return;
+    pendingFriendRequest = ev;
+    if (friendReqTitleEl) friendReqTitleEl.textContent = `👥 ${senderName} vil bli venn!`;
+    if (friendReqTextEl) {
+      friendReqTextEl.textContent = `Godkjenn forespørselen for å legge ${senderName} til i vennelisten din. Dere kan også chatte sammen i 👥 Kun venner!`;
+    }
+    friendReqOpen = true;
+    if (friendReqModalEl) {
+      friendReqModalEl.hidden = false;
+      focusFirstInModal(friendReqModalEl, friendReqAcceptBtn);
+    }
+    audio.playSfx('coin');
+    return;
+  }
+  if (ev.kind === 'accept') {
+    addFriendConfirmed(ev.fromPlayerId, senderName, true);
+    launchConfetti();
+    openQuestNotice({
+      icon: '👥',
+      title: 'Ny venn! 🎉',
+      text: `${senderName} godkjente venneforespørselen din! Dere er nå venner i LootCoin.`,
+      reward: 'Bruk 👥 Venner for privat chat & dueller!',
+      isComplete: true,
+    });
+    return;
+  }
+  if (ev.kind === 'decline') {
+    pendingOutgoingFriends.delete(ev.fromPlayerId);
+    if (playersModalOpen) renderPlayersList();
+    setStatus(`${senderName} takket nei til venneforespørselen.`);
+  }
 }
 
 async function removeFriend(playerId, displayName) {
@@ -5549,6 +5621,9 @@ async function startMultiplayerConnection() {
     },
     onProposalEvent: (proposal) => {
       applyIncomingProposal(proposal);
+    },
+    onFriendEvent: (ev) => {
+      handleFriendNetworkEvent(ev);
     },
     onStatusChange: (info) => {
       updateMultiplayerStatusUI(info);
@@ -6614,6 +6689,7 @@ function getActiveModalEl() {
   if (adminOpen) return adminModalEl;
   if (townhallOpen) return townhallModalEl;
   if (inviteModalOpen) return inviteModalEl;
+  if (friendReqOpen) return friendReqModalEl;
   if (cannonBetOpen) return cannonBetModalEl;
   if (cannonInviteOpen) return cannonInviteModalEl;
   if (authOpen) return authModalEl;
@@ -6806,6 +6882,22 @@ window.addEventListener('keydown', (event) => {
         kind: 'decline',
         targetPlayerId: inv.fromPlayerId,
         duelId: inv.duelId,
+        fromName: sanitizeDisplayName(state.player.displayName, 'Spiller'),
+      });
+    }
+    return;
+  }
+
+  if (event.code === 'Escape' && friendReqOpen) {
+    event.preventDefault();
+    const req = pendingFriendRequest;
+    friendReqOpen = false;
+    pendingFriendRequest = null;
+    if (friendReqModalEl) friendReqModalEl.hidden = true;
+    if (req) {
+      broadcastFriendEvent({
+        kind: 'decline',
+        targetPlayerId: req.fromPlayerId,
         fromName: sanitizeDisplayName(state.player.displayName, 'Spiller'),
       });
     }
@@ -7935,6 +8027,38 @@ if (inviteAcceptBtn) {
     const inv = pendingInvite;
     closePlotInviteModal();
     startVisitingPlot(inv);
+  });
+}
+
+if (friendReqDeclineBtn) {
+  friendReqDeclineBtn.addEventListener('click', () => {
+    const req = pendingFriendRequest;
+    friendReqOpen = false;
+    pendingFriendRequest = null;
+    if (friendReqModalEl) friendReqModalEl.hidden = true;
+    if (req) {
+      broadcastFriendEvent({
+        kind: 'decline',
+        targetPlayerId: req.fromPlayerId,
+        fromName: sanitizeDisplayName(state.player.displayName, 'Spiller'),
+      });
+    }
+  });
+}
+if (friendReqAcceptBtn) {
+  friendReqAcceptBtn.addEventListener('click', async () => {
+    const req = pendingFriendRequest;
+    friendReqOpen = false;
+    pendingFriendRequest = null;
+    if (friendReqModalEl) friendReqModalEl.hidden = true;
+    if (!req) return;
+    const senderName = sanitizeDisplayName(req.fromName, 'Spiller');
+    await addFriendConfirmed(req.fromPlayerId, senderName, true);
+    broadcastFriendEvent({
+      kind: 'accept',
+      targetPlayerId: req.fromPlayerId,
+      fromName: sanitizeDisplayName(state.player.displayName, 'Spiller'),
+    });
   });
 }
 

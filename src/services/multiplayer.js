@@ -40,6 +40,7 @@ let listeners = {
   onPlotInvite: null,
   onCannonEvent: null,
   onProposalEvent: null,
+  onFriendEvent: null,
   onStatusChange: null,
 };
 
@@ -234,6 +235,11 @@ function startLocalChannel(roomId) {
       }
     } else if (data.type === 'proposal' && listeners.onProposalEvent) {
       if (data.proposal) listeners.onProposalEvent(data.proposal);
+    } else if (data.type === 'friend' && listeners.onFriendEvent) {
+      const ev = data.eventPayload;
+      if (ev && (!ev.targetPlayerId || ev.targetPlayerId === localPlayerId)) {
+        listeners.onFriendEvent(ev);
+      }
     }
   };
 
@@ -307,6 +313,12 @@ async function startSupabaseChannel(roomId) {
       if (payload.proposal && listeners.onProposalEvent) listeners.onProposalEvent(payload.proposal);
     });
 
+    channel.on('broadcast', { event: 'friend' }, ({ payload }) => {
+      if (!payload || payload.fromPlayerId === localPlayerId) return;
+      if (payload.targetPlayerId && payload.targetPlayerId !== localPlayerId) return;
+      if (listeners.onFriendEvent) listeners.onFriendEvent(payload);
+    });
+
     channel.on('presence', { event: 'leave' }, ({ key }) => {
       if (key) removeRemote(key);
     });
@@ -367,12 +379,13 @@ export async function connectMultiplayer({
   onPlotInvite,
   onCannonEvent,
   onProposalEvent,
+  onFriendEvent,
   onStatusChange,
 }) {
   teardown();
   localPlayerId = playerId;
   currentRoom = SERVER_REGIONS.some((r) => r.id === serverRoom) ? serverRoom : 'no-1';
-  listeners = { onPlayersChange, onChatMessage, onPlotInvite, onCannonEvent, onProposalEvent, onStatusChange };
+  listeners = { onPlayersChange, onChatMessage, onPlotInvite, onCannonEvent, onProposalEvent, onFriendEvent, onStatusChange };
 
   if (isSupabaseConfigured()) {
     await startSupabaseChannel(currentRoom);
@@ -468,6 +481,24 @@ export function broadcastProposalEvent(proposal) {
     channel.send({
       type: 'broadcast',
       event: 'proposal',
+      payload,
+    });
+  }
+}
+
+export function broadcastFriendEvent(eventPayload) {
+  if (!eventPayload || !localPlayerId) return;
+  const payload = { ...eventPayload, fromPlayerId: localPlayerId, sentAt: Date.now() };
+  if (mode === 'local' && broadcastChannel) {
+    broadcastChannel.postMessage({
+      type: 'friend',
+      playerId: localPlayerId,
+      eventPayload: payload,
+    });
+  } else if (mode === 'supabase' && channel && channelSubscribed) {
+    channel.send({
+      type: 'broadcast',
+      event: 'friend',
       payload,
     });
   }
