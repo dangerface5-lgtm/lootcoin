@@ -73,7 +73,7 @@ export function createMinimap(canvas) {
 
     // Organiske landmasser og øyer med myke kystlinjer!
     const zoneBlobs = {
-      home: { cx: 0, cz: 0.5, rx: 12.6, rz: 12.2, seed: 0.8, lobes: 3, amp: 0.09, sand: '#e6d29f' },
+      home: { cx: 0, cz: -0.9, rx: 13.8, rz: 14.2, seed: 0.8, lobes: 3, amp: 0.08, sand: '#e6d29f' },
       village: { cx: 38, cz: 1.0, rx: 32.8, rz: 26.2, seed: 1.9, lobes: 4, amp: 0.08, sand: '#e2ce9a' },
       forest: { cx: -19.2, cz: 0.5, rx: 11.4, rz: 12.4, seed: 3.1, lobes: 3, amp: 0.11, sand: '#bda87c' },
       island: { cx: 94.0, cz: 0, rx: 19.2, rz: 14.8, seed: 2.3, lobes: 4, amp: 0.11, sand: '#ecd086' },

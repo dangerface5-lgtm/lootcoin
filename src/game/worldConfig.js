@@ -48,14 +48,14 @@ export function isNearIslandFerry(x, z) {
   return Math.hypot(x - FERRY_ISLAND.x, z - FERRY_ISLAND.z) <= FERRY_ISLAND.radius;
 }
 
-// Spillerens egen tomt/eiendom (klargjort så flere spillere kan få hver sin tomt senere)
+// Spillerens egen store tomt/eiendom (over 2× større! Plass til besøk fra andre spillere!)
 export const PLAYER_PROPERTY = {
   id: 'plot-1',
   name: 'Din eiendom',
-  minX: -5.2,
-  maxX: 5.2,
-  minZ: -8.2,
-  maxZ: -0.2,
+  minX: -8.6,
+  maxX: 8.6,
+  minZ: -11.4,
+  maxZ: -0.1,
 };
 
 // Byttehandler på det store torget i Landsbyen
@@ -260,7 +260,7 @@ export const ZONES = [
     name: 'Hjemmeenga',
     description: 'Eiendommen din og startskogen',
     requiredCabinLevel: 1,
-    bounds: { minX: -10, maxX: 10, minZ: -10, maxZ: 11 },
+    bounds: { minX: -10.5, maxX: 10.5, minZ: -13.0, maxZ: 11.2 },
     mapColor: '#78be5d',
     accentColor: '#4c9441',
   },
@@ -374,8 +374,8 @@ export const GATES = [
 
 // Steder der skjulte skattekister / overraskelser kan dukke opp
 export const SURPRISE_SPOTS = [
-  // Hjemmeenga
-  { id: 'chest-home-1', zoneId: 'home', x: -6.4, z: -4.2, reward: { wood: 3, stone: 2, coins: 8 } },
+  // Hjemmeenga (utenfor den nye store tomten!)
+  { id: 'chest-home-1', zoneId: 'home', x: -7.2, z: -8.4, reward: { wood: 3, stone: 2, coins: 8 } },
   { id: 'chest-home-2', zoneId: 'home', x: 6.2, z: 6.8, reward: { wood: 2, stone: 3, coins: 8 } },
   // Landsbyen
   { id: 'chest-village-1', zoneId: 'village', x: 16.5, z: -18.5, reward: { wood: 4, stone: 4, coins: 15 } },

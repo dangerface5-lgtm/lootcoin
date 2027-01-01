@@ -1437,7 +1437,7 @@ export function createWorld3D(container) {
 
   // Organiske landmasser med myke kystlinjer, sandbrem og jordklipper (dekker hele gåbart område!)
   const zoneLandConfigs = {
-    home: { cx: 0, cz: 0.5, rx: 12.6, rz: 12.2, seed: 0.8, lobes: 3, amp: 0.09, top: 0x78be5d, sand: 0xe6d29f },
+    home: { cx: 0, cz: -0.9, rx: 13.8, rz: 14.2, seed: 0.8, lobes: 3, amp: 0.08, top: 0x78be5d, sand: 0xe6d29f },
     village: { cx: 38, cz: 1.0, rx: 32.8, rz: 26.2, seed: 1.9, lobes: 4, amp: 0.08, top: 0x91c46d, sand: 0xe2ce9a },
     forest: { cx: -19.2, cz: 0.5, rx: 11.4, rz: 12.4, seed: 3.1, lobes: 3, amp: 0.11, top: 0x529963, sand: 0xbda87c },
     island: { cx: 94.0, cz: 0, rx: 19.2, rz: 14.8, seed: 2.3, lobes: 4, amp: 0.11, top: 0xf4d58d, sand: 0xecd086 },
@@ -1530,13 +1530,13 @@ export function createWorld3D(container) {
     if (zone.id !== 'island') mainlandTopMats[zone.id] = topPlate.material;
   }
 
-  // Avrundet steintorg rundt fontenen + små organiske busker & gressflekker i byen
+  // Avrundet steintorg rundt fontenen (egen høyde y=0.052 så det aldri blinker!)
   const plazaDisc = new THREE.Mesh(
     new THREE.CircleGeometry(7.8, 32),
     createSoftMaterial(0xe3dccb, 0.94)
   );
   plazaDisc.rotation.x = -Math.PI / 2;
-  plazaDisc.position.set(FOUNTAIN_POS.x, 0.036, FOUNTAIN_POS.z - 0.3);
+  plazaDisc.position.set(FOUNTAIN_POS.x, 0.052, FOUNTAIN_POS.z - 0.3);
   plazaDisc.receiveShadow = true;
   overworldGroup.add(plazaDisc);
 
@@ -1633,7 +1633,7 @@ export function createWorld3D(container) {
     g.position.set(sx, 0, sz);
     winterDecorGroup.add(g);
   }
-  addSnowman(-3.6, -2.0);
+  addSnowman(-6.4, -3.2);
   addSnowman(49.5, 4.2);
 
   let currentSeasonTheme = null;
@@ -1943,7 +1943,8 @@ export function createWorld3D(container) {
     overworldGroup.add(rock);
   }
 
-  // Veier og gater fra worldConfig.js (brosteinsgater får lyse fortauskanter for god oversikt!)
+  // Veier og gater fra worldConfig.js — tydelige lag uten blinking (Z-fighting)!
+  // Lag: bakke=0 -> tomt=0.024 -> grusvei=0.044 -> torg=0.052 -> fortau=0.064 -> asfalt=0.08 -> gangsti=0.096
   for (const road of ROADS) {
     if (road.style === 'cobble') {
       const sidewalkMat = createSoftMaterial(0xe8e2d5, 0.94);
@@ -1951,10 +1952,10 @@ export function createWorld3D(container) {
       sidewalkMat.userData.winterColor = 0xeef4fa;
       mainlandRoadMats.push(sidewalkMat);
       const sidewalk = new THREE.Mesh(
-        new THREE.BoxGeometry(road.width + 0.75, 0.04, road.depth + 0.75),
+        new THREE.BoxGeometry(road.width + 0.75, 0.064, road.depth + 0.75),
         sidewalkMat
       );
-      sidewalk.position.set(road.x, 0.02, road.z);
+      sidewalk.position.set(road.x, 0.032, road.z);
       sidewalk.receiveShadow = true;
       overworldGroup.add(sidewalk);
 
@@ -1963,34 +1964,36 @@ export function createWorld3D(container) {
       asphaltMat.userData.winterColor = 0xa7b3bf;
       mainlandRoadMats.push(asphaltMat);
       const asphalt = new THREE.Mesh(
-        new THREE.BoxGeometry(road.width, 0.06, road.depth),
+        new THREE.BoxGeometry(road.width, 0.08, road.depth),
         asphaltMat
       );
-      asphalt.position.set(road.x, 0.032, road.z);
+      asphalt.position.set(road.x, 0.04, road.z);
       asphalt.receiveShadow = true;
       overworldGroup.add(asphalt);
     } else {
-      const color = road.style === 'stone' ? 0xd6d0c4 : 0xc9a977;
+      const isStone = road.style === 'stone';
+      const color = isStone ? 0xd6d0c4 : 0xc9a977;
+      const topH = isStone ? 0.096 : 0.044;
       const rMat = createSoftMaterial(color, 0.94);
       rMat.userData.summerColor = color;
-      rMat.userData.winterColor = road.style === 'stone' ? 0xdfe7f0 : 0xc4b7a3;
+      rMat.userData.winterColor = isStone ? 0xdfe7f0 : 0xc4b7a3;
       mainlandRoadMats.push(rMat);
       const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(road.width, 0.05, road.depth),
+        new THREE.BoxGeometry(road.width, topH, road.depth),
         rMat
       );
-      mesh.position.set(road.x, 0.025, road.z);
+      mesh.position.set(road.x, topH / 2, road.z);
       mesh.receiveShadow = true;
       overworldGroup.add(mesh);
     }
   }
 
-  // --- Hjemmeenga pynt ---
+  // --- Hjemmeenga pynt (god plass rundt den store tomten!) ---
   for (const [x, z, s] of [
-    [-7.5, -7.2, 1.1],
-    [-4.8, -8.1, 0.9],
-    [5.2, -8.0, 0.95],
-    [7.6, -6.8, 1.15],
+    [-9.8, -11.6, 1.1],
+    [-6.0, -12.6, 0.95],
+    [6.2, -12.5, 0.95],
+    [9.8, -11.4, 1.15],
     [-7.2, 8.2, 0.9],
     [7.4, 8.2, 0.95],
   ]) {
@@ -2976,10 +2979,10 @@ export function createWorld3D(container) {
   const propCZ = (PLAYER_PROPERTY.minZ + PLAYER_PROPERTY.maxZ) / 2;
 
   const propGround = new THREE.Mesh(
-    new THREE.BoxGeometry(propW, 0.04, propD),
+    new THREE.BoxGeometry(propW, 0.024, propD),
     createSoftMaterial(0x88cc68, 0.92)
   );
-  propGround.position.set(propCX, 0.02, propCZ);
+  propGround.position.set(propCX, 0.012, propCZ);
   propGround.receiveShadow = true;
   overworldGroup.add(propGround);
 
@@ -2989,17 +2992,18 @@ export function createWorld3D(container) {
     opacity: 0.78,
   });
 
-  // Små kantstriper langs tomtegrensen (med åpning ved gangstien foran)
+  // Små kantstriper langs den nye store tomtegrensen (med åpning ved gangstien foran)
+  const frontSegW = (propW - 2.6) / 2;
   const borderBars = [
-    [propCX, PLAYER_PROPERTY.minZ, propW, 0.16],
-    [PLAYER_PROPERTY.minX, propCZ, 0.16, propD],
-    [PLAYER_PROPERTY.maxX, propCZ, 0.16, propD],
-    [-3.1, PLAYER_PROPERTY.maxZ, 4.2, 0.16],
-    [3.1, PLAYER_PROPERTY.maxZ, 4.2, 0.16],
+    [propCX, PLAYER_PROPERTY.minZ, propW, 0.18],
+    [PLAYER_PROPERTY.minX, propCZ, 0.18, propD],
+    [PLAYER_PROPERTY.maxX, propCZ, 0.18, propD],
+    [PLAYER_PROPERTY.minX + frontSegW / 2, PLAYER_PROPERTY.maxZ, frontSegW, 0.18],
+    [PLAYER_PROPERTY.maxX - frontSegW / 2, PLAYER_PROPERTY.maxZ, frontSegW, 0.18],
   ];
   for (const [bx, bz, bw, bd] of borderBars) {
     const strip = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.05, bd), propBorderMat);
-    strip.position.set(bx, 0.045, bz);
+    strip.position.set(bx, 0.055, bz);
     overworldGroup.add(strip);
   }
 
@@ -3007,17 +3011,34 @@ export function createWorld3D(container) {
   const cornerPostMat = createSoftMaterial(0x9a6a3f);
   for (const cx of [PLAYER_PROPERTY.minX, PLAYER_PROPERTY.maxX]) {
     for (const cz of [PLAYER_PROPERTY.minZ, PLAYER_PROPERTY.maxZ]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.85, 0.28), cornerPostMat);
-      post.position.set(cx, 0.42, cz);
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.95, 0.32), cornerPostMat);
+      post.position.set(cx, 0.47, cz);
       post.castShadow = true;
       overworldGroup.add(post);
     }
   }
 
-  const propSign = createLabelSprite('Din eiendom', '#2f7d4d');
-  propSign.scale.set(2.6, 0.8, 1);
-  propSign.position.set(-2.9, 1.45, PLAYER_PROPERTY.maxZ + 0.15);
+  let propSign = createLabelSprite('Din eiendom', '#2f7d4d');
+  propSign.scale.set(3.2, 0.88, 1);
+  propSign.position.set(-4.0, 1.55, PLAYER_PROPERTY.maxZ + 0.15);
   overworldGroup.add(propSign);
+
+  function setPlotLabel(text, bgColor = '#2f7d4d') {
+    overworldGroup.remove(propSign);
+    propSign = createLabelSprite(text, bgColor);
+    propSign.scale.set(3.4, 0.9, 1);
+    propSign.position.set(-4.0, 1.55, PLAYER_PROPERTY.maxZ + 0.15);
+    overworldGroup.add(propSign);
+  }
+
+  function teleportPlayer(x, z) {
+    player.root.position.set(x, 0, z);
+    player.root.rotation.y = Math.PI;
+    if (activePet) {
+      activePet.root.position.set(x - 1.4, 0, z + 1.0);
+    }
+    spawnBurst(x, 1.0, z, 0xffd54f, 12);
+  }
 
   // Hytte-holder + pynt på spillerens egen tomt
   const propertyDecorGroup = new THREE.Group();
@@ -3030,21 +3051,21 @@ export function createWorld3D(container) {
     const active = new Set(decorIds);
 
     if (active.has('flowers')) {
-      for (const fx of [-2.9, 2.9]) {
+      for (const fx of [-4.2, 4.2]) {
         const bed = new THREE.Mesh(
-          new THREE.BoxGeometry(2.0, 0.14, 0.9),
+          new THREE.BoxGeometry(2.4, 0.14, 1.0),
           createSoftMaterial(0x7c5333)
         );
-        bed.position.set(fx, 0.07, -1.9);
+        bed.position.set(fx, 0.07, -1.8);
         propertyDecorGroup.add(bed);
 
         const colors = [0xff8fab, 0xffe066, 0xffffff, 0x9bd7ff];
         for (let i = 0; i < 4; i += 1) {
           const bloom = new THREE.Mesh(
-            new THREE.SphereGeometry(0.18, 7, 7),
+            new THREE.SphereGeometry(0.2, 7, 7),
             new THREE.MeshBasicMaterial({ color: colors[i] })
           );
-          bloom.position.set(fx - 0.6 + i * 0.4, 0.28, -1.9);
+          bloom.position.set(fx - 0.72 + i * 0.48, 0.28, -1.8);
           propertyDecorGroup.add(bloom);
         }
       }
@@ -3052,13 +3073,13 @@ export function createWorld3D(container) {
 
     if (active.has('bench')) {
       const bench = createBench(Math.PI / 2);
-      bench.position.set(-3.6, 0, -4.6);
+      bench.position.set(-6.0, 0, -5.8);
       propertyDecorGroup.add(bench);
     }
 
     if (active.has('lantern')) {
       const lamp = createLampPost();
-      lamp.position.set(2.3, 0, -1.2);
+      lamp.position.set(2.4, 0, -1.1);
       propertyDecorGroup.add(lamp);
     }
 
@@ -3089,12 +3110,12 @@ export function createWorld3D(container) {
         tree.add(apple);
       }
 
-      tree.position.set(3.5, 0, -6.2);
+      tree.position.set(6.0, 0, -8.2);
       propertyDecorGroup.add(tree);
     }
 
     if (active.has('lt_viking_torch')) {
-      for (const tx of [-1.8, 1.8]) {
+      for (const tx of [-2.2, 2.2]) {
         const torch = new THREE.Group();
         const post = new THREE.Mesh(
           new THREE.CylinderGeometry(0.08, 0.12, 1.5, 6),
@@ -3112,22 +3133,22 @@ export function createWorld3D(container) {
         );
         flame.position.y = 1.84;
         torch.add(post, bowl, flame);
-        torch.position.set(tx, 0, -0.5);
+        torch.position.set(tx, 0, -0.7);
         propertyDecorGroup.add(torch);
       }
     }
 
     if (active.has('lt_fountain')) {
       const miniF = createFountain();
-      miniF.scale.setScalar(0.68);
-      miniF.position.set(-3.3, 0, -6.2);
+      miniF.scale.setScalar(0.8);
+      miniF.position.set(-5.6, 0, -8.2);
       propertyDecorGroup.add(miniF);
     }
 
     if (active.has('lt_gazebo')) {
       const gazebo = new THREE.Group();
       const floor = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.3, 1.4, 0.18, 6),
+        new THREE.CylinderGeometry(1.4, 1.5, 0.18, 6),
         createSoftMaterial(0xd9d2c5)
       );
       floor.position.y = 0.09;
@@ -3137,19 +3158,19 @@ export function createWorld3D(container) {
       for (let i = 0; i < 6; i += 1) {
         const a = (i / 6) * Math.PI * 2;
         const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.6, 6), postMat);
-        post.position.set(Math.cos(a) * 1.1, 0.9, Math.sin(a) * 1.1);
+        post.position.set(Math.cos(a) * 1.15, 0.9, Math.sin(a) * 1.15);
         gazebo.add(post);
       }
 
       const roof = new THREE.Mesh(
-        new THREE.ConeGeometry(1.55, 0.9, 6),
+        new THREE.ConeGeometry(1.65, 0.95, 6),
         createSoftMaterial(0xc8553d)
       );
       roof.position.y = 2.1;
       roof.castShadow = true;
       gazebo.add(roof);
 
-      gazebo.position.set(3.6, 0, -3.2);
+      gazebo.position.set(6.0, 0, -4.4);
       propertyDecorGroup.add(gazebo);
     }
   }
@@ -3949,7 +3970,7 @@ export function createWorld3D(container) {
           nextX = Math.max(westMin, Math.min(eastMax, nextX));
 
           const targetZone = getZoneAt(nextX, nextZ);
-          const minZAllowed = targetZone.id === 'village' ? -21.0 : -9.2;
+          const minZAllowed = targetZone.id === 'village' ? -21.0 : targetZone.id === 'home' ? -12.0 : -9.2;
           const maxZAllowed = targetZone.id === 'village' ? 22.8 : 10.2;
           nextZ = Math.max(minZAllowed, Math.min(maxZAllowed, nextZ));
 
@@ -4491,6 +4512,8 @@ export function createWorld3D(container) {
     setIslandUnlocked,
     startFerryTrip,
     setPropertyDecor,
+    setPlotLabel,
+    teleportPlayer,
     setNpcStatuses,
     setQuestTarget,
     setPlayerAppearance,

@@ -37,6 +37,7 @@ const remotePlayers = new Map();
 let listeners = {
   onPlayersChange: null,
   onChatMessage: null,
+  onPlotInvite: null,
   onStatusChange: null,
 };
 
@@ -218,6 +219,11 @@ function startLocalChannel(roomId) {
       removeRemote(data.playerId);
     } else if (data.type === 'chat' && listeners.onChatMessage) {
       listeners.onChatMessage(data.message);
+    } else if (data.type === 'plot_invite' && listeners.onPlotInvite) {
+      const inv = data.invite;
+      if (inv && (!inv.targetPlayerId || inv.targetPlayerId === localPlayerId)) {
+        listeners.onPlotInvite(inv);
+      }
     }
   };
 
@@ -272,6 +278,12 @@ async function startSupabaseChannel(roomId) {
       if (payload && payload.playerId !== localPlayerId && listeners.onChatMessage) {
         listeners.onChatMessage(payload);
       }
+    });
+
+    channel.on('broadcast', { event: 'plot_invite' }, ({ payload }) => {
+      if (!payload || payload.fromPlayerId === localPlayerId) return;
+      if (payload.targetPlayerId && payload.targetPlayerId !== localPlayerId) return;
+      if (listeners.onPlotInvite) listeners.onPlotInvite(payload);
     });
 
     channel.on('presence', { event: 'leave' }, ({ key }) => {
@@ -331,12 +343,13 @@ export async function connectMultiplayer({
   serverRoom = 'no-1',
   onPlayersChange,
   onChatMessage,
+  onPlotInvite,
   onStatusChange,
 }) {
   teardown();
   localPlayerId = playerId;
   currentRoom = SERVER_REGIONS.some((r) => r.id === serverRoom) ? serverRoom : 'no-1';
-  listeners = { onPlayersChange, onChatMessage, onStatusChange };
+  listeners = { onPlayersChange, onChatMessage, onPlotInvite, onStatusChange };
 
   if (isSupabaseConfigured()) {
     await startSupabaseChannel(currentRoom);
@@ -379,6 +392,24 @@ export function broadcastChatMessage(message) {
       type: 'broadcast',
       event: 'chat',
       payload: message,
+    });
+  }
+}
+
+export function broadcastPlotInvite(invite) {
+  if (!invite || !localPlayerId) return;
+  const payload = { ...invite, fromPlayerId: localPlayerId, sentAt: Date.now() };
+  if (mode === 'local' && broadcastChannel) {
+    broadcastChannel.postMessage({
+      type: 'plot_invite',
+      playerId: localPlayerId,
+      invite: payload,
+    });
+  } else if (mode === 'supabase' && channel && channelSubscribed) {
+    channel.send({
+      type: 'broadcast',
+      event: 'plot_invite',
+      payload,
     });
   }
 }

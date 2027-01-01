@@ -9,7 +9,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./assets/images/icon.svg" type="image/svg+xml" />
     <title>LootCoin</title>
-    <link rel="stylesheet" href="./src/styles.css?v=35" />
+    <link rel="stylesheet" href="./src/styles.css?v=38" />
   </head>
   <body>
     <div class="game-shell">
@@ -95,15 +95,37 @@
       <!-- Felles chat-logg i hjørnet (så alle ser chat også fra andre deler av byen!) -->
       <aside id="chat-feed" class="chat-feed" aria-label="Siste chatmeldinger" hidden></aside>
 
+      <!-- Banner når du besøker en annen spillers tomt -->
+      <div id="visit-banner" class="visit-banner" hidden>
+        <span id="visit-banner-text">🏠 Besøker tomt</span>
+        <button id="visit-home-btn" type="button">← Hjem til min tomt</button>
+      </div>
+
+      <!-- Invitasjon til en annen spillers tomt -->
+      <div id="invite-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="invite-title" hidden>
+        <div class="market-dialog menu-dialog loot-summary-dialog">
+          <div class="pet-hero-icon" aria-hidden="true">🏠</div>
+          <h2 id="invite-title">Invitasjon til husbesøk!</h2>
+          <p id="invite-text" class="pet-modal-text"></p>
+          <div class="menu-actions pet-modal-actions">
+            <button id="invite-decline-btn" type="button" class="close-btn">Ikke nå</button>
+            <button id="invite-accept-btn" type="button">Bli med &amp; se huset!</button>
+          </div>
+        </div>
+      </div>
+
       <!-- Oversikt over alle spillere online -->
       <div id="players-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="players-title" hidden>
         <div class="market-dialog menu-dialog">
           <div class="market-header">
             <div>
               <h2 id="players-title">🟢 Spillere online</h2>
-              <p id="players-subtitle" class="market-subtitle">Ser alle i samme server – også når de looter!</p>
+              <p id="players-subtitle" class="market-subtitle">Ser alle i samme server – inviter dem til huset ditt!</p>
             </div>
             <button id="close-players-btn" type="button" class="close-btn" data-i18n="close">Lukk</button>
+          </div>
+          <div style="margin-bottom: 10px;">
+            <button id="invite-all-btn" type="button">📨 Inviter alle til min tomt</button>
           </div>
           <div id="players-list" class="market-trades"></div>
         </div>
@@ -306,6 +328,9 @@
               <p class="market-subtitle" data-i18n="decorSub">Gratis startpynt – ekstra temaer og møbler kommer med LT senere</p>
             </div>
             <button id="close-decor-btn" type="button" class="close-btn" data-i18n="close">Lukk</button>
+          </div>
+          <div style="margin-bottom: 10px;">
+            <button id="decor-invite-btn" type="button">📨 Inviter venner til huset mitt</button>
           </div>
           <div id="decor-list" class="market-trades"></div>
         </div>
@@ -740,6 +765,6 @@
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=37"></script>
+    <script type="module" src="./src/main.js?v=38"></script>
   </body>
 </html>

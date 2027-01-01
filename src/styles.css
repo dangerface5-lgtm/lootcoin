@@ -2207,6 +2207,52 @@ body.is-mobile .controls-hint {
   z-index: 47;
 }
 
+/* Feiringer & invitasjoner må ALLTID ligge over 3D-kjøpesenteret (z-index 38)! */
+#pet-modal,
+#quest-notice-modal,
+#loot-summary-modal,
+#fish-modal,
+#slide-summary-modal,
+#invite-modal {
+  z-index: 60;
+}
+
+.visit-banner {
+  position: fixed;
+  top: 170px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 28;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);
+  color: #ffffff;
+  border: 2px solid #99f6e4;
+  box-shadow: 0 8px 22px rgba(15, 118, 110, 0.36);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.visit-banner[hidden] {
+  display: none;
+}
+
+.visit-banner button {
+  padding: 4px 10px;
+  font-size: 0.78rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  box-shadow: none;
+}
+
+.visit-banner button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.36);
+}
+
 /* Hindre at minikartet overlapper knapper på mellomsmal skjerm (~760–1100px) */
 @media (max-width: 1120px) and (min-width: 641px) {
   .minimap-card {

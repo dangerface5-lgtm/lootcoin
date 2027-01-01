@@ -43,7 +43,7 @@ import {
   getEquippedSpeedMultiplier,
   getPetBonus,
 } from './game/shopConfig.js';
-import { createMinimap } from './game/minimap.js?v=31';
+import { createMinimap } from './game/minimap.js?v=38';
 import { getHolidayInfo } from './game/seasons.js?v=31';
 import { createSlide3D } from './game/slide3d.js?v=23';
 import {
@@ -53,8 +53,8 @@ import {
   getUpgradeButtonLabel,
   getUpgradeCost,
 } from './game/state.js?v=23';
-import { createWorld3D } from './game/world3d.js?v=33';
-import { GATES, ISLAND_UNLOCK, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=28';
+import { createWorld3D } from './game/world3d.js?v=38';
+import { GATES, ISLAND_UNLOCK, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=38';
 import { clearAdminLog, getAdminLog, recordAdminPlayerSeen } from './services/adminLog.js?v=24';
 import { createAudioEngine } from './services/audio.js?v=20';
 import { sendChatMessage, subscribeToChat } from './services/chat.js?v=20';
@@ -62,10 +62,11 @@ import { censorText, sanitizeDisplayName } from './services/moderation.js?v=20';
 import {
   SERVER_REGIONS,
   broadcastChatMessage,
+  broadcastPlotInvite,
   connectMultiplayer,
   getMultiplayerInfo,
   updateLocalPresence,
-} from './services/multiplayer.js?v=20';
+} from './services/multiplayer.js?v=38';
 import {
   getLanguagePreference,
   setLanguagePreference,
@@ -236,6 +237,16 @@ const onlineCountEl = document.getElementById('online-count');
 const playersModalEl = document.getElementById('players-modal');
 const closePlayersBtn = document.getElementById('close-players-btn');
 const playersListEl = document.getElementById('players-list');
+const inviteAllBtn = document.getElementById('invite-all-btn');
+const decorInviteBtn = document.getElementById('decor-invite-btn');
+const visitBannerEl = document.getElementById('visit-banner');
+const visitBannerTextEl = document.getElementById('visit-banner-text');
+const visitHomeBtn = document.getElementById('visit-home-btn');
+const inviteModalEl = document.getElementById('invite-modal');
+const inviteTitleEl = document.getElementById('invite-title');
+const inviteTextEl = document.getElementById('invite-text');
+const inviteAcceptBtn = document.getElementById('invite-accept-btn');
+const inviteDeclineBtn = document.getElementById('invite-decline-btn');
 const chatFeedEl = document.getElementById('chat-feed');
 const sfxToggleEl = document.getElementById('sfx-toggle');
 const volumeSliderEl = document.getElementById('volume-slider');
@@ -425,6 +436,9 @@ let pendingPetOfferId = null;
 let pendingActivity = 'loot'; // 'loot' eller 'slide'
 let chatOpen = false;
 let playersModalOpen = false;
+let inviteModalOpen = false;
+let pendingInvite = null;
+let visitingPlot = null; // { fromPlayerId, fromName, cabinLevel, decor }
 let chatHistory = [];
 let activeRealm = null;
 let remotePlayersList = [];
@@ -1573,7 +1587,7 @@ function render() {
     upgradeCostEl.textContent = costText;
   }
   upgradeBtn.textContent = getTranslatedUpgradeLabel(cabin.level);
-  upgradeBtn.disabled = !canAfford || !isOnProperty || Boolean(activeRealm);
+  upgradeBtn.disabled = !canAfford || !isOnProperty || Boolean(activeRealm) || Boolean(visitingPlot);
 
   gameTimerEl.textContent = timeLeft;
   roundScoreEl.textContent = roundScore;
@@ -1917,6 +1931,7 @@ function openPetUnlockModal(pet) {
   petModalOpen = true;
   pressedKeys.clear();
   updateMovement();
+  if (typeof mallWorld !== 'undefined') mallWorld.setMovement(0, 0);
 
   petModalIconEl.textContent = pet.icon;
   petModalTitleEl.textContent = t('petUnlockTitle', { name: petName });
@@ -1952,6 +1967,7 @@ function openPetCelebrationModal(pet) {
   petModalOpen = true;
   pressedKeys.clear();
   updateMovement();
+  if (typeof mallWorld !== 'undefined') mallWorld.setMovement(0, 0);
 
   petModalIconEl.textContent = pet.icon;
   petModalTitleEl.textContent = t('petCelebTitle', { name: petName.toLowerCase() });
@@ -2986,6 +3002,7 @@ function recordLocalAndRemoteAdminStats() {
     locationLabel: meLoc,
     level: state.player.level ?? 1,
     cabinLevel: getCabin().level,
+    decor: getPropertyDecor(),
     coins: state.player.coins ?? 0,
   });
 
@@ -3931,8 +3948,107 @@ function renderPlayersList() {
 
     info.append(title, detail);
     row.appendChild(info);
+
+    if (!p.isSelf) {
+      const invBtn = document.createElement('button');
+      invBtn.type = 'button';
+      invBtn.className = 'secondary-btn';
+      invBtn.textContent = '📨 Inviter';
+      invBtn.addEventListener('click', () => {
+        sendPlotInviteTo(p.playerId, safeDisplayName);
+      });
+      row.appendChild(invBtn);
+    }
+
     playersListEl.appendChild(row);
   }
+}
+
+function sendPlotInviteTo(targetPlayerId = null, targetName = 'alle') {
+  const myName = sanitizeDisplayName(state.player.displayName, 'Gjest');
+  const myCabinLevel = getCabin().level;
+  const myDecor = getPropertyDecor();
+  broadcastPlotInvite({
+    targetPlayerId,
+    fromName: myName,
+    cabinLevel: myCabinLevel,
+    decor: myDecor,
+  });
+  audio.playSfx('coin');
+  setStatus(
+    targetPlayerId
+      ? `📨 Inviterte ${targetName} til huset ditt (Nivå ${myCabinLevel})!`
+      : `📨 Inviterte alle online til huset ditt (Nivå ${myCabinLevel})!`
+  );
+}
+
+function showPlotInviteModal(invite) {
+  if (!invite || activeRealm) return;
+  pendingInvite = invite;
+  const hostName = sanitizeDisplayName(invite.fromName, 'En spiller');
+  const hostLvl = Math.max(1, Number(invite.cabinLevel || 1));
+  if (inviteTitleEl) inviteTitleEl.textContent = `🏠 ${hostName} inviterer deg!`;
+  if (inviteTextEl) {
+    inviteTextEl.textContent = `Vil du besøke ${hostName} sin tomt og se huset (${getTranslatedBuildingName(hostLvl)}, Nivå ${hostLvl})?`;
+  }
+  inviteModalOpen = true;
+  pressedKeys.clear();
+  updateMovement();
+  inviteModalEl.hidden = false;
+  audio.playSfx('coin');
+  focusFirstInModal(inviteModalEl, inviteAcceptBtn);
+}
+
+function closePlotInviteModal() {
+  inviteModalOpen = false;
+  pendingInvite = null;
+  if (inviteModalEl) inviteModalEl.hidden = true;
+}
+
+function startVisitingPlot(invite) {
+  if (!invite) return;
+  if (playersModalOpen) closePlayersModal();
+  if (decorOpen) closeDecorModal();
+  if (menuOpen) closeMenuModal();
+  if (activeRealm === 'mall') closeMall3D();
+  visitingPlot = {
+    fromPlayerId: invite.fromPlayerId,
+    fromName: sanitizeDisplayName(invite.fromName, 'Spiller'),
+    cabinLevel: Math.max(1, Number(invite.cabinLevel || 1)),
+    decor: Array.isArray(invite.decor) ? invite.decor : [],
+  };
+  world.setCabinLevel(visitingPlot.cabinLevel, false);
+  world.setPropertyDecor(visitingPlot.decor);
+  if (typeof world.setPlotLabel === 'function') {
+    world.setPlotLabel(`${visitingPlot.fromName}s tomt`, '#0f766e');
+  }
+  if (typeof world.teleportPlayer === 'function') {
+    world.teleportPlayer(0, -1.6);
+  }
+  if (visitBannerEl && visitBannerTextEl) {
+    visitBannerTextEl.textContent = `🏠 Besøker ${visitingPlot.fromName}s tomt (${getTranslatedBuildingName(visitingPlot.cabinLevel)} · Nivå ${visitingPlot.cabinLevel})`;
+    visitBannerEl.hidden = false;
+  }
+  setStatus(`🏠 Du besøker nå ${visitingPlot.fromName} sin eiendom!`);
+  audio.playSfx('upgrade');
+  render();
+}
+
+function stopVisitingPlot() {
+  if (!visitingPlot) return;
+  visitingPlot = null;
+  world.setCabinLevel(getCabin().level, false);
+  world.setPropertyDecor(getPropertyDecor());
+  if (typeof world.setPlotLabel === 'function') {
+    world.setPlotLabel('Din eiendom', '#2f7d4d');
+  }
+  if (typeof world.teleportPlayer === 'function') {
+    world.teleportPlayer(0, 2.2);
+  }
+  if (visitBannerEl) visitBannerEl.hidden = true;
+  setStatus('🏠 Tilbake på din egen eiendom!');
+  audio.playSfx('click');
+  render();
 }
 
 function openPlayersModal() {
@@ -4015,6 +4131,9 @@ async function startMultiplayerConnection() {
       addChatFeedMessage(safeName, safeText, false);
       if (isOnProperty || activeRealm) return;
       world.showRemoteChatBubble(message.playerId, safeText, 6);
+    },
+    onPlotInvite: (invite) => {
+      showPlotInviteModal(invite);
     },
     onStatusChange: (info) => {
       updateMultiplayerStatusUI(info);
@@ -4796,6 +4915,7 @@ function updateHudLoop() {
     districtId: activeRealm === 'loot' ? selectedDistrictId : null,
     level: state.player.level ?? 1,
     cabinLevel: getCabin().level,
+    decor: getPropertyDecor(),
     coins: state.player.coins ?? 0,
     country: detectRoughCountry(),
     ageGroup: state.player.ageGroup || 'ukjent',
@@ -5054,6 +5174,7 @@ function closeExitLootConfirm() {
 function getActiveModalEl() {
   if (confirmExitLootOpen) return confirmExitLootModalEl;
   if (adminOpen) return adminModalEl;
+  if (inviteModalOpen) return inviteModalEl;
   if (authOpen) return authModalEl;
   if (arcadeOpen) return arcadeModalEl;
   if (slideSummaryOpen) return slideSummaryModalEl;
@@ -5213,6 +5334,12 @@ window.addEventListener('keydown', (event) => {
       event.preventDefault();
       closeSlideConfirm();
     }
+    return;
+  }
+
+  if (event.code === 'Escape' && inviteModalOpen) {
+    event.preventDefault();
+    closePlotInviteModal();
     return;
   }
 
@@ -5996,6 +6123,48 @@ if (onlinePillBtn) {
     onlinePillBtn.blur();
     if (playersModalOpen) closePlayersModal();
     else openPlayersModal();
+  });
+}
+
+if (inviteAllBtn) {
+  inviteAllBtn.addEventListener('click', () => {
+    inviteAllBtn.blur();
+    sendPlotInviteTo(null, 'alle');
+  });
+}
+
+if (decorInviteBtn) {
+  decorInviteBtn.addEventListener('click', () => {
+    decorInviteBtn.blur();
+    sendPlotInviteTo(null, 'alle');
+    closeDecorModal();
+  });
+}
+
+if (visitHomeBtn) {
+  visitHomeBtn.addEventListener('click', () => {
+    visitHomeBtn.blur();
+    stopVisitingPlot();
+  });
+}
+
+if (inviteAcceptBtn) {
+  inviteAcceptBtn.addEventListener('click', () => {
+    const inv = pendingInvite;
+    closePlotInviteModal();
+    startVisitingPlot(inv);
+  });
+}
+
+if (inviteDeclineBtn) {
+  inviteDeclineBtn.addEventListener('click', () => {
+    closePlotInviteModal();
+  });
+}
+
+if (inviteModalEl) {
+  inviteModalEl.addEventListener('click', (event) => {
+    if (event.target === inviteModalEl) closePlotInviteModal();
   });
 }
 
