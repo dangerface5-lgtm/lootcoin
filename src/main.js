@@ -13,6 +13,7 @@ import {
   loadEscapeSkill,
   updateEscapeSkillAfterRun,
 } from './game/escape.js?v=65';
+import { createEscapeWorld3D } from './game/escape3d.js?v=66';
 import { CASINO_BETS, SLOT_SYMBOLS, flipCasinoCoin, spinSlotMachine } from './game/casino.js';
 import { createFishingController } from './game/fishing.js?v=20';
 import { DECOR_ITEMS, DEFAULT_DECOR, DEFAULT_DECOR_POSITIONS, LT_PRESTIGE_PREVIEW } from './game/decorConfig.js?v=47';
@@ -6641,8 +6642,28 @@ function updateHudLoop() {
     zoneNameEl.textContent = '💣 Kanon 3D';
   } else if (activeRealm === 'gokart') {
     zoneNameEl.textContent = '🏎️ Gokart 3D';
+  } else if (activeRealm === 'escape-lobby') {
+    zoneNameEl.textContent = '🔐 Escape Lobby';
+    if (escapeNearLabelEl) {
+      const prox = escapeWorld.getProximity();
+      escapeNearLabelEl.textContent =
+        prox?.kind === 'door'
+          ? `${prox.door.icon} ${prox.door.name}`
+          : prox?.kind === 'exit'
+            ? '🚪 Ut til byen'
+            : 'Gå til en dør';
+    }
   } else if (activeRealm === 'escape') {
-    zoneNameEl.textContent = '🔐 Escape Room';
+    zoneNameEl.textContent = activeEscapeRun ? `${activeEscapeRun.room.icon} ${activeEscapeRun.room.name}` : '🔐 Escape Room';
+    if (escapeNearLabelEl) {
+      const prox = escapeWorld.getProximity();
+      escapeNearLabelEl.textContent =
+        prox?.kind === 'station'
+          ? `🔐 Lås ${prox.station.index + 1}`
+          : activeEscapeRun && escapeStageIdx < activeEscapeRun.stages.length
+            ? `Gå til Lås ${escapeStageIdx + 1}`
+            : '🎉 Utgangen er åpen!';
+    }
   } else if (activeRealm) {
     zoneNameEl.textContent = t('slideName');
   } else {
@@ -6749,6 +6770,14 @@ function updateHudLoop() {
     } else if (activeRealm === 'mall') {
       label = nearMallStore ? 'Åpne' : nearMallExit ? 'Ut' : 'Butikk';
       ready = Boolean(nearMallStore || nearMallExit);
+    } else if (activeRealm === 'escape-lobby') {
+      const prox = escapeWorld.getProximity();
+      label = prox?.kind === 'door' ? 'Åpne' : prox?.kind === 'exit' ? 'Ut' : 'Dør';
+      ready = Boolean(prox);
+    } else if (activeRealm === 'escape') {
+      const prox = escapeWorld.getProximity();
+      label = prox?.kind === 'station' ? 'Lås' : 'Gåte';
+      ready = !escapePuzzleOpen && Boolean(prox);
     } else if (isBite) {
       label = 'NAPP!';
       ready = true;
@@ -6952,7 +6981,7 @@ function tryInteractNearby() {
   }
 
   if (!roundActive && nearEscapePortal) {
-    openEscapeSetupModal({ mode: 'solo' });
+    openEscapeLobby3D();
     return true;
   }
 
@@ -7333,6 +7362,41 @@ window.addEventListener('keydown', (event) => {
     }
     return;
   }
+  if (activeRealm === 'escape-lobby' || activeRealm === 'escape') {
+    if ((event.code === 'Escape' || event.key === 'Escape') && !event.repeat) {
+      event.preventDefault();
+      if (escapePuzzleOpen) {
+        closeEscapePuzzle();
+      } else if (activeRealm === 'escape') {
+        closeEscapeRun(true, true);
+      } else {
+        closeEscapeLobby3D();
+      }
+      return;
+    }
+    if (escapePuzzleOpen) return;
+    const isMove =
+      event.code === 'ArrowUp' ||
+      event.code === 'ArrowDown' ||
+      event.code === 'ArrowLeft' ||
+      event.code === 'ArrowRight' ||
+      event.code === 'KeyW' ||
+      event.code === 'KeyA' ||
+      event.code === 'KeyS' ||
+      event.code === 'KeyD';
+    if (isMove) {
+      event.preventDefault();
+      pressedKeys.add(event.code);
+      syncEscapeMove();
+      return;
+    }
+    if ((event.code === 'Space' || isEnterKey(event)) && !event.repeat) {
+      event.preventDefault();
+      triggerEscapeInteract();
+      return;
+    }
+    return;
+  }
   if (activeRealm === 'mall') {
     const isMove =
       event.code === 'ArrowUp' ||
@@ -7525,6 +7589,8 @@ window.addEventListener('keyup', (event) => {
       if (pressedKeys.has('ArrowUp') || pressedKeys.has('KeyW')) dz -= 1;
       if (pressedKeys.has('ArrowDown') || pressedKeys.has('KeyS')) dz += 1;
       mallWorld.setMovement(dx, dz);
+    } else if (activeRealm === 'escape-lobby' || activeRealm === 'escape') {
+      syncEscapeMove();
     } else if (activeRealm === 'cannon') {
       syncCannonMoveDir();
     } else if (activeRealm === 'gokart') {
@@ -7544,6 +7610,7 @@ window.addEventListener('blur', () => {
   pressedKeys.clear();
   updateMovement();
   lootWorld.setMovement(0, 0);
+  if (typeof escapeWorld !== 'undefined') escapeWorld.setMovement(0, 0);
   cannonGame.setMoveDir(0);
 });
 
@@ -7695,7 +7762,7 @@ worldContainer.addEventListener('pointerdown', (event) => {
 
   if (result.escapePortal) {
     if (nearEscapePortal) {
-      openEscapeSetupModal({ mode: 'solo' });
+      openEscapeLobby3D();
     } else {
       setStatus('Gå bort til 🔐 Escape Room-portalen (merket med 🔐 på kartet) for å spille!');
     }
@@ -8701,6 +8768,8 @@ function stopTouchJoystick() {
     lootWorld.setMovement(0, 0);
   } else if (touchMode === 'mall') {
     mallWorld.setMovement(0, 0);
+  } else if (touchMode === 'escape') {
+    escapeWorld.setMovement(0, 0);
   } else if (touchMode === 'world') {
     world.setMovement(0, 0);
   }
@@ -8767,6 +8836,7 @@ function attachTouchDrag(el, mode) {
       if (dist < TOUCH_DEADZONE) {
         if (mode === 'loot') lootWorld.setMovement(0, 0);
         else if (mode === 'mall') mallWorld.setMovement(0, 0);
+        else if (mode === 'escape') escapeWorld.setMovement(0, 0);
         else world.setMovement(0, 0);
         return;
       }
@@ -8778,6 +8848,8 @@ function attachTouchDrag(el, mode) {
         lootWorld.setMovement(moveX, moveZ);
       } else if (mode === 'mall') {
         mallWorld.setMovement(moveX, moveZ);
+      } else if (mode === 'escape') {
+        escapeWorld.setMovement(moveX, moveZ);
       } else {
         world.setMovement(moveX, moveZ);
       }
@@ -8801,6 +8873,7 @@ function attachTouchDrag(el, mode) {
 attachTouchDrag(worldContainer, 'world');
 attachTouchDrag(lootStageEl, 'loot');
 attachTouchDrag(mallStageEl, 'mall');
+attachTouchDrag(document.getElementById('escape-stage'), 'escape');
 
 if (exitMallBtn) {
   exitMallBtn.addEventListener('click', () => {
@@ -8890,6 +8963,10 @@ if (mobileActionBtn) {
       if (nearMallStore) openGearShop(nearMallStore.id);
       else if (nearMallExit) closeMall3D();
       else openGearShop('hall');
+      return;
+    }
+    if (activeRealm === 'escape-lobby' || activeRealm === 'escape') {
+      triggerEscapeInteract();
       return;
     }
     if (activeRealm === 'slide') {
@@ -9231,9 +9308,9 @@ function getPlaceInfoForSnapshot(snapshot) {
       icon: '🔐',
       title: ESCAPE_PORTAL.name,
       tag: 'Portal',
-      text: 'Nye adaptive gåter hver gang! Spill alene eller co-op med venner!',
-      actionLabel: 'Åpne',
-      onAction: () => openEscapeSetupModal({ mode: 'solo' }),
+      text: 'Gå inn i 3D-lobbyen & 3D-rommene! Nye adaptive gåter alene eller co-op!',
+      actionLabel: 'Gå inn',
+      onAction: () => openEscapeLobby3D(),
     };
   }
 
@@ -10063,15 +10140,21 @@ const escapeInviteDeclineBtn = document.getElementById('escape-invite-decline-bt
 const escapeInviteAcceptBtn = document.getElementById('escape-invite-accept-btn');
 
 const escapeOverlayEl = document.getElementById('escape-overlay');
+const escapeStageEl = document.getElementById('escape-stage');
 const escapeChamberEl = document.getElementById('escape-chamber');
 const escapeRoomNameEl = document.getElementById('escape-room-name');
 const escapeTierBadgeEl = document.getElementById('escape-tier-badge');
 const escapeCoopBadgeEl = document.getElementById('escape-coop-badge');
+const escapeNearLabelEl = document.getElementById('escape-near-label');
 const escapeStagePillEl = document.getElementById('escape-stage-pill');
 const escapeTimerPillEl = document.getElementById('escape-timer-pill');
 const escapeHintBtn = document.getElementById('escape-hint-btn');
 const escapeExitBtn = document.getElementById('escape-exit-btn');
 const escapeProgressBarEl = document.getElementById('escape-progress-bar');
+const escapeRoomToastEl = document.getElementById('escape-room-toast');
+const escapePuzzlePanelEl = document.getElementById('escape-puzzle-panel');
+const escapePuzzleCloseBtn = document.getElementById('escape-puzzle-close-btn');
+const escapeControlsHintEl = document.getElementById('escape-controls-hint');
 const escapeStageTitleEl = document.getElementById('escape-stage-title');
 const escapeStagePromptEl = document.getElementById('escape-stage-prompt');
 const escapeStageBodyEl = document.getElementById('escape-stage-body');
@@ -10080,17 +10163,164 @@ const escapeFeedbackEl = document.getElementById('escape-feedback');
 
 let escapeSetupOpen = false;
 let escapeInviteOpen = false;
+let escapePuzzleOpen = false;
 let pendingEscapeInvite = null;
 let escapeSetupState = { mode: 'solo', roomId: 'pharaoh', tierChoice: 'auto', oppId: null, oppName: '' };
 let activeEscapeRun = null;
 let escapeStageIdx = 0;
 let escapeTimeLeft = 0;
 let escapeTimerId = null;
+let escapeFinishTimerId = null;
+let escapeToastTimerId = null;
 let escapeMistakes = 0;
 let escapeHintsUsed = 0;
 let escapeCoopPartnerId = null;
 let escapeCoopPartnerName = '';
 let escapeRunId = null;
+
+const escapeWorld = createEscapeWorld3D(escapeStageEl, {
+  onMove: (x, z) => {
+    if (activeRealm === 'escape' && escapeCoopPartnerId && escapeRunId) {
+      broadcastEscapeEvent({
+        kind: 'pos',
+        targetPlayerId: escapeCoopPartnerId,
+        runId: escapeRunId,
+        x,
+        z,
+      });
+    }
+  },
+});
+
+function showEscapeRoomToast(msg, ms = 2400) {
+  if (!escapeRoomToastEl) return;
+  if (escapeToastTimerId) clearTimeout(escapeToastTimerId);
+  escapeRoomToastEl.textContent = msg;
+  escapeRoomToastEl.hidden = false;
+  escapeToastTimerId = setTimeout(() => {
+    escapeRoomToastEl.hidden = true;
+  }, ms);
+}
+
+function syncEscapeMove() {
+  if (escapePuzzleOpen) {
+    escapeWorld.setMovement(0, 0);
+    return;
+  }
+  let dx = 0;
+  let dz = 0;
+  if (pressedKeys.has('ArrowLeft') || pressedKeys.has('KeyA')) dx -= 1;
+  if (pressedKeys.has('ArrowRight') || pressedKeys.has('KeyD')) dx += 1;
+  if (pressedKeys.has('ArrowUp') || pressedKeys.has('KeyW')) dz -= 1;
+  if (pressedKeys.has('ArrowDown') || pressedKeys.has('KeyS')) dz += 1;
+  escapeWorld.setMovement(dx, dz);
+}
+
+function openEscapePuzzle(stationIdx = null) {
+  if (!activeEscapeRun) return;
+  const idx = stationIdx === null ? escapeStageIdx : stationIdx;
+  if (idx < escapeStageIdx) {
+    showEscapeRoomToast('✅ Denne låsen er allerede åpnet!');
+    audio.playSfx('click');
+    return;
+  }
+  if (idx > escapeStageIdx) {
+    showEscapeRoomToast(`🔒 Lås opp Lås ${escapeStageIdx + 1} først!`);
+    audio.playSfx('miss');
+    return;
+  }
+  escapePuzzleOpen = true;
+  pressedKeys.clear();
+  escapeWorld.setMovement(0, 0);
+  if (escapePuzzlePanelEl) escapePuzzlePanelEl.hidden = false;
+  renderCurrentEscapeStage();
+  audio.playSfx('click');
+}
+
+function closeEscapePuzzle() {
+  escapePuzzleOpen = false;
+  if (escapePuzzlePanelEl) escapePuzzlePanelEl.hidden = true;
+}
+
+function triggerEscapeInteract() {
+  const prox = escapeWorld.getProximity();
+  if (activeRealm === 'escape-lobby') {
+    if (prox?.kind === 'door') {
+      openEscapeSetupModal({ mode: 'solo', roomId: prox.door.id });
+    } else if (prox?.kind === 'exit') {
+      closeEscapeLobby3D();
+    } else {
+      showEscapeRoomToast('Gå bort til en av dørene – eller klikk direkte på den!');
+    }
+    return;
+  }
+  if (activeRealm === 'escape') {
+    if (prox?.kind === 'station') {
+      openEscapePuzzle(prox.station.index);
+    } else if (activeEscapeRun && escapeStageIdx < activeEscapeRun.stages.length) {
+      openEscapePuzzle(escapeStageIdx);
+    }
+  }
+}
+
+function applyEscapeLobbyChrome() {
+  closeEscapePuzzle();
+  if (escapeChamberEl) escapeChamberEl.className = 'hud-card escape-hud-bar';
+  if (escapeRoomNameEl) escapeRoomNameEl.textContent = '🔐 Escape Room-lobby';
+  if (escapeTierBadgeEl) escapeTierBadgeEl.hidden = true;
+  if (escapeCoopBadgeEl) escapeCoopBadgeEl.hidden = true;
+  if (escapeStagePillEl) escapeStagePillEl.hidden = true;
+  if (escapeTimerPillEl) escapeTimerPillEl.hidden = true;
+  if (escapeHintBtn) escapeHintBtn.hidden = true;
+  if (escapeProgressBarEl) escapeProgressBarEl.hidden = true;
+  if (escapeNearLabelEl) escapeNearLabelEl.hidden = false;
+  if (escapeExitBtn) escapeExitBtn.textContent = '🚪 Ut til byen';
+  if (escapeControlsHintEl) {
+    escapeControlsHintEl.textContent =
+      'Piltaster / WASD: gå i 3D-lobbyen · Space / Enter / klikk på en dør: velg rom & vanskelighetsgrad · Esc: ut til byen';
+  }
+}
+
+function openEscapeLobby3D() {
+  if (activeRealm && activeRealm !== 'escape-lobby') return;
+  if (menuOpen) closeMenuModal();
+  if (questsOpen) closeQuestsModal();
+  if (characterOpen) closeCharacterModal();
+  if (decorOpen) closeDecorModal();
+  if (marketOpen) closeMarket();
+  if (gearShopOpen) closeGearShop();
+  if (casinoOpen) closeCasino();
+  if (arcadeOpen) closeArcade();
+  if (npcOpen) closeNpcModal();
+  if (chatOpen) closeChat();
+  fishing.cancel();
+
+  pressedKeys.clear();
+  updateMovement();
+  activeRealm = 'escape-lobby';
+  roundActive = false;
+  applyEscapeLobbyChrome();
+  if (escapeOverlayEl) escapeOverlayEl.hidden = false;
+  escapeWorld.buildLobby();
+  escapeWorld.setPartner(false);
+  escapeWorld.start(state.player.appearance);
+  showEscapeRoomToast('Velkommen til Escape Room-lobbyen! Gå til eller klikk på en dør 🚪', 3400);
+  audio.playSfx('click');
+}
+
+function closeEscapeLobby3D() {
+  if (activeRealm !== 'escape-lobby') return;
+  closeEscapeSetupModal();
+  closeEscapePuzzle();
+  pressedKeys.clear();
+  escapeWorld.stop();
+  if (escapeOverlayEl) escapeOverlayEl.hidden = true;
+  activeRealm = null;
+  roundActive = false;
+  lastZoneText = '';
+  audio.playSfx('click');
+  setStatus('Tilbake i byen!');
+}
 
 function setEscapeFeedback(msg, kind = '') {
   if (!escapeFeedbackEl) return;
@@ -10181,7 +10411,7 @@ function renderEscapeSetupUI() {
   }
 }
 
-function openEscapeSetupModal({ mode = 'solo', oppId = null, oppName = '' } = {}) {
+function openEscapeSetupModal({ mode = 'solo', oppId = null, oppName = '', roomId = null } = {}) {
   if (playersModalOpen) closePlayersModal();
   if (friendsModalOpen) closeFriendsModal();
   if (menuOpen) closeMenuModal();
@@ -10190,7 +10420,7 @@ function openEscapeSetupModal({ mode = 'solo', oppId = null, oppName = '' } = {}
 
   escapeSetupState = {
     mode,
-    roomId: escapeSetupState.roomId || 'pharaoh',
+    roomId: roomId || escapeSetupState.roomId || 'pharaoh',
     tierChoice: 'auto',
     oppId: mode === 'coop' ? oppId : null,
     oppName: mode === 'coop' ? oppName : '',
@@ -10236,6 +10466,8 @@ function advanceEscapeStage(broadcast = true) {
   audio.playSfx('coin');
   setEscapeFeedback('🔓 Lås åpnet! Bra jobba!', 'ok');
   escapeStageIdx += 1;
+  escapeWorld.updateSolvedCount(escapeStageIdx);
+  renderEscapeProgress();
   if (broadcast && escapeCoopPartnerId) {
     broadcastEscapeEvent({
       kind: 'stage',
@@ -10245,24 +10477,41 @@ function advanceEscapeStage(broadcast = true) {
     });
   }
   if (escapeStageIdx >= activeEscapeRun.stages.length) {
-    finishEscapeRun(true);
+    stopEscapeTimer();
+    closeEscapePuzzle();
+    showEscapeRoomToast('🎉 Alle låsene er åpne! Utgangsdøren svinger opp!', 2400);
+    if (escapeFinishTimerId) clearTimeout(escapeFinishTimerId);
+    escapeFinishTimerId = setTimeout(() => {
+      escapeFinishTimerId = null;
+      if (activeEscapeRun) finishEscapeRun(true);
+    }, 1550);
     return;
   }
   setTimeout(() => {
-    if (activeEscapeRun) renderCurrentEscapeStage();
-  }, 420);
+    closeEscapePuzzle();
+    if (activeEscapeRun) {
+      showEscapeRoomToast(`🔓 Lås åpnet! Gå til Lås ${escapeStageIdx + 1}!`, 2600);
+    }
+  }, 500);
 }
 
 async function finishEscapeRun(won) {
   if (!activeEscapeRun) return;
   const run = activeEscapeRun;
   const timeUsed = Math.max(1, run.timeLimitSec - escapeTimeLeft);
+  if (escapeFinishTimerId) {
+    clearTimeout(escapeFinishTimerId);
+    escapeFinishTimerId = null;
+  }
   stopEscapeTimer();
+  closeEscapePuzzle();
+  escapeWorld.stop();
+  escapeWorld.setPartner(false);
   activeEscapeRun = null;
   escapeCoopPartnerId = null;
   escapeRunId = null;
   if (escapeOverlayEl) escapeOverlayEl.hidden = true;
-  if (activeRealm === 'escape') activeRealm = null;
+  if (activeRealm === 'escape' || activeRealm === 'escape-lobby') activeRealm = null;
   roundActive = false;
   lastZoneText = '';
 
@@ -10308,7 +10557,7 @@ async function finishEscapeRun(won) {
   }
 }
 
-function closeEscapeRun(notifyPartner = true) {
+function closeEscapeRun(notifyPartner = true, returnToLobby = true) {
   if (notifyPartner && escapeCoopPartnerId) {
     broadcastEscapeEvent({
       kind: 'quit',
@@ -10316,15 +10565,32 @@ function closeEscapeRun(notifyPartner = true) {
       runId: escapeRunId,
     });
   }
+  if (escapeFinishTimerId) {
+    clearTimeout(escapeFinishTimerId);
+    escapeFinishTimerId = null;
+  }
   stopEscapeTimer();
+  closeEscapePuzzle();
   activeEscapeRun = null;
   escapeCoopPartnerId = null;
   escapeRunId = null;
-  if (escapeOverlayEl) escapeOverlayEl.hidden = true;
-  if (activeRealm === 'escape') activeRealm = null;
   roundActive = false;
   lastZoneText = '';
-  setStatus('Tilbake i byen!');
+  if (returnToLobby) {
+    activeRealm = 'escape-lobby';
+    applyEscapeLobbyChrome();
+    if (escapeOverlayEl) escapeOverlayEl.hidden = false;
+    escapeWorld.buildLobby();
+    escapeWorld.setPartner(false);
+    escapeWorld.start(state.player.appearance);
+    showEscapeRoomToast('Tilbake i Escape Room-lobbyen! Velg et nytt rom 🚪', 2600);
+  } else {
+    escapeWorld.stop();
+    escapeWorld.setPartner(false);
+    if (escapeOverlayEl) escapeOverlayEl.hidden = true;
+    if (activeRealm === 'escape' || activeRealm === 'escape-lobby') activeRealm = null;
+    setStatus('Tilbake i byen!');
+  }
 }
 
 function renderCurrentEscapeStage() {
@@ -10582,6 +10848,7 @@ function renderCurrentEscapeStage() {
 
 function startEscapeRun({ roomId = 'pharaoh', tier = 1, seed = Date.now(), coopPartnerId = null, coopPartnerName = '', runId = null } = {}) {
   closeEscapeSetupModal();
+  closeEscapePuzzle();
   const run = generateEscapeRun({ roomId, tier, seed });
   activeEscapeRun = run;
   escapeRunId = runId || run.runId;
@@ -10597,21 +10864,41 @@ function startEscapeRun({ roomId = 'pharaoh', tier = 1, seed = Date.now(), coopP
   updateMovement();
 
   if (escapeChamberEl) {
-    escapeChamberEl.className = `escape-chamber ${run.room.themeClass}`;
+    escapeChamberEl.className = `hud-card escape-hud-bar ${run.room.themeClass}`;
   }
   if (escapeRoomNameEl) escapeRoomNameEl.textContent = `${run.room.icon} ${run.room.name}`;
-  if (escapeTierBadgeEl) escapeTierBadgeEl.textContent = `${run.tierMeta.icon} ${run.tierMeta.label}`;
+  if (escapeTierBadgeEl) {
+    escapeTierBadgeEl.hidden = false;
+    escapeTierBadgeEl.textContent = `${run.tierMeta.icon} ${run.tierMeta.label}`;
+  }
   if (escapeCoopBadgeEl) {
     escapeCoopBadgeEl.hidden = !coopPartnerId;
     if (coopPartnerId) escapeCoopBadgeEl.textContent = `👥 Co-op: ${coopPartnerName}`;
   }
+  if (escapeStagePillEl) escapeStagePillEl.hidden = false;
   if (escapeTimerPillEl) {
+    escapeTimerPillEl.hidden = false;
     escapeTimerPillEl.textContent = `⏱️ ${escapeTimeLeft}s`;
     escapeTimerPillEl.classList.remove('is-low');
   }
+  if (escapeHintBtn) escapeHintBtn.hidden = false;
+  if (escapeProgressBarEl) escapeProgressBarEl.hidden = false;
+  if (escapeExitBtn) escapeExitBtn.textContent = '← Lobby';
+  if (escapeControlsHintEl) {
+    escapeControlsHintEl.textContent =
+      'Piltaster / WASD: gå rundt i 3D-rommet · Space / Enter / klikk på en glødende lås: åpne gåte · Esc: lukk';
+  }
   if (escapeOverlayEl) escapeOverlayEl.hidden = false;
 
-  renderCurrentEscapeStage();
+  const partnerEntry = coopPartnerId && Array.isArray(remotePlayersList)
+    ? remotePlayersList.find((p) => p.playerId === coopPartnerId)
+    : null;
+  escapeWorld.buildRoom(run, 0);
+  escapeWorld.setPartner(Boolean(coopPartnerId), coopPartnerName || 'Venn', partnerEntry?.appearance || {});
+  escapeWorld.start(state.player.appearance);
+  renderEscapeProgress();
+  showEscapeRoomToast(`Gå bort til eller klikk på 🔐 Lås 1 for å starte!`, 3600);
+
   stopEscapeTimer();
   escapeTimerId = setInterval(() => {
     escapeTimeLeft -= 1;
@@ -10629,13 +10916,13 @@ function handleEscapeNetworkEvent(ev) {
   if (!ev || !ev.kind) return;
   const senderName = sanitizeDisplayName(ev.fromName, 'Spiller');
   if (ev.kind === 'invite') {
-    if (activeRealm) return;
+    if (activeRealm && activeRealm !== 'escape-lobby') return;
     pendingEscapeInvite = ev;
     const room = getRoomById(ev.roomId);
     const meta = getTierMeta(ev.tier);
     if (escapeInviteTitleEl) escapeInviteTitleEl.textContent = `🔐 ${senderName} inviterer til Escape Room!`;
     if (escapeInviteTextEl) {
-      escapeInviteTextEl.textContent = `Bli med inn i ${room.icon} ${room.name} (${meta.icon} ${meta.label})! Dere løser akkurat samme gåter sammen live!`;
+      escapeInviteTextEl.textContent = `Bli med inn i ${room.icon} ${room.name} (${meta.icon} ${meta.label})! Dere går i samme 3D-rom og løser gåter live!`;
     }
     escapeInviteOpen = true;
     if (escapeInviteModalEl) {
@@ -10661,23 +10948,32 @@ function handleEscapeNetworkEvent(ev) {
     return;
   }
   if (!activeEscapeRun || (ev.runId && ev.runId !== escapeRunId)) return;
-  if (ev.kind === 'stage') {
+  if (ev.kind === 'pos') {
+    escapeWorld.setPartnerPosition(ev.x, ev.z);
+  } else if (ev.kind === 'stage') {
     if (Number(ev.stageIdx) > escapeStageIdx) {
       escapeStageIdx = Number(ev.stageIdx);
+      escapeWorld.updateSolvedCount(escapeStageIdx);
+      renderEscapeProgress();
       audio.playSfx('coin');
+      closeEscapePuzzle();
       if (escapeStageIdx >= activeEscapeRun.stages.length) {
-        finishEscapeRun(true);
+        stopEscapeTimer();
+        showEscapeRoomToast(`🎉 ${senderName} åpnet siste lås! Utgangen svinger opp!`, 2400);
+        if (escapeFinishTimerId) clearTimeout(escapeFinishTimerId);
+        escapeFinishTimerId = setTimeout(() => {
+          escapeFinishTimerId = null;
+          if (activeEscapeRun) finishEscapeRun(true);
+        }, 1550);
       } else {
-        setEscapeFeedback(`🔓 ${senderName} åpnet låsen!`, 'ok');
-        setTimeout(() => {
-          if (activeEscapeRun) renderCurrentEscapeStage();
-        }, 380);
+        showEscapeRoomToast(`🔓 ${senderName} åpnet låsen! Gå til Lås ${escapeStageIdx + 1}!`, 2600);
       }
     }
   } else if (ev.kind === 'quit') {
     escapeCoopPartnerId = null;
+    escapeWorld.setPartner(false);
     if (escapeCoopBadgeEl) escapeCoopBadgeEl.hidden = true;
-    setEscapeFeedback(`${senderName} forlot rommet – du kan fullføre alene!`, 'error');
+    showEscapeRoomToast(`${senderName} forlot rommet – du kan fullføre alene!`, 2600);
   }
 }
 
@@ -10780,11 +11076,35 @@ if (escapeInviteAcceptBtn) {
     });
   });
 }
+if (escapeStageEl) {
+  escapeStageEl.addEventListener('pointerdown', (event) => {
+    if (escapePuzzleOpen || escapeSetupOpen || escapeInviteOpen) return;
+    if (event.target !== escapeStageEl && event.target.tagName !== 'CANVAS') return;
+    const hit = escapeWorld.handlePointerClick(event.clientX, event.clientY);
+    if (!hit) return;
+    if (activeRealm === 'escape-lobby') {
+      if (hit.kind === 'door') {
+        openEscapeSetupModal({ mode: 'solo', roomId: hit.door.id });
+      } else if (hit.kind === 'exit') {
+        closeEscapeLobby3D();
+      }
+    } else if (activeRealm === 'escape' && hit.kind === 'station') {
+      openEscapePuzzle(hit.station.index);
+    }
+  });
+}
+if (escapePuzzleCloseBtn) {
+  escapePuzzleCloseBtn.addEventListener('click', () => {
+    escapePuzzleCloseBtn.blur();
+    closeEscapePuzzle();
+  });
+}
 if (escapeHintBtn) {
   escapeHintBtn.addEventListener('click', () => {
     if (!activeEscapeRun || !escapeHintBoxEl) return;
     const stage = activeEscapeRun.stages[escapeStageIdx];
     if (!stage) return;
+    if (!escapePuzzleOpen) openEscapePuzzle(escapeStageIdx);
     escapeHintsUsed += 1;
     if (activeEscapeRun.tierMeta.tier >= 3) {
       escapeTimeLeft = Math.max(5, escapeTimeLeft - 8);
@@ -10797,7 +11117,11 @@ if (escapeHintBtn) {
 if (escapeExitBtn) {
   escapeExitBtn.addEventListener('click', () => {
     escapeExitBtn.blur();
-    closeEscapeRun(true);
+    if (activeRealm === 'escape') {
+      closeEscapeRun(true, true);
+    } else {
+      closeEscapeLobby3D();
+    }
   });
 }
 

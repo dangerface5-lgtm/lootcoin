@@ -102,7 +102,7 @@
         ]
       }
     </script>
-    <link rel="stylesheet" href="./src/styles.css?v=65" />
+    <link rel="stylesheet" href="./src/styles.css?v=66" />
   </head>
   <body>
     <div class="game-shell">
@@ -725,32 +725,46 @@
         </div>
       </div>
 
-      <!-- Aktivt Escape Room -->
-      <div id="escape-overlay" class="escape-overlay" hidden>
-        <div id="escape-chamber" class="escape-chamber is-pharaoh">
-          <div class="escape-hud">
+      <!-- Aktivt 3D Escape Room & 3D Lobby -->
+      <div id="escape-overlay" class="slide-overlay escape-overlay" hidden>
+        <div class="escape-shell">
+          <div id="escape-chamber" class="hud-card escape-hud-bar is-pharaoh">
             <div class="escape-hud-left">
-              <strong id="escape-room-name">🏛️ Faraos Kammer</strong>
-              <span id="escape-tier-badge" class="escape-tier-badge">🌱 Lett</span>
+              <strong id="escape-room-name">🔐 Escape Room-lobby</strong>
+              <span id="escape-tier-badge" class="escape-tier-badge" hidden>🌱 Lett</span>
               <span id="escape-coop-badge" class="escape-coop-badge" hidden>👥 Co-op</span>
             </div>
             <div class="escape-hud-right">
-              <span id="escape-stage-pill" class="escape-stat-pill">Lås 1/3</span>
-              <span id="escape-timer-pill" class="escape-stat-pill is-timer">⏱️ 180s</span>
-              <button id="escape-hint-btn" type="button" class="secondary-btn">💡 Hint</button>
-              <button id="escape-exit-btn" type="button" class="close-btn">Avslutt</button>
+              <span id="escape-near-label" class="escape-near-pill">Gå til en dør</span>
+              <span id="escape-stage-pill" class="escape-stat-pill" hidden>Lås 1/3</span>
+              <span id="escape-timer-pill" class="escape-stat-pill is-timer" hidden>⏱️ 180s</span>
+              <button id="escape-hint-btn" type="button" class="secondary-btn" hidden>💡 Hint</button>
+              <button id="escape-exit-btn" type="button" class="close-btn">🚪 Ut til byen</button>
             </div>
           </div>
 
-          <div id="escape-progress-bar" class="escape-progress-dots" aria-label="Fremgang"></div>
+          <div id="escape-stage" class="loot-stage escape-stage" aria-label="3D Escape Room">
+            <div id="escape-progress-bar" class="escape-progress-dots escape-progress-float" aria-label="Fremgang" hidden></div>
+            <div id="escape-room-toast" class="escape-room-toast" role="status" hidden></div>
 
-          <div class="escape-stage-card">
-            <h3 id="escape-stage-title">Tallkode-låsen</h3>
-            <p id="escape-stage-prompt" class="escape-stage-prompt"></p>
-            <div id="escape-stage-body" class="escape-stage-body"></div>
-            <p id="escape-hint-box" class="escape-hint-box" hidden></p>
-            <p id="escape-feedback" class="escape-feedback" role="status"></p>
+            <!-- Flytende gåte-panel som åpnes når du klikker på eller går bort til en 3D-lås! -->
+            <div id="escape-puzzle-panel" class="escape-puzzle-panel" hidden>
+              <div class="escape-puzzle-head">
+                <div>
+                  <h3 id="escape-stage-title">Tallkode-låsen</h3>
+                  <p id="escape-stage-prompt" class="escape-stage-prompt"></p>
+                </div>
+                <button id="escape-puzzle-close-btn" type="button" class="close-btn">Lukk</button>
+              </div>
+              <div id="escape-stage-body" class="escape-stage-body"></div>
+              <p id="escape-hint-box" class="escape-hint-box" hidden></p>
+              <p id="escape-feedback" class="escape-feedback" role="status"></p>
+            </div>
           </div>
+
+          <p id="escape-controls-hint" class="controls-hint">
+            Piltaster / WASD: gå rundt i rommet · Space / Enter / klikk: åpne dør eller lås · Esc: tilbake
+          </p>
         </div>
       </div>
 
@@ -1259,6 +1273,6 @@
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=65"></script>
+    <script type="module" src="./src/main.js?v=66"></script>
   </body>
 </html>
