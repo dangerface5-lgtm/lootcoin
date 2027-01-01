@@ -33,7 +33,7 @@ import {
   TOWN_NPCS,
   getDistrictById,
 } from './game/npcConfig.js?v=25';
-import { createLootWorld3D } from './game/lootWorld3d.js?v=47';
+import { createLootWorld3D } from './game/lootWorld3d.js?v=48';
 import { createMallWorld3D } from './game/mall3d.js?v=27';
 import {
   GEAR_ITEMS,
@@ -43,7 +43,7 @@ import {
   PET_HUNGER_DRAIN_PER_RUN,
   getEquippedSpeedMultiplier,
   getPetBonus,
-} from './game/shopConfig.js?v=47';
+} from './game/shopConfig.js?v=48';
 import { createMinimap } from './game/minimap.js?v=47';
 import { getHolidayInfo } from './game/seasons.js?v=31';
 import { createSlide3D } from './game/slide3d.js?v=23';
@@ -568,6 +568,13 @@ const lootWorld = createLootWorld3D(lootStageEl, {
   onPathCleared: () => {
     if (activeRealm !== 'loot') return;
     endLootExpedition(true);
+  },
+  onPetCollect: (ev) => {
+    if (activeRealm !== 'loot' || !ev) return;
+    handleLootPickup({ type: ev.type });
+    const petLabel = ev.petName || (ev.petId === 'dog' ? 'Hunden' : 'Katten');
+    const icon = ev.petId === 'dog' ? '🐕' : '🐈';
+    setStatus(`${icon} ${petLabel} hentet loot for deg!`);
   },
 });
 // Starter eget innendørs 3D-kjøpesenter der man går mellom de 5 butikkene!
@@ -1175,8 +1182,10 @@ function startLootExpedition() {
     equipped,
     speedMultiplier: getEquippedSpeedMultiplier(equipped.feet),
     activePet: activePet ? activePet.id : 'none',
+    petName: activePet ? getAnimalName(activePet.id) || t(`pet_${activePet.id}`) : '',
     pickupBoost: petBonus.pickupBoost,
     sniffRange: petBonus.sniffRange,
+    autoLoot: petBonus.autoLoot,
     districtId: selectedDistrictId,
     activeQuestItems: getActiveQuestItemIds(),
   });
@@ -2396,7 +2405,7 @@ function appendGearItemRow(item, coins, playerLevel, equipped) {
   detail.textContent = owned
     ? `${t('ownedTag')} · ${item.description || ''}`
     : levelLocked
-      ? `🔒 Nv ${reqLevel} · ${t('priceTag', { price: item.priceCoins })}`
+      ? `🔒 Nv ${reqLevel} · ${t('priceTag', { price: item.priceCoins })}${item.speedMultiplier > 1 ? ` · +${Math.round((item.speedMultiplier - 1) * 100)} % fart` : ''}`
       : `${t('priceTag', { price: item.priceCoins })}${item.speedMultiplier > 1 ? ` · +${Math.round((item.speedMultiplier - 1) * 100)} % fart` : ''}`;
 
   info.append(title, detail);
@@ -2637,7 +2646,7 @@ function renderGearShop() {
         ? `${t('ownedTag')} · ${pet.bonusSummary}`
         : unlocked
           ? `${t('priceTag', { price: pet.priceCoins })} · ${pet.bonusSummary}`
-          : `🔒 Nv ${pet.requiredLevel} · ${t('priceTag', { price: pet.priceCoins })}`;
+          : `🔒 Nv ${pet.requiredLevel} · ${t('priceTag', { price: pet.priceCoins })} · ${pet.bonusSummary}`;
       info.append(title, detail);
       row.appendChild(info);
 

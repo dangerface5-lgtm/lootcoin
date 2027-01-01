@@ -16,8 +16,8 @@ export const PETS = [
     icon: '🐈',
     requiredLevel: 10,
     priceCoins: 200,
-    bonusSummary: '+10 % XP, 15 % ekstra funn og kistesniffing',
-    description: 'En koselig katt som tripper ved siden av deg.',
+    bonusSummary: 'Selv-loot (rolig), +10 % XP, 15 % ekstra funn og kistesniffing',
+    description: 'En koselig katt som tripper ved siden av deg og plukker vanlig loot i nærheten.',
   },
   {
     id: 'dog',
@@ -25,8 +25,8 @@ export const PETS = [
     icon: '🐕',
     requiredLevel: 20,
     priceCoins: 450,
-    bonusSummary: '+10 % XP, 25 % ekstra funn og lang kistesniffing',
-    description: 'En trofast hund som følger etter deg overalt!',
+    bonusSummary: 'Selv-loot (rask + kister!), +10 % XP, 25 % ekstra funn og lang kistesniffing',
+    description: 'En trofast og rask hund som henter over dobbelt så mye loot – også skattekister og oppdragsting!',
   },
 ];
 
@@ -123,7 +123,14 @@ export const PET_FOOD_ITEMS = [
 // Bonusene kjæledyret gir når det er glad og mett (>= 25 % metthet)
 export function getPetBonus(petId, hunger = 0) {
   if (!petId || petId === 'none' || hunger < PET_HAPPY_THRESHOLD) {
-    return { active: false, xpMultiplier: 1.0, bonusFindChance: 0, pickupBoost: 0, sniffRange: 0 };
+    return {
+      active: false,
+      xpMultiplier: 1.0,
+      bonusFindChance: 0,
+      pickupBoost: 0,
+      sniffRange: 0,
+      autoLoot: null,
+    };
   }
   if (petId === 'dog') {
     return {
@@ -132,6 +139,13 @@ export function getPetBonus(petId, hunger = 0) {
       bonusFindChance: 0.25,
       pickupBoost: 0.9,
       sniffRange: 18,
+      // Hunden henter raskere, lengre unna og kan også ta kister & oppdragsting!
+      autoLoot: {
+        range: 15.5,
+        speed: 11.6,
+        cooldown: 1.45,
+        canLootSpecial: true,
+      },
     };
   }
   if (petId === 'cat') {
@@ -141,9 +155,23 @@ export function getPetBonus(petId, hunger = 0) {
       bonusFindChance: 0.15,
       pickupBoost: 0.5,
       sniffRange: 11,
+      // Katten plukker rolig vanlig loot tett rundt spilleren!
+      autoLoot: {
+        range: 8.5,
+        speed: 8.2,
+        cooldown: 3.2,
+        canLootSpecial: false,
+      },
     };
   }
-  return { active: false, xpMultiplier: 1.0, bonusFindChance: 0, pickupBoost: 0, sniffRange: 0 };
+  return {
+    active: false,
+    xpMultiplier: 1.0,
+    bonusFindChance: 0,
+    pickupBoost: 0,
+    sniffRange: 0,
+    autoLoot: null,
+  };
 }
 
 export function getEquippedSpeedMultiplier(equippedFeetId) {

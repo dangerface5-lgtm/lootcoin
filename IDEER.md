@@ -16,7 +16,7 @@ Endringer her lagres i skyen uten at du trenger PC.
 - [x] **Byttehandler (`⇄`)**, **Kjøpesenteret (`🛍`)** *(eget innendørs 3D-rom der du går mellom **Jernvare**, **Klesbutikk**, **Dyrebutikk**, **Sport & Fritid** og **Gull & LT-galleri**!)*, **Gullkasinoet (`K`)**, **Spillhallen (`G`)** (4 minispill: Huskepar, Reaksjon, Treff stjernen & **💣 Kanon 3D** — egen portal, smooth 3D-glidning, motstandervalg, balansert robot-grense & pott!) og **🏛️ Rådhuset (`R`)** *(spillerforslag Nivå 5+, 1/uke, stemmer, admin godkjenn/avslå + varsel!)*
 - [x] **Administrator-panel** (Meny → Admin: online spillere, historikk, klokkeslett, søk, JSON-eksport + `admin_player_logs` skisse for server/IP senere)
 - [x] **Fiskeplass (`F`)** med hoppende 3D-fisk, vannringer og sjelden **1-av-50 bonus**
-- [x] **Kjæledyr & ridehest**: 🐈 **Katt** (nivå 10, 200 mynter), 🐕 **Hund** (nivå 20, 450 mynter) og **🐴 Hest** (nivå 30, 1500 mynter, +32 % fart – erstatter rulleskøyter & skateboard!). **Alle dyr får eget navn!**
+- [x] **Kjæledyr & ridehest**: 🐈 **Katt** (nivå 10, 200 mynter – selv-loot rolig), 🐕 **Hund** (nivå 20, 450 mynter – rask selv-loot + kister/oppdragsting!) og **🐴 Hest** (nivå 30, 1500 mynter, +32 % fart – erstatter rulleskøyter & skateboard!). **Alle dyr får eget navn!**
 - [x] **Boligoppgradering**: `Telt` → `Hytte` → `Hus` → `Herregård` → `Slott` + **ekstra frodig 3D-blomsterbed** + **flytt alle gjenstander fritt rundt på tomten!**
 - [x] **3D-vannsklie** (bonusrunde med sveip på mobil og turbo/kombo)
 - [x] **Mobilversjon** med flytende 360° touch-joystick, `Handl`-knapp, `Chat`-knapp og app-ikon

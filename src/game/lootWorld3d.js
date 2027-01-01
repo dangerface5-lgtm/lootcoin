@@ -684,6 +684,11 @@ export function createLootWorld3D(container, callbacks = {}) {
 
   let currentPickupBoost = 0;
   let currentSniffRange = 0;
+  let currentPetId = 'none';
+  let currentPetName = '';
+  let currentAutoLoot = null;
+  let petLootCooldown = 0.9;
+  let petTargetItem = null;
   let currentSpeedMult = 1.0;
   let boostTimer = 0;
 
@@ -1094,24 +1099,95 @@ export function createLootWorld3D(container, callbacks = {}) {
       p.mesh.scale.setScalar(Math.max(0.05, p.life * 1.6));
     }
 
-    // Kjæledyr + skattesnusing
+    // Kjæledyr: følger deg, snuser etter kister OG looter selv (hunden mer enn katten!)
     if (pet) {
-      const tx = player.root.position.x - Math.sin(player.root.rotation.y) * 1.65;
-      const tz = player.root.position.z - Math.cos(player.root.rotation.y) * 1.65;
-      const pdx = tx - pet.root.position.x;
-      const pdz = tz - pet.root.position.z;
-      const pdist = Math.hypot(pdx, pdz);
       const isHappy = currentSniffRange > 0;
-      if (pdist > 0.25) {
-        const rate = isHappy ? 5.2 : 3.2;
-        pet.root.position.x += pdx * Math.min(1, dt * rate);
-        pet.root.position.z += pdz * Math.min(1, dt * rate);
-        pet.root.rotation.y = Math.atan2(pdx, pdz);
-        pet.root.position.y = isHappy ? Math.abs(Math.sin(elapsed * 9)) * 0.12 : 0;
-      } else {
-        pet.root.position.y = isHappy ? Math.sin(elapsed * 3) * 0.03 : 0;
+      const px = player.root.position.x;
+      const pz = player.root.position.z;
+
+      if (petLootCooldown > 0) petLootCooldown = Math.max(0, petLootCooldown - dt);
+
+      // Valider nåværende loot-mål eller finn et nytt innen rekkevidde
+      if (petTargetItem) {
+        const stillThere = lootItems.includes(petTargetItem);
+        const distFromPlayer = Math.hypot(petTargetItem.x - px, petTargetItem.z - pz);
+        if (!stillThere || !currentAutoLoot || distFromPlayer > currentAutoLoot.range + 4.0) {
+          petTargetItem = null;
+        }
       }
-      pet.tailPivot.rotation.z = Math.sin(elapsed * (isHappy ? 12 : 4)) * (isHappy ? 0.4 : 0.12);
+
+      if (isHappy && currentAutoLoot && !petTargetItem && petLootCooldown <= 0 && lootItems.length > 0) {
+        let best = null;
+        let bestScore = Infinity;
+        for (const item of lootItems) {
+          const isSpecial = item.type === 'chest' || item.type === 'golden_wheat' || item.type === 'raw_ore' || item.type === 'star_mushroom';
+          if (isSpecial && !currentAutoLoot.canLootSpecial) continue;
+          const dPlayer = Math.hypot(item.x - px, item.z - pz);
+          if (dPlayer > currentAutoLoot.range) continue;
+          const dPet = Math.hypot(item.x - pet.root.position.x, item.z - pet.root.position.z);
+          // Hunden prioriterer kister og oppdragsting litt ekstra!
+          const priorityBonus = isSpecial ? -4.5 : item.type === 'coin' ? -1.5 : 0;
+          const score = dPet + priorityBonus;
+          if (score < bestScore) {
+            bestScore = score;
+            best = item;
+          }
+        }
+        petTargetItem = best;
+      }
+
+      if (petTargetItem && currentAutoLoot) {
+        const dx = petTargetItem.x - pet.root.position.x;
+        const dz = petTargetItem.z - pet.root.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist <= 1.25) {
+          const idx = lootItems.indexOf(petTargetItem);
+          const pickedItem = petTargetItem;
+          petTargetItem = null;
+          petLootCooldown = currentAutoLoot.cooldown;
+          if (idx >= 0) {
+            const collected = collectAtIndex(idx);
+            if (collected) {
+              spawnBurst(
+                pickedItem.x,
+                0.95,
+                pickedItem.z,
+                currentPetId === 'dog' ? 0x4ade80 : 0xffb703,
+                10
+              );
+              if (callbacks.onPetCollect) {
+                callbacks.onPetCollect({
+                  type: collected.type,
+                  petId: currentPetId,
+                  petName: currentPetName,
+                });
+              }
+            }
+          }
+        } else {
+          const step = Math.min(dist, currentAutoLoot.speed * dt);
+          pet.root.position.x += (dx / dist) * step;
+          pet.root.position.z += (dz / dist) * step;
+          pet.root.rotation.y = Math.atan2(dx, dz);
+          pet.root.position.y = Math.abs(Math.sin(elapsed * 14)) * 0.18;
+        }
+      } else {
+        const tx = px - Math.sin(player.root.rotation.y) * 1.65;
+        const tz = pz - Math.cos(player.root.rotation.y) * 1.65;
+        const pdx = tx - pet.root.position.x;
+        const pdz = tz - pet.root.position.z;
+        const pdist = Math.hypot(pdx, pdz);
+        if (pdist > 0.25) {
+          const rate = isHappy ? 5.6 : 3.2;
+          pet.root.position.x += pdx * Math.min(1, dt * rate);
+          pet.root.position.z += pdz * Math.min(1, dt * rate);
+          pet.root.rotation.y = Math.atan2(pdx, pdz);
+          pet.root.position.y = isHappy ? Math.abs(Math.sin(elapsed * 9)) * 0.12 : 0;
+        } else {
+          pet.root.position.y = isHappy ? Math.sin(elapsed * 3) * 0.03 : 0;
+        }
+      }
+      pet.tailPivot.rotation.z = Math.sin(elapsed * (isHappy ? (petTargetItem ? 18 : 12) : 4)) * (isHappy ? 0.42 : 0.12);
 
       if (isHappy) {
         let bestChest = null;
@@ -1156,8 +1232,10 @@ export function createLootWorld3D(container, callbacks = {}) {
     equipped = {},
     speedMultiplier = 1.0,
     activePet = 'none',
+    petName = '',
     pickupBoost = 0,
     sniffRange = 0,
+    autoLoot = null,
     districtId = 'solenga',
     activeQuestItems = [],
   } = {}) {
@@ -1174,10 +1252,38 @@ export function createLootWorld3D(container, callbacks = {}) {
       scene.remove(pet.root);
       pet = null;
     }
+    currentPetId = activePet || 'none';
+    currentPetName = petName || '';
     currentPickupBoost = pickupBoost;
     currentSniffRange = sniffRange;
+    currentAutoLoot = autoLoot || null;
+    petLootCooldown = 0.85;
+    petTargetItem = null;
     const createdPet = createLootPetMesh(activePet);
     if (createdPet) {
+      if (currentPetName) {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 64;
+        const cx = c.getContext('2d');
+        cx.fillStyle = 'rgba(15, 118, 110, 0.9)';
+        cx.beginPath();
+        cx.roundRect(12, 8, 232, 48, 20);
+        cx.fill();
+        cx.strokeStyle = '#ffffff';
+        cx.lineWidth = 4;
+        cx.stroke();
+        cx.fillStyle = '#ffffff';
+        cx.font = 'bold 28px system-ui, sans-serif';
+        cx.textAlign = 'center';
+        cx.textBaseline = 'middle';
+        cx.fillText(currentPetName.slice(0, 14), 128, 33);
+        const tex = new THREE.CanvasTexture(c);
+        const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
+        tag.scale.set(1.75, 0.44, 1);
+        tag.position.set(0, 1.32, 0);
+        createdPet.root.add(tag);
+      }
       createdPet.root.position.set(-1.5, 0, 1.2);
       scene.add(createdPet.root);
       pet = createdPet;
