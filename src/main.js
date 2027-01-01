@@ -14,6 +14,7 @@ import {
   updateEscapeSkillAfterRun,
 } from './game/escape.js?v=65';
 import { createEscapeWorld3D } from './game/escape3d.js?v=67';
+import { createJungleGame3D } from './game/jungle3d.js?v=69';
 import { CASINO_BETS, SLOT_SYMBOLS, flipCasinoCoin, spinSlotMachine } from './game/casino.js';
 import { createFishingController } from './game/fishing.js?v=20';
 import { DECOR_ITEMS, DEFAULT_DECOR, DEFAULT_DECOR_POSITIONS, LT_PRESTIGE_PREVIEW } from './game/decorConfig.js?v=47';
@@ -55,7 +56,7 @@ import {
   getEquippedSpeedMultiplier,
   getPetBonus,
 } from './game/shopConfig.js?v=53';
-import { createMinimap } from './game/minimap.js?v=65';
+import { createMinimap } from './game/minimap.js?v=69';
 import { getHolidayInfo } from './game/seasons.js?v=63';
 import { createSlide3D } from './game/slide3d.js?v=23';
 import {
@@ -65,8 +66,8 @@ import {
   getUpgradeButtonLabel,
   getUpgradeCost,
 } from './game/state.js?v=23';
-import { createWorld3D } from './game/world3d.js?v=65';
-import { CANNON_PORTAL, ESCAPE_PORTAL, GATES, GOKART_PORTAL, ISLAND_UNLOCK, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, TOWN_HALL_SPOT, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=65';
+import { createWorld3D } from './game/world3d.js?v=69';
+import { CANNON_PORTAL, ESCAPE_PORTAL, GATES, GOKART_PORTAL, ISLAND_UNLOCK, JUNGLE_PORTAL, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, TOWN_HALL_SPOT, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=69';
 import {
   MIN_PROPOSAL_LEVEL,
   applyIncomingProposal,
@@ -91,13 +92,14 @@ import {
   broadcastChatMessage,
   broadcastEscapeEvent,
   broadcastFriendEvent,
+  broadcastJungleEvent,
   broadcastKartEvent,
   broadcastPlotInvite,
   broadcastProposalEvent,
   connectMultiplayer,
   getMultiplayerInfo,
   updateLocalPresence,
-} from './services/multiplayer.js?v=65';
+} from './services/multiplayer.js?v=69';
 import {
   getLanguagePreference,
   setLanguagePreference,
@@ -525,6 +527,7 @@ let nearSlidePortal = false;
 let nearCannonPortal = false;
 let nearGokartPortal = false;
 let nearEscapePortal = false;
+let nearJunglePortal = false;
 let nearNpc = null;
 let marketOpen = false;
 let gearShopOpen = false;
@@ -5196,6 +5199,15 @@ function renderPlayersList() {
         openEscapeSetupModal({ mode: 'coop', oppId: p.playerId, oppName: safeDisplayName });
       });
       actions.appendChild(escBtn);
+
+      const jngBtn = document.createElement('button');
+      jngBtn.type = 'button';
+      jngBtn.className = 'secondary-btn';
+      jngBtn.textContent = '🌴 Jungel';
+      jngBtn.addEventListener('click', () => {
+        openJungleSetupModal({ mode: 'coop', oppId: p.playerId, oppName: safeDisplayName });
+      });
+      actions.appendChild(jngBtn);
       row.appendChild(actions);
     }
 
@@ -5714,6 +5726,9 @@ async function startMultiplayerConnection() {
     },
     onEscapeEvent: (ev) => {
       handleEscapeNetworkEvent(ev);
+    },
+    onJungleEvent: (ev) => {
+      handleJungleNetworkEvent(ev);
     },
     onProposalEvent: (proposal) => {
       applyIncomingProposal(proposal);
@@ -6567,6 +6582,8 @@ function updateHudLoop() {
   const nextGokartPortal = Boolean(snapshot.nearGokartPortal);
   const prevEscapePortal = nearEscapePortal;
   const nextEscapePortal = Boolean(snapshot.nearEscapePortal);
+  const prevJunglePortal = nearJunglePortal;
+  const nextJunglePortal = Boolean(snapshot.nearJunglePortal);
   const prevNpcId = nearNpc ? nearNpc.id : null;
   const nextNpcId = snapshot.nearNpc ? snapshot.nearNpc.id : null;
   isOnProperty = snapshot.isOnProperty;
@@ -6585,6 +6602,7 @@ function updateHudLoop() {
   nearCannonPortal = nextCannonPortal;
   nearGokartPortal = nextGokartPortal;
   nearEscapePortal = nextEscapePortal;
+  nearJunglePortal = nextJunglePortal;
   nearNpc = snapshot.nearNpc;
 
   if (!nearFishing && fishing.getState() !== 'idle') {
@@ -6642,6 +6660,8 @@ function updateHudLoop() {
     zoneNameEl.textContent = '💣 Kanon 3D';
   } else if (activeRealm === 'gokart') {
     zoneNameEl.textContent = '🏎️ Gokart 3D';
+  } else if (activeRealm === 'jungle') {
+    zoneNameEl.textContent = '🌴 Jungel-skattejakt';
   } else if (activeRealm === 'escape-lobby') {
     zoneNameEl.textContent = '🔐 Escape Lobby';
     if (escapeNearLabelEl) {
@@ -6687,6 +6707,8 @@ function updateHudLoop() {
                     ? GOKART_PORTAL.name
                     : snapshot.nearEscapePortal
                       ? ESCAPE_PORTAL.name
+                      : snapshot.nearJunglePortal
+                        ? JUNGLE_PORTAL.name
                   : snapshot.nearMarket
                   ? t('marketName')
                   : snapshot.nearGearShop
@@ -6727,6 +6749,8 @@ function updateHudLoop() {
       setStatus('🏎️ Gokart-portalen! Trykk Enter eller Space for å kjøre Gokart 3D!');
     } else if (nextEscapePortal && !prevEscapePortal && !confirmSlideOpen && !roundActive) {
       setStatus('🔐 Escape Room-portalen! Trykk Enter eller Space for å løse adaptive gåter!');
+    } else if (nextJunglePortal && !prevJunglePortal && !confirmSlideOpen && !roundActive) {
+      setStatus('🌴 Jungel-skattejakt! Trykk Enter eller Space for å løpe hinderløype på Gulløya!');
     } else if (marketChanged && nearMarket && !marketOpen && !roundActive) {
       setStatus(t('msgMarketNear'));
     } else if (gearChanged && nearGearShop && !gearShopOpen && !roundActive) {
@@ -6747,7 +6771,7 @@ function updateHudLoop() {
     }
   }
 
-  if (propertyChanged || prevPortalId !== nextPortalId || prevSlidePortal !== nextSlidePortal || prevCannonPortal !== nextCannonPortal || prevGokartPortal !== nextGokartPortal || prevEscapePortal !== nextEscapePortal) {
+  if (propertyChanged || prevPortalId !== nextPortalId || prevSlidePortal !== nextSlidePortal || prevCannonPortal !== nextCannonPortal || prevGokartPortal !== nextGokartPortal || prevEscapePortal !== nextEscapePortal || prevJunglePortal !== nextJunglePortal) {
     render();
   }
 
@@ -6789,7 +6813,10 @@ function updateHudLoop() {
     } else if (nearMainlandFerry || nearIslandFerry) {
       label = 'Ferje';
       ready = true;
-    } else if (nearPortal || nearSlidePortal || nearCannonPortal || nearGokartPortal || nearEscapePortal) {
+    } else if (activeRealm === 'jungle') {
+      label = 'Hopp';
+      ready = true;
+    } else if (nearPortal || nearSlidePortal || nearCannonPortal || nearGokartPortal || nearEscapePortal || nearJunglePortal) {
       label = 'Gå inn';
       ready = true;
     } else if (nearMarket || nearGearShop || nearCasino || nearArcade || nearTownHall) {
@@ -6858,6 +6885,8 @@ function getActiveModalEl() {
   if (kartInviteOpen) return kartInviteModalEl;
   if (escapeSetupOpen) return escapeSetupModalEl;
   if (escapeInviteOpen) return escapeInviteModalEl;
+  if (jungleSetupOpen) return jungleSetupModalEl;
+  if (jungleInviteOpen) return jungleInviteModalEl;
   if (authOpen) return authModalEl;
   if (arcadeOpen) return arcadeModalEl;
   if (slideSummaryOpen) return slideSummaryModalEl;
@@ -6987,6 +7016,11 @@ function tryInteractNearby() {
     return true;
   }
 
+  if (!roundActive && nearJunglePortal) {
+    openJungleSetupModal({ mode: 'solo' });
+    return true;
+  }
+
   // Sjekk om du står på bryggen i Byparken for å fiske
   if (!roundActive && nearFishing) {
     audio.unlock();
@@ -7081,6 +7115,20 @@ window.addEventListener('keydown', (event) => {
     escapeInviteOpen = false;
     pendingEscapeInvite = null;
     if (escapeInviteModalEl) escapeInviteModalEl.hidden = true;
+    return;
+  }
+
+  if (event.code === 'Escape' && jungleSetupOpen) {
+    event.preventDefault();
+    closeJungleSetupModal();
+    return;
+  }
+
+  if (event.code === 'Escape' && jungleInviteOpen) {
+    event.preventDefault();
+    jungleInviteOpen = false;
+    pendingJungleInvite = null;
+    if (jungleInviteModalEl) jungleInviteModalEl.hidden = true;
     return;
   }
 
@@ -7364,6 +7412,34 @@ window.addEventListener('keydown', (event) => {
     }
     return;
   }
+  if (activeRealm === 'jungle') {
+    if ((event.code === 'Escape' || event.key === 'Escape') && !event.repeat) {
+      event.preventDefault();
+      closeJungleRun(true);
+      return;
+    }
+    const isMove =
+      event.code === 'ArrowUp' ||
+      event.code === 'ArrowDown' ||
+      event.code === 'ArrowLeft' ||
+      event.code === 'ArrowRight' ||
+      event.code === 'KeyW' ||
+      event.code === 'KeyA' ||
+      event.code === 'KeyS' ||
+      event.code === 'KeyD';
+    if (isMove) {
+      event.preventDefault();
+      pressedKeys.add(event.code);
+      syncJungleMove();
+      return;
+    }
+    if (event.code === 'Space' && !event.repeat) {
+      event.preventDefault();
+      jungleGame.jump();
+      return;
+    }
+    return;
+  }
   if (activeRealm === 'escape-lobby' || activeRealm === 'escape') {
     if ((event.code === 'Escape' || event.key === 'Escape') && !event.repeat) {
       event.preventDefault();
@@ -7591,6 +7667,8 @@ window.addEventListener('keyup', (event) => {
       if (pressedKeys.has('ArrowUp') || pressedKeys.has('KeyW')) dz -= 1;
       if (pressedKeys.has('ArrowDown') || pressedKeys.has('KeyS')) dz += 1;
       mallWorld.setMovement(dx, dz);
+    } else if (activeRealm === 'jungle') {
+      syncJungleMove();
     } else if (activeRealm === 'escape-lobby' || activeRealm === 'escape') {
       syncEscapeMove();
     } else if (activeRealm === 'cannon') {
@@ -7613,6 +7691,7 @@ window.addEventListener('blur', () => {
   updateMovement();
   lootWorld.setMovement(0, 0);
   if (typeof escapeWorld !== 'undefined') escapeWorld.setMovement(0, 0);
+  if (typeof jungleGame !== 'undefined') jungleGame.setMovement(0, 0);
   cannonGame.setMoveDir(0);
 });
 
@@ -7767,6 +7846,15 @@ worldContainer.addEventListener('pointerdown', (event) => {
       openEscapeLobby3D();
     } else {
       setStatus('Gå bort til 🔐 Escape Room-portalen (merket med 🔐 på kartet) for å spille!');
+    }
+    return;
+  }
+
+  if (result.junglePortal) {
+    if (nearJunglePortal) {
+      openJungleSetupModal({ mode: 'solo' });
+    } else {
+      setStatus('Ta ferjen til Gulløya og gå bort til 🌴 Jungel-skattejakt!');
     }
     return;
   }
@@ -8772,6 +8860,8 @@ function stopTouchJoystick() {
     mallWorld.setMovement(0, 0);
   } else if (touchMode === 'escape') {
     escapeWorld.setMovement(0, 0);
+  } else if (touchMode === 'jungle') {
+    jungleGame.setMovement(0, 0);
   } else if (touchMode === 'world') {
     world.setMovement(0, 0);
   }
@@ -8839,6 +8929,7 @@ function attachTouchDrag(el, mode) {
         if (mode === 'loot') lootWorld.setMovement(0, 0);
         else if (mode === 'mall') mallWorld.setMovement(0, 0);
         else if (mode === 'escape') escapeWorld.setMovement(0, 0);
+        else if (mode === 'jungle') jungleGame.setMovement(0, 0);
         else world.setMovement(0, 0);
         return;
       }
@@ -8852,6 +8943,8 @@ function attachTouchDrag(el, mode) {
         mallWorld.setMovement(moveX, moveZ);
       } else if (mode === 'escape') {
         escapeWorld.setMovement(moveX, moveZ);
+      } else if (mode === 'jungle') {
+        jungleGame.setMovement(moveX, moveZ);
       } else {
         world.setMovement(moveX, moveZ);
       }
@@ -8876,6 +8969,7 @@ attachTouchDrag(worldContainer, 'world');
 attachTouchDrag(lootStageEl, 'loot');
 attachTouchDrag(mallStageEl, 'mall');
 attachTouchDrag(document.getElementById('escape-stage'), 'escape');
+attachTouchDrag(document.getElementById('jungle-stage'), 'jungle');
 
 if (exitMallBtn) {
   exitMallBtn.addEventListener('click', () => {
@@ -8969,6 +9063,10 @@ if (mobileActionBtn) {
     }
     if (activeRealm === 'escape-lobby' || activeRealm === 'escape') {
       triggerEscapeInteract();
+      return;
+    }
+    if (activeRealm === 'jungle') {
+      jungleGame.jump();
       return;
     }
     if (activeRealm === 'slide') {
@@ -9313,6 +9411,19 @@ function getPlaceInfoForSnapshot(snapshot) {
       text: 'Gå inn i 3D-lobbyen & 3D-rommene! Nye adaptive gåter alene eller co-op!',
       actionLabel: 'Gå inn',
       onAction: () => openEscapeLobby3D(),
+    };
+  }
+
+  if (snapshot.nearJunglePortal) {
+    return {
+      key: 'portal:jungle',
+      kind: 'portal',
+      icon: '🌴',
+      title: JUNGLE_PORTAL.name,
+      tag: 'Portal',
+      text: 'Hinderløype med palmer, kasser & skattekister! Hopp med Space – solo eller co-op!',
+      actionLabel: 'Spill',
+      onAction: () => openJungleSetupModal({ mode: 'solo' }),
     };
   }
 
@@ -11171,6 +11282,404 @@ if (escapeExitBtn) {
 }
 
 // Starter spillet, 3D-loopen og minikartet
+// --- 🌴 Skattejakt på Gulløya (3D Jungel-hinderløype, solo & co-op!) ---
+const jungleSetupModalEl = document.getElementById('jungle-setup-modal');
+const jungleModeSoloBtn = document.getElementById('jungle-mode-solo-btn');
+const jungleModeCoopBtn = document.getElementById('jungle-mode-coop-btn');
+const jungleCoopPickerEl = document.getElementById('jungle-coop-picker');
+const jungleCoopListEl = document.getElementById('jungle-coop-list');
+const jungleSetupCloseBtn = document.getElementById('jungle-setup-close-btn');
+const jungleStartBtn = document.getElementById('jungle-start-btn');
+const jungleInviteModalEl = document.getElementById('jungle-invite-modal');
+const jungleInviteTitleEl = document.getElementById('jungle-invite-title');
+const jungleInviteTextEl = document.getElementById('jungle-invite-text');
+const jungleInviteDeclineBtn = document.getElementById('jungle-invite-decline-btn');
+const jungleInviteAcceptBtn = document.getElementById('jungle-invite-accept-btn');
+const jungleOverlayEl = document.getElementById('jungle-overlay');
+const jungleStageEl = document.getElementById('jungle-stage');
+const jungleCoopBadgeEl = document.getElementById('jungle-coop-badge');
+const jungleDistPillEl = document.getElementById('jungle-dist-pill');
+const jungleChestsPillEl = document.getElementById('jungle-chests-pill');
+const jungleCoinsPillEl = document.getElementById('jungle-coins-pill');
+const jungleTimerPillEl = document.getElementById('jungle-timer-pill');
+const jungleExitBtn = document.getElementById('jungle-exit-btn');
+const jungleJumpBtn = document.getElementById('jungle-jump-btn');
+const jungleToastEl = document.getElementById('jungle-toast');
+
+let jungleSetupOpen = false;
+let jungleInviteOpen = false;
+let pendingJungleInvite = null;
+let jungleSetupState = { mode: 'solo', oppId: null, oppName: '' };
+let jungleCoopPartnerId = null;
+let jungleCoopPartnerName = '';
+let jungleRunId = null;
+let jungleToastTimer = null;
+
+function showJungleToast(msg, ms = 2200) {
+  if (!jungleToastEl) return;
+  if (jungleToastTimer) clearTimeout(jungleToastTimer);
+  jungleToastEl.textContent = msg;
+  jungleToastEl.hidden = false;
+  jungleToastTimer = setTimeout(() => {
+    jungleToastEl.hidden = true;
+  }, ms);
+}
+
+const jungleGame = createJungleGame3D(jungleStageEl, {
+  onMove: (x, y, z) => {
+    if (activeRealm === 'jungle' && jungleCoopPartnerId && jungleRunId) {
+      broadcastJungleEvent({
+        kind: 'pos',
+        targetPlayerId: jungleCoopPartnerId,
+        runId: jungleRunId,
+        x,
+        y,
+        z,
+      });
+    }
+  },
+  onJump: () => audio.playSfx('click'),
+  onBoost: () => {
+    audio.playSfx('coin');
+    showJungleToast('⚡ FART-BOOST!', 1200);
+  },
+  onHit: () => {
+    audio.playSfx('miss');
+    showJungleToast('🪵 Dunk! Hopp over stokken!', 1400);
+  },
+  onCollect: (ev) => {
+    audio.playSfx('coin');
+    if (ev.kind === 'chest') showJungleToast(`🏆 Skattekiste! +${ev.coins} mynter!`, 1800);
+    else if (ev.kind === 'crate') showJungleToast(`🎁 Loot-kasse! +${ev.coins} mynter!`, 1200);
+    else if (ev.kind === 'gem') showJungleToast(`💎 Edelsten! +${ev.coins} mynter!`, 1200);
+    if (jungleCoopPartnerId && jungleRunId) {
+      broadcastJungleEvent({
+        kind: 'collect',
+        targetPlayerId: jungleCoopPartnerId,
+        runId: jungleRunId,
+        lootId: ev.id,
+      });
+    }
+  },
+  onHud: (hud) => {
+    if (jungleDistPillEl) jungleDistPillEl.textContent = `🏁 ${hud.distLeft}m`;
+    if (jungleChestsPillEl) jungleChestsPillEl.textContent = `🏆 ${hud.chestsFound}/${hud.totalChests}`;
+    if (jungleCoinsPillEl) jungleCoinsPillEl.textContent = `🪙 +${hud.coinsEarned}`;
+    if (jungleTimerPillEl) {
+      jungleTimerPillEl.textContent = `⏱️ ${hud.timeLeft}s`;
+      jungleTimerPillEl.classList.toggle('is-low', hud.timeLeft <= 12);
+    }
+  },
+  onFinish: (res) => {
+    finishJungleRun(res, true);
+  },
+});
+
+function syncJungleMove() {
+  let dx = 0;
+  let dz = 0;
+  if (pressedKeys.has('ArrowLeft') || pressedKeys.has('KeyA')) dx -= 1;
+  if (pressedKeys.has('ArrowRight') || pressedKeys.has('KeyD')) dx += 1;
+  if (pressedKeys.has('ArrowUp') || pressedKeys.has('KeyW')) dz -= 1;
+  if (pressedKeys.has('ArrowDown') || pressedKeys.has('KeyS')) dz += 1;
+  jungleGame.setMovement(dx, dz);
+}
+
+function renderJungleSetupUI() {
+  if (jungleModeSoloBtn) jungleModeSoloBtn.classList.toggle('is-active', jungleSetupState.mode === 'solo');
+  if (jungleModeCoopBtn) jungleModeCoopBtn.classList.toggle('is-active', jungleSetupState.mode === 'coop');
+  if (jungleCoopPickerEl) jungleCoopPickerEl.hidden = jungleSetupState.mode !== 'coop';
+  if (jungleCoopListEl && jungleSetupState.mode === 'coop') {
+    jungleCoopListEl.innerHTML = '';
+    const players = Array.isArray(remotePlayersList) ? remotePlayersList : [];
+    if (players.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'cannon-picker-empty';
+      empty.textContent = 'Ingen andre online akkurat nå – spill alene eller vent på en venn!';
+      jungleCoopListEl.appendChild(empty);
+    } else {
+      for (const p of players) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'choice-btn';
+        const nm = sanitizeDisplayName(p.displayName, 'Spiller');
+        b.classList.toggle('is-active', jungleSetupState.oppId === p.playerId);
+        b.textContent = `🟢 ${nm}`;
+        b.addEventListener('click', () => {
+          jungleSetupState.oppId = p.playerId;
+          jungleSetupState.oppName = nm;
+          renderJungleSetupUI();
+        });
+        jungleCoopListEl.appendChild(b);
+      }
+    }
+  }
+  if (jungleStartBtn) {
+    jungleStartBtn.disabled = jungleSetupState.mode === 'coop' && !jungleSetupState.oppId;
+    jungleStartBtn.textContent =
+      jungleSetupState.mode === 'coop' ? '📨 Inviter til Jungel-skattejakt!' : '🌴 Start Skattejakt!';
+  }
+}
+
+function openJungleSetupModal({ mode = 'solo', oppId = null, oppName = '' } = {}) {
+  if (playersModalOpen) closePlayersModal();
+  if (friendsModalOpen) closeFriendsModal();
+  if (menuOpen) closeMenuModal();
+  if (chatOpen) closeChat();
+  fishing.cancel();
+  jungleSetupState = {
+    mode,
+    oppId: mode === 'coop' ? oppId : null,
+    oppName: mode === 'coop' ? oppName : '',
+  };
+  renderJungleSetupUI();
+  jungleSetupOpen = true;
+  if (jungleSetupModalEl) {
+    jungleSetupModalEl.hidden = false;
+    focusFirstInModal(jungleSetupModalEl, jungleStartBtn);
+  }
+  audio.playSfx('click');
+}
+
+function closeJungleSetupModal() {
+  jungleSetupOpen = false;
+  if (jungleSetupModalEl) jungleSetupModalEl.hidden = true;
+}
+
+function startJungleRun({ seed = Date.now(), coopPartnerId = null, coopPartnerName = '', runId = null } = {}) {
+  closeJungleSetupModal();
+  jungleRunId = runId || `jng-${seed}`;
+  jungleCoopPartnerId = coopPartnerId;
+  jungleCoopPartnerName = coopPartnerName;
+  activeRealm = 'jungle';
+  roundActive = true;
+  pressedKeys.clear();
+  updateMovement();
+
+  if (jungleCoopBadgeEl) {
+    jungleCoopBadgeEl.hidden = !coopPartnerId;
+    if (coopPartnerId) jungleCoopBadgeEl.textContent = `👥 Co-op: ${coopPartnerName}`;
+  }
+  if (jungleOverlayEl) jungleOverlayEl.hidden = false;
+  const partnerEntry = coopPartnerId && Array.isArray(remotePlayersList)
+    ? remotePlayersList.find((p) => p.playerId === coopPartnerId)
+    : null;
+  jungleGame.start({
+    seed,
+    appearance: state.player.appearance,
+    partnerActive: Boolean(coopPartnerId),
+    partnerName: coopPartnerName || 'Venn',
+    partnerAppearance: partnerEntry?.appearance || {},
+  });
+  showJungleToast('🌴 Løp gjennom jungelen! Hopp med Space over kasser og stokker!', 3200);
+  audio.playSfx('click');
+}
+
+async function finishJungleRun(res, notifyPartner = true) {
+  if (notifyPartner && jungleCoopPartnerId && jungleRunId) {
+    broadcastJungleEvent({
+      kind: 'finish',
+      targetPlayerId: jungleCoopPartnerId,
+      runId: jungleRunId,
+      res,
+    });
+  }
+  const wasCoop = Boolean(jungleCoopPartnerId);
+  jungleGame.stop();
+  jungleCoopPartnerId = null;
+  jungleRunId = null;
+  if (jungleOverlayEl) jungleOverlayEl.hidden = true;
+  if (activeRealm === 'jungle') activeRealm = null;
+  roundActive = false;
+  lastZoneText = '';
+
+  const goalBonus = res.reachedGoal ? 45 : 0;
+  const coopBonus = wasCoop ? 25 : 0;
+  const totalCoins = (res.coinsEarned || 0) + goalBonus + coopBonus;
+  const totalWood = Math.max(0, (res.chestsFound || 0) * 3);
+  const totalXp = 15 + (res.chestsFound || 0) * 14 + (res.reachedGoal ? 30 : 0) + (wasCoop ? 15 : 0);
+
+  state.player.coins = (state.player.coins ?? 0) + totalCoins;
+  state.player.wood = (state.player.wood ?? 0) + totalWood;
+  grantXp(totalXp, true);
+  render();
+  await savePlayer(state.player);
+  if (res.reachedGoal) {
+    launchConfetti();
+    audio.playSfx('upgrade');
+  }
+  openQuestNotice({
+    icon: res.reachedGoal ? '🏆' : '🌴',
+    title: res.reachedGoal ? 'Skatten er funnet!' : 'Skattejakt ferdig!',
+    text: `Dere fant ${res.chestsFound}/${res.totalChests} store skattekister og ${res.collectedCount} loot i jungelen!${wasCoop ? '\n👥 Inkludert +25 co-op bonus!' : ''}`,
+    reward: `+${totalCoins} mynter, +${totalWood} tre & +${totalXp} XP!`,
+    isComplete: Boolean(res.reachedGoal),
+  });
+}
+
+function closeJungleRun(notifyPartner = true) {
+  if (notifyPartner && jungleCoopPartnerId && jungleRunId) {
+    broadcastJungleEvent({
+      kind: 'quit',
+      targetPlayerId: jungleCoopPartnerId,
+      runId: jungleRunId,
+    });
+  }
+  jungleGame.stop();
+  jungleCoopPartnerId = null;
+  jungleRunId = null;
+  if (jungleOverlayEl) jungleOverlayEl.hidden = true;
+  if (activeRealm === 'jungle') activeRealm = null;
+  roundActive = false;
+  lastZoneText = '';
+  setStatus('Tilbake på Gulløya!');
+}
+
+function handleJungleNetworkEvent(ev) {
+  if (!ev || !ev.kind) return;
+  const senderName = sanitizeDisplayName(ev.fromName, 'Spiller');
+  if (ev.kind === 'invite') {
+    if (activeRealm) return;
+    pendingJungleInvite = ev;
+    if (jungleInviteTitleEl) jungleInviteTitleEl.textContent = `🌴 ${senderName} inviterer til Jungel-skattejakt!`;
+    if (jungleInviteTextEl) {
+      jungleInviteTextEl.textContent = 'Bli med på hinderløype med palmer, kasser og skattekister på Gulløya! Dere deler samme løype live!';
+    }
+    jungleInviteOpen = true;
+    if (jungleInviteModalEl) {
+      jungleInviteModalEl.hidden = false;
+      focusFirstInModal(jungleInviteModalEl, jungleInviteAcceptBtn);
+    }
+    audio.playSfx('coin');
+    return;
+  }
+  if (ev.kind === 'accept') {
+    startJungleRun({
+      seed: ev.seed,
+      coopPartnerId: ev.fromPlayerId,
+      coopPartnerName: senderName,
+      runId: ev.runId,
+    });
+    return;
+  }
+  if (ev.kind === 'decline') {
+    setStatus(`${senderName} takket nei til Jungel-invitasjonen.`);
+    return;
+  }
+  if (activeRealm !== 'jungle' || (ev.runId && ev.runId !== jungleRunId)) return;
+  if (ev.kind === 'pos') {
+    jungleGame.setPartnerPosition(ev.x, ev.y, ev.z);
+  } else if (ev.kind === 'collect') {
+    const got = jungleGame.markLootCollected(ev.lootId);
+    if (got) {
+      audio.playSfx('coin');
+      showJungleToast(`👥 ${senderName} tok loot! (+${got.coins} 🪙)`, 1200);
+    }
+  } else if (ev.kind === 'finish') {
+    finishJungleRun(ev.res || { reachedGoal: true, collectedCount: 0, chestsFound: 0, totalChests: 5, coinsEarned: 0 }, false);
+  } else if (ev.kind === 'quit') {
+    jungleCoopPartnerId = null;
+    jungleGame.setPartner(false);
+    if (jungleCoopBadgeEl) jungleCoopBadgeEl.hidden = true;
+    showJungleToast(`${senderName} forlot jungelen – fullfør alene!`, 2400);
+  }
+}
+
+if (jungleSetupCloseBtn) jungleSetupCloseBtn.addEventListener('click', closeJungleSetupModal);
+if (jungleSetupModalEl) {
+  jungleSetupModalEl.addEventListener('click', (e) => {
+    if (e.target === jungleSetupModalEl) closeJungleSetupModal();
+  });
+}
+if (jungleModeSoloBtn) {
+  jungleModeSoloBtn.addEventListener('click', () => {
+    jungleSetupState.mode = 'solo';
+    jungleSetupState.oppId = null;
+    renderJungleSetupUI();
+  });
+}
+if (jungleModeCoopBtn) {
+  jungleModeCoopBtn.addEventListener('click', () => {
+    jungleSetupState.mode = 'coop';
+    const players = Array.isArray(remotePlayersList) ? remotePlayersList : [];
+    if (players.length > 0 && !jungleSetupState.oppId) {
+      jungleSetupState.oppId = players[0].playerId;
+      jungleSetupState.oppName = sanitizeDisplayName(players[0].displayName, 'Spiller');
+    }
+    renderJungleSetupUI();
+  });
+}
+if (jungleStartBtn) {
+  jungleStartBtn.addEventListener('click', () => {
+    const seed = Date.now() ^ Math.floor(Math.random() * 0xffffff);
+    const runId = `jng-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    if (jungleSetupState.mode === 'coop') {
+      if (!jungleSetupState.oppId) return;
+      broadcastJungleEvent({
+        kind: 'invite',
+        targetPlayerId: jungleSetupState.oppId,
+        seed,
+        runId,
+        fromName: sanitizeDisplayName(state.player.displayName, 'Spiller'),
+      });
+      closeJungleSetupModal();
+      setStatus(`📨 Sendte Jungel-invitasjon til ${jungleSetupState.oppName}!`);
+      return;
+    }
+    startJungleRun({ seed, runId });
+  });
+}
+if (jungleInviteDeclineBtn) {
+  jungleInviteDeclineBtn.addEventListener('click', () => {
+    const inv = pendingJungleInvite;
+    jungleInviteOpen = false;
+    pendingJungleInvite = null;
+    if (jungleInviteModalEl) jungleInviteModalEl.hidden = true;
+    if (inv) {
+      broadcastJungleEvent({
+        kind: 'decline',
+        targetPlayerId: inv.fromPlayerId,
+        runId: inv.runId,
+        fromName: sanitizeDisplayName(state.player.displayName, 'Spiller'),
+      });
+    }
+  });
+}
+if (jungleInviteAcceptBtn) {
+  jungleInviteAcceptBtn.addEventListener('click', () => {
+    const inv = pendingJungleInvite;
+    jungleInviteOpen = false;
+    pendingJungleInvite = null;
+    if (jungleInviteModalEl) jungleInviteModalEl.hidden = true;
+    if (!inv) return;
+    broadcastJungleEvent({
+      kind: 'accept',
+      targetPlayerId: inv.fromPlayerId,
+      seed: inv.seed,
+      runId: inv.runId,
+      fromName: sanitizeDisplayName(state.player.displayName, 'Spiller'),
+    });
+    startJungleRun({
+      seed: inv.seed,
+      coopPartnerId: inv.fromPlayerId,
+      coopPartnerName: sanitizeDisplayName(inv.fromName, 'Spiller'),
+      runId: inv.runId,
+    });
+  });
+}
+if (jungleJumpBtn) {
+  jungleJumpBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    jungleGame.jump();
+  });
+}
+if (jungleExitBtn) {
+  jungleExitBtn.addEventListener('click', () => {
+    jungleExitBtn.blur();
+    closeJungleRun(true);
+  });
+}
+
 world.startLoop();
 loadGame();
 initTownHallProposals();

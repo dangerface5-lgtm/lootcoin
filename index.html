@@ -102,7 +102,7 @@
         ]
       }
     </script>
-    <link rel="stylesheet" href="./src/styles.css?v=68" />
+    <link rel="stylesheet" href="./src/styles.css?v=69" />
   </head>
   <body>
     <div class="game-shell">
@@ -774,6 +774,71 @@
         </div>
       </div>
 
+      <!-- Skattejakt på Gulløya (3D jungel-hinderløype, solo eller co-op!) -->
+      <div id="jungle-setup-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="jungle-setup-title" hidden>
+        <div class="market-dialog menu-dialog loot-summary-dialog">
+          <div class="pet-hero-icon jungle-hero-icon" aria-hidden="true">🌴</div>
+          <h2 id="jungle-setup-title">Skattejakt i Jungelen!</h2>
+          <p class="pet-modal-text">Hinderløype på Gulløya med palmer, kasser, rullende stokker, broer og masse loot! Hopp med <strong>Space</strong> og finn alle 5 skattekistene!</p>
+
+          <div class="casino-tabs cannon-mode-tabs" role="tablist" aria-label="Velg spillmodus">
+            <button id="jungle-mode-solo-btn" type="button" class="choice-btn is-active">👤 Spill alene</button>
+            <button id="jungle-mode-coop-btn" type="button" class="choice-btn">👥 Co-op med venner</button>
+          </div>
+
+          <div id="jungle-coop-picker" class="cannon-opponent-picker" hidden>
+            <div class="cannon-picker-label">Velg hvem du vil ta med i jungelen (dere deler samme løype &amp; loot live!):</div>
+            <div id="jungle-coop-list" class="cannon-opponent-list"></div>
+          </div>
+
+          <div class="menu-actions pet-modal-actions">
+            <button id="jungle-setup-close-btn" type="button" class="close-btn">Avbryt</button>
+            <button id="jungle-start-btn" type="button">🌴 Start Skattejakt!</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Jungel co-op invitasjon -->
+      <div id="jungle-invite-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="jungle-invite-title" hidden>
+        <div class="market-dialog menu-dialog loot-summary-dialog">
+          <div class="pet-hero-icon jungle-hero-icon" aria-hidden="true">🌴</div>
+          <h2 id="jungle-invite-title">Bli med på Skattejakt!</h2>
+          <p id="jungle-invite-text" class="pet-modal-text"></p>
+          <div class="menu-actions pet-modal-actions">
+            <button id="jungle-invite-decline-btn" type="button" class="close-btn">Avslå</button>
+            <button id="jungle-invite-accept-btn" type="button">✅ Bli med!</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Aktiv 3D Skattejakt på Gulløya -->
+      <div id="jungle-overlay" class="slide-overlay jungle-overlay" hidden>
+        <div class="escape-shell">
+          <div class="hud-card jungle-hud-bar">
+            <div class="escape-hud-left">
+              <strong>🌴 Jungel-skattejakt</strong>
+              <span id="jungle-coop-badge" class="escape-coop-badge" hidden>👥 Co-op</span>
+            </div>
+            <div class="escape-hud-right">
+              <span id="jungle-dist-pill" class="escape-stat-pill">🏁 117m</span>
+              <span id="jungle-chests-pill" class="escape-stat-pill">🏆 0/5</span>
+              <span id="jungle-coins-pill" class="escape-stat-pill">🪙 +0</span>
+              <span id="jungle-timer-pill" class="escape-stat-pill is-timer">⏱️ 75s</span>
+              <button id="jungle-exit-btn" type="button" class="close-btn">Avslutt</button>
+            </div>
+          </div>
+
+          <div id="jungle-stage" class="loot-stage escape-stage jungle-stage" aria-label="3D Skattejakt i Jungelen">
+            <div id="jungle-toast" class="escape-room-toast" role="status" hidden></div>
+          </div>
+
+          <div class="jungle-bottom-bar">
+            <p class="controls-hint">Piltaster / WASD: løp · Space: hopp over kasser og stokker · Esc: avslutt</p>
+            <button id="jungle-jump-btn" type="button" class="jungle-jump-btn">⬆️ HOPP</button>
+          </div>
+        </div>
+      </div>
+
       <!-- Spillhallen (med 4 minispill: Huskepar, Reaksjon, Stjerner & Kanon!) -->
       <div id="arcade-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="arcade-title" hidden>
         <div class="market-dialog arcade-dialog">
@@ -1279,6 +1344,6 @@
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=67"></script>
+    <script type="module" src="./src/main.js?v=69"></script>
   </body>
 </html>

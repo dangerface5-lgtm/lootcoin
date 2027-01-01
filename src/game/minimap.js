@@ -14,6 +14,7 @@ import {
   GATES,
   GEAR_SHOP_SPOT,
   GOKART_PORTAL,
+  JUNGLE_PORTAL,
   LOOT_PORTALS,
   MARKET_SPOT,
   PARK_POND,
@@ -24,7 +25,7 @@ import {
   VILLAGE_HOUSES,
   ZONES,
   isZoneUnlocked,
-} from './worldConfig.js?v=65';
+} from './worldConfig.js?v=69';
 
 const MAP_MIN_X = -27;
 const MAP_MAX_X = 112;
@@ -326,6 +327,25 @@ export function createMinimap(canvas) {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('🔐', ex, ey + 0.5);
+    }
+
+    // Fysisk portal til Jungel-skattejakt på Gulløya (smaragdgrønn sirkel med 🌴)
+    {
+      const jx = toX(JUNGLE_PORTAL.x);
+      const jy = toY(JUNGLE_PORTAL.z);
+      ctx.fillStyle = snapshot.islandUnlocked ? JUNGLE_PORTAL.mapColor : '#7a8380';
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(jx, jy, 7.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 9.5px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🌴', jx, jy + 0.5);
     }
 
     // Hus, rådhus (R), parkdam, fontene og Byttemarked (M) i Landsbyen

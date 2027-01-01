@@ -3987,3 +3987,56 @@ body.is-mobile .controls-hint {
   font-weight: 700;
   font-size: 0.85rem;
 }
+
+/* 🌴 Skattejakt på Gulløya (3D Jungel-hinderløype) */
+.jungle-hero-icon {
+  background: linear-gradient(135deg, #10b981 0%, #f59e0b 100%);
+  color: #ffffff;
+}
+
+#jungle-setup-modal,
+#jungle-invite-modal {
+  z-index: 66;
+}
+
+.jungle-overlay {
+  background: rgba(6, 78, 59, 0.86);
+  backdrop-filter: blur(4px);
+  z-index: 44;
+}
+
+.jungle-hud-bar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  background: rgba(6, 78, 59, 0.94);
+  color: #f0fdf4;
+  border: 1.5px solid rgba(253, 224, 71, 0.65);
+}
+
+.jungle-stage {
+  border-color: rgba(253, 224, 71, 0.72);
+  background: #5fd0f7;
+}
+
+.jungle-bottom-bar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.jungle-jump-btn {
+  padding: 9px 18px !important;
+  font-weight: 900;
+  border-radius: 999px !important;
+  background: linear-gradient(135deg, #facc15 0%, #f97316 100%) !important;
+  color: #451a03 !important;
+  box-shadow: 0 6px 18px rgba(245, 158, 11, 0.45);
+  white-space: nowrap;
+}

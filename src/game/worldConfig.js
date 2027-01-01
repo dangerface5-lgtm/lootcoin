@@ -237,6 +237,26 @@ export function isNearEscapePortal(x, z, cabinLevel = 1) {
   return Math.hypot(x - ESCAPE_PORTAL.x, z - ESCAPE_PORTAL.z) <= ESCAPE_PORTAL.radius;
 }
 
+// Fysisk portal til Skattejakt i Jungelen (3D hinderløype med palmer, kasser & co-op loot på Gulløya!)
+export const JUNGLE_PORTAL = {
+  id: 'portal-jungle',
+  kind: 'jungle',
+  zoneId: 'island',
+  name: 'Jungel-skattejakt',
+  shortName: 'Skattejakt',
+  icon: '🌴',
+  x: 91.2,
+  z: -4.2,
+  radius: 2.9,
+  color: 0x10b981,
+  mapColor: '#059669',
+};
+
+export function isNearJunglePortal(x, z, islandUnlocked = false) {
+  if (!islandUnlocked) return false;
+  return Math.hypot(x - JUNGLE_PORTAL.x, z - JUNGLE_PORTAL.z) <= JUNGLE_PORTAL.radius;
+}
+
 export function getPortalByDistrict(districtId) {
   return LOOT_PORTALS.find((p) => p.districtId === districtId) || LOOT_PORTALS[0];
 }
