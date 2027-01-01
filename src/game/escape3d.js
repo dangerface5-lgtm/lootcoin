@@ -274,7 +274,8 @@ function createAvatarMesh(appearance = {}, equipped = {}) {
   shadow.position.y = 0.03;
   root.add(shadow);
 
-  const visual = buildCharacterVisual(appearance || {}, equipped || {});
+  const safeEq = equipped && equipped.feet === 'horse' ? { ...equipped, feet: 'none' } : (equipped || {});
+  const visual = buildCharacterVisual(appearance || {}, safeEq);
   root.add(visual.bodyGroup);
   return { root, body: visual.bodyGroup, leftLeg: visual.leftLeg, rightLeg: visual.rightLeg };
 }

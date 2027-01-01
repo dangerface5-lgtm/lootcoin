@@ -8,12 +8,7 @@
 // Samt en sentral fontene, benker, planter, kjæledyr som følger etter og utgangsdør i sør.
 
 import * as THREE from 'three';
-import {
-  getClothingHex,
-  getHatHex,
-  getSkinHex,
-  normalizeAppearance,
-} from './characterConfig.js';
+import { buildCharacterVisual } from './characterMesh.js?v=72';
 
 const MALL_SPEED = 7.4;
 
@@ -71,106 +66,14 @@ function createLabelSprite(text, bgColor = '#7c3aed', scaleW = 3.2, scaleH = 0.8
 }
 
 function buildAvatarMesh(appearanceRaw, equipped = {}) {
-  const app = normalizeAppearance(appearanceRaw);
-  const skinMat = createSoftMat(getSkinHex(app.skinTone));
-  const clothMat = createSoftMat(getClothingHex(app.clothingColor));
-  const hatMat = createSoftMat(getHatHex(app.hatColor));
-  const pantsMat = createSoftMat(0x3a4654);
-  const creamMat = createSoftMat(0xf5f1e6);
-  const bootMat = equipped.feet === 'skates' ? creamMat : createSoftMat(0x523622);
-  const hairColor = app.skinTone === 'dark_brown' || app.skinTone === 'brown' ? 0x1f1916 : 0x5c3e26;
-  const hairMat = createSoftMat(hairColor);
-
-  const body = new THREE.Group();
-  const hasSkateboard = equipped.feet === 'skateboard';
-  const liftY = hasSkateboard ? 0.18 : equipped.feet === 'skates' ? 0.08 : 0;
-
-  if (hasSkateboard) {
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.08, 1.8), createSoftMat(0x289fb8));
-    deck.position.y = 0.16;
-    body.add(deck);
-    const wMat = createSoftMat(0x22262c);
-    for (const wx of [-0.32, 0.32]) {
-      for (const wz of [-0.55, 0.55]) {
-        const w = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.1, 6), wMat);
-        w.rotation.z = Math.PI / 2;
-        w.position.set(wx, 0.1, wz);
-        body.add(w);
-      }
-    }
-  }
-
-  const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.48, 0.28), pantsMat);
-  leftLeg.position.set(-0.16, 0.28 + liftY, 0);
-  const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.48, 0.28), pantsMat);
-  rightLeg.position.set(0.16, 0.28 + liftY, 0);
-  const lBoot = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.16, 0.34), bootMat);
-  lBoot.position.set(0, -0.2, 0.04);
-  const rBoot = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.16, 0.34), bootMat);
-  rBoot.position.set(0, -0.2, 0.04);
-  leftLeg.add(lBoot);
-  rightLeg.add(rBoot);
-  body.add(leftLeg, rightLeg);
-
-  const torso = new THREE.Mesh(
-    new THREE.CylinderGeometry(app.gender === 'female' ? 0.29 : 0.33, app.gender === 'female' ? 0.34 : 0.4, 0.74, 8),
-    app.outfit === 'skirt' ? creamMat : clothMat
-  );
-  torso.position.y = 0.84 + liftY;
-  body.add(torso);
-
-  if (app.outfit === 'dress' || app.outfit === 'skirt') {
-    const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.56, 0.5, 10), clothMat);
-    skirt.position.y = 0.54 + liftY;
-    body.add(skirt);
-  }
-
-  if (equipped.neck === 'scarf_red') {
-    const scarfMat = createSoftMat(0xd94841);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.08, 6, 14), scarfMat);
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = 1.18 + liftY;
-    body.add(ring);
-  }
-
-  for (const s of [-1, 1]) {
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.095, 0.5, 6), clothMat);
-    arm.position.set(s * 0.42, 0.86 + liftY, 0);
-    arm.rotation.z = s * 0.16;
-    body.add(arm);
-  }
-
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.34, 10, 10), skinMat);
-  head.position.y = 1.46 + liftY;
-  body.add(head);
-
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1e2428 });
-  const eL = new THREE.Mesh(new THREE.SphereGeometry(0.042, 6, 6), eyeMat);
-  eL.position.set(-0.12, 1.48 + liftY, 0.3);
-  const eR = new THREE.Mesh(new THREE.SphereGeometry(0.042, 6, 6), eyeMat);
-  eR.position.set(0.12, 1.48 + liftY, 0.3);
-  body.add(eL, eR);
-
-  if (equipped.face === 'glasses_cool') {
-    const gMat = createSoftMat(0x181c22, 0.2, 0.5);
-    const l1 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.13, 0.06), gMat);
-    l1.position.set(-0.13, 1.49 + liftY, 0.33);
-    const l2 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.13, 0.06), gMat);
-    l2.position.set(0.13, 1.49 + liftY, 0.33);
-    body.add(l1, l2);
-  }
-
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.355, 8, 8, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
-  hair.position.y = 1.48 + liftY;
-  body.add(hair);
-
-  if (app.hat !== 'none') {
-    const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.44, 0.26, 10), hatMat);
-    hat.position.y = 1.78 + liftY;
-    body.add(hat);
-  }
-
-  return { body, leftLeg, rightLeg, hasSkateboard };
+  const safeEq = equipped && equipped.feet === 'horse' ? { ...equipped, feet: 'none' } : (equipped || {});
+  const visual = buildCharacterVisual(appearanceRaw || {}, safeEq);
+  return {
+    body: visual.bodyGroup,
+    leftLeg: visual.leftLeg,
+    rightLeg: visual.rightLeg,
+    hasSkateboard: visual.hasSkateboard,
+  };
 }
 
 function buildMiniPet(petId) {
@@ -450,20 +353,15 @@ export function createMallWorld3D(container) {
     moveZ = dz;
   }
 
-  function refreshPlayer({ appearance, equipped, activePet }) {
+  function refreshPlayer({ appearance, equipped }) {
     playerRoot.remove(avatar.body);
     avatar = buildAvatarMesh(appearance, equipped);
     playerRoot.add(avatar.body);
 
+    // Katt og hund venter utenfor når man er innendørs!
     if (petObj) {
       scene.remove(petObj.root);
       petObj = null;
-    }
-    const created = buildMiniPet(activePet);
-    if (created) {
-      created.root.position.set(playerRoot.position.x - 1.2, 0, playerRoot.position.z + 0.8);
-      scene.add(created.root);
-      petObj = created;
     }
   }
 

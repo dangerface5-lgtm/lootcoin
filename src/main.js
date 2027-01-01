@@ -13,8 +13,8 @@ import {
   loadEscapeSkill,
   updateEscapeSkillAfterRun,
 } from './game/escape.js?v=65';
-import { createEscapeWorld3D } from './game/escape3d.js?v=72';
-import { createJungleGame3D } from './game/jungle3d.js?v=72';
+import { createEscapeWorld3D } from './game/escape3d.js?v=74';
+import { createJungleGame3D } from './game/jungle3d.js?v=74';
 import { CASINO_BETS, SLOT_SYMBOLS, flipCasinoCoin, spinSlotMachine } from './game/casino.js';
 import { createFishingController } from './game/fishing.js?v=20';
 import { DECOR_ITEMS, DEFAULT_DECOR, DEFAULT_DECOR_POSITIONS, LT_PRESTIGE_PREVIEW } from './game/decorConfig.js?v=47';
@@ -46,7 +46,7 @@ import {
   getDistrictById,
 } from './game/npcConfig.js?v=25';
 import { createLootWorld3D } from './game/lootWorld3d.js?v=55';
-import { createMallWorld3D } from './game/mall3d.js?v=27';
+import { createMallWorld3D } from './game/mall3d.js?v=74';
 import {
   GEAR_ITEMS,
   PETS,
