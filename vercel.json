@@ -29,6 +29,10 @@
   ],
   "redirects": [
     { "source": "/Supabase%20info.txt", "destination": "/", "permanent": false },
-    { "source": "/supabase_schema.sql", "destination": "/", "permanent": false }
+    { "source": "/supabase_schema.sql", "destination": "/", "permanent": false },
+    { "source": "/bomberman/", "destination": "/bomberman", "permanent": true }
+  ],
+  "rewrites": [
+    { "source": "/bomberman", "destination": "/index.html" }
   ]
 }

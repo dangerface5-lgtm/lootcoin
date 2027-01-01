@@ -4053,8 +4053,16 @@ body.is-mobile .controls-hint {
 }
 
 .bomber-overlay {
-  background: rgba(12, 74, 29, 0.92);
-  backdrop-filter: blur(4px);
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(120, 240, 120, 0.08) 0px,
+      rgba(120, 240, 120, 0.08) 12px,
+      rgba(10, 70, 22, 0.08) 12px,
+      rgba(10, 70, 22, 0.08) 24px
+    ),
+    linear-gradient(180deg, #43b549 0%, #2d9434 55%, #1e7325 100%);
+  backdrop-filter: none;
   z-index: 44;
 }
 
@@ -4066,10 +4074,10 @@ body.is-mobile .controls-hint {
   gap: 8px;
   flex-wrap: wrap;
   padding: 8px 12px;
-  background: linear-gradient(90deg, #1ea83a 0%, #15803d 100%);
+  background: linear-gradient(180deg, #52c858 0%, #31a039 60%, #25802b 100%);
   color: #ffffff;
-  border: 2px solid #86efac;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+  border: 3px solid #9ef5a2;
+  box-shadow: inset 0 -3px 0 #1b6320, 0 4px 12px rgba(0, 0, 0, 0.25);
 }
 
 .escape-stat-pill.is-kills {

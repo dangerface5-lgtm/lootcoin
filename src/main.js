@@ -15,7 +15,7 @@ import {
 } from './game/escape.js?v=65';
 import { createEscapeWorld3D } from './game/escape3d.js?v=74';
 import { createJungleGame3D } from './game/jungle3d.js?v=74';
-import { createBombermanGame3D } from './game/bomberman3d.js?v=89';
+import { createBombermanGame3D } from './game/bomberman3d.js?v=96';
 import { CASINO_BETS, SLOT_SYMBOLS, flipCasinoCoin, spinSlotMachine } from './game/casino.js';
 import { createFishingController } from './game/fishing.js?v=20';
 import { DECOR_ITEMS, DEFAULT_DECOR, DEFAULT_DECOR_POSITIONS, LT_PRESTIGE_PREVIEW } from './game/decorConfig.js?v=47';
@@ -11937,12 +11937,8 @@ const bomberGame = createBombermanGame3D(bomberStageEl, {
     }
   },
   onExplode: () => audio.playSfx('miss'),
-  onPowerUp: (type) => {
+  onPowerUp: () => {
     audio.playSfx('coin');
-    if (type === 'bomb') showBomberToast('Gullbombe! +1 ekstra bombe!', 1400);
-    else if (type === 'flame') showBomberToast('Gullblad! Lengre eksplosjon!', 1400);
-    else if (type === 'speed') showBomberToast('Gullvinge! Mer fart!', 1400);
-    else if (type === 'shield') showBomberToast('Gullskjold! Udødelig i ~3 bomber!', 1800);
   },
   onKill: async (ev) => {
     audio.playSfx('upgrade');
@@ -12329,7 +12325,25 @@ if (bomberExitBtn) {
 }
 
 world.startLoop();
-loadGame();
+Promise.resolve(loadGame()).finally(() => {
+  const wantsBomberman =
+    /^\/bomberman\/?$/i.test(window.location.pathname) ||
+    new URLSearchParams(window.location.search).get('game') === 'bomberman' ||
+    window.location.hash.toLowerCase() === '#bomberman';
+  if (wantsBomberman && !activeRealm) {
+    const seed = Date.now() ^ Math.floor(Math.random() * 0xffffff);
+    const matchId = `bmb-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const slotConfigs = buildBomberSlots([
+      {
+        id: sessionPlayerId,
+        name: sanitizeDisplayName(state.player.displayName, 'Deg'),
+        appearance: state.player.appearance,
+        equipped: getEquipped(),
+      },
+    ]);
+    startBomberMatch({ seed, matchId, slotConfigs });
+  }
+});
 initTownHallProposals();
 startTipBubbleScheduler();
 updateHudLoop();

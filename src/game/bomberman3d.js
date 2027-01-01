@@ -19,10 +19,12 @@ const EMPTY = 0;
 const WALL = 1;
 const CRATE = 2;
 
-const FUSE_SEC = 2.25;
-const SPAWN_INVULN_SEC = Math.round(FUSE_SEC * 1.5 * 100) / 100;   // 3.38 sek (~1,5 bomber ved start/ny runde)
-const RESPAWN_INVULN_SEC = Math.round(FUSE_SEC * 2 * 100) / 100;   // 4.50 sek (~2 bomber ved respawn)
-const SHIELD_PICKUP_SEC = Math.round(FUSE_SEC * 3 * 100) / 100;    // 6.75 sek (~3 bomber fra gullskjold!)
+const FUSE_SEC = 2.75;                                              // +0,5 sek lengre lunte!
+const SPAWN_INVULN_SEC = 5.5;                                       // 2s vent + 2.75s lunte + 0.52s flamme + margin!
+const RESPAWN_INVULN_SEC = Math.round(FUSE_SEC * 2 * 100) / 100;   // ~2 bomber ved respawn
+const SHIELD_PICKUP_SEC = Math.round(FUSE_SEC * 3 * 100) / 100;    // ~3 bomber fra gullskjold!
+const SPEED_TABLE = [2.75, 4.05, 5.25, 5.95];                       // Treg start + tydelig ekstra fart på de 2 første vingene!
+const FLAME_GRACE_BASE = 0.3;                                       // 0,3 sek toleranse i flamme!
 const FLAME_SEC = 0.52;
 
 // 8 faste start-/respawnplasser: 1 i hvert hjørne og 1 midt mellom hjørnene (kompakte 3-ruters soner!)
@@ -106,24 +108,22 @@ function makeFloorTexture() {
   c.width = 256;
   c.height = 256;
   const ctx = c.getContext('2d');
-  // Dyp kongeblå arkadebunn med svak piksel-/rutetekstur
-  ctx.fillStyle = '#00009e';
+  // Ren, skarp kongeblå flis uten kornet støy
+  const grad = ctx.createLinearGradient(0, 0, 256, 256);
+  grad.addColorStop(0, '#0718bd');
+  grad.addColorStop(1, '#041098');
+  ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 256, 256);
-  for (let y = 0; y < 256; y += 8) {
-    for (let x = 0; x < 256; x += 8) {
-      if ((x + y) % 16 === 0) {
-        ctx.fillStyle = 'rgba(20, 40, 220, 0.22)';
-        ctx.fillRect(x, y, 8, 8);
-      } else {
-        ctx.fillStyle = 'rgba(0, 0, 50, 0.18)';
-        ctx.fillRect(x, y, 8, 8);
-      }
-    }
-  }
-  ctx.strokeStyle = 'rgba(0, 0, 72, 0.65)';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(3, 3, 250, 250);
-  return new THREE.CanvasTexture(c);
+  ctx.strokeStyle = 'rgba(0, 0, 72, 0.55)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(2, 2, 252, 252);
+  ctx.strokeStyle = 'rgba(80, 110, 255, 0.14)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(8, 8, 240, 240);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
 }
 
 function makeBrickTexture() {
@@ -131,8 +131,8 @@ function makeBrickTexture() {
   c.width = 256;
   c.height = 256;
   const ctx = c.getContext('2d');
-  // Skarp hvit/lys mørtel som på bildet
-  ctx.fillStyle = '#f8fafc';
+  // Skarp, ren murstein med tynn lys mørtel (ingen kornet støy!)
+  ctx.fillStyle = '#eceff1';
   ctx.fillRect(0, 0, 256, 256);
   const rows = 4;
   const bh = 256 / rows;
@@ -140,17 +140,33 @@ function makeBrickTexture() {
   for (let r = 0; r < rows; r += 1) {
     const off = (r % 2) * (bw / 2);
     for (let x = -bw; x < 256 + bw; x += bw) {
-      const shade = (r + Math.floor((x + bw) / bw)) % 2 === 0 ? '#d81e18' : '#bf1611';
-      ctx.fillStyle = shade;
-      ctx.fillRect(x + off + 5, r * bh + 5, bw - 10, bh - 10);
-      // Lett topplys & bunnskygge på hver murstein
-      ctx.fillStyle = 'rgba(255, 160, 140, 0.28)';
-      ctx.fillRect(x + off + 5, r * bh + 5, bw - 10, 7);
-      ctx.fillStyle = 'rgba(80, 0, 0, 0.28)';
-      ctx.fillRect(x + off + 5, (r + 1) * bh - 12, bw - 10, 7);
+      const bx = x + off + 4;
+      const by = r * bh + 4;
+      const w = bw - 8;
+      const h = bh - 8;
+      const grad = ctx.createLinearGradient(bx, by, bx, by + h);
+      if ((r + Math.floor((x + bw) / bw)) % 2 === 0) {
+        grad.addColorStop(0, '#dc3220');
+        grad.addColorStop(1, '#b61e10');
+      } else {
+        grad.addColorStop(0, '#cc2a18');
+        grad.addColorStop(1, '#a91b0d');
+      }
+      ctx.fillStyle = grad;
+      ctx.fillRect(bx, by, w, h);
+      ctx.fillStyle = 'rgba(255, 200, 185, 0.36)';
+      ctx.fillRect(bx, by, w, 5);
+      ctx.fillStyle = 'rgba(70, 6, 0, 0.32)';
+      ctx.fillRect(bx, by + h - 5, w, 5);
     }
   }
-  return new THREE.CanvasTexture(c);
+  ctx.strokeStyle = 'rgba(65, 12, 8, 0.6)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(2, 2, 252, 252);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
 }
 
 function makeGreenBlockTexture() {
@@ -158,46 +174,76 @@ function makeGreenBlockTexture() {
   c.width = 256;
   c.height = 256;
   const ctx = c.getContext('2d');
-  // Base smaragdgrønn
-  ctx.fillStyle = '#22a43b';
+  // Skarp, ren smaragdgrønn blokk med tydelig 3D-fas (ingen kornet støy!)
+  ctx.fillStyle = '#2fa63b';
   ctx.fillRect(0, 0, 256, 256);
 
-  // Skråstilt 3D-fas (lys lime topp/venstre, mørk skoggrønn bunn/høyre)
   const bevel = 28;
-  // Topp
-  ctx.fillStyle = '#73ee7d';
+  ctx.fillStyle = '#7bf084';
   ctx.beginPath();
   ctx.moveTo(0, 0); ctx.lineTo(256, 0); ctx.lineTo(256 - bevel, bevel); ctx.lineTo(bevel, bevel);
   ctx.closePath(); ctx.fill();
-  // Venstre
-  ctx.fillStyle = '#56d663';
+  ctx.fillStyle = '#5ee068';
   ctx.beginPath();
   ctx.moveTo(0, 0); ctx.lineTo(bevel, bevel); ctx.lineTo(bevel, 256 - bevel); ctx.lineTo(0, 256);
   ctx.closePath(); ctx.fill();
-  // Høyre
-  ctx.fillStyle = '#137a27';
+  ctx.fillStyle = '#187826';
   ctx.beginPath();
   ctx.moveTo(256, 0); ctx.lineTo(256, 256); ctx.lineTo(256 - bevel, 256 - bevel); ctx.lineTo(256 - bevel, bevel);
   ctx.closePath(); ctx.fill();
-  // Bunn
-  ctx.fillStyle = '#0c5c1d';
+  ctx.fillStyle = '#0f5c1c';
   ctx.beginPath();
   ctx.moveTo(0, 256); ctx.lineTo(bevel, 256 - bevel); ctx.lineTo(256 - bevel, 256 - bevel); ctx.lineTo(256, 256);
   ctx.closePath(); ctx.fill();
 
-  // Indre flate med svak retro tekstur
-  ctx.fillStyle = '#27b041';
+  const innerGrad = ctx.createLinearGradient(bevel, bevel, 256 - bevel, 256 - bevel);
+  innerGrad.addColorStop(0, '#3ac248');
+  innerGrad.addColorStop(1, '#269433');
+  ctx.fillStyle = innerGrad;
   ctx.fillRect(bevel, bevel, 256 - bevel * 2, 256 - bevel * 2);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
-  ctx.fillRect(bevel + 10, bevel + 10, 120, 32);
-  ctx.fillStyle = 'rgba(0, 60, 15, 0.12)';
-  ctx.fillRect(bevel + 36, 256 - bevel - 44, 140, 30);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(bevel + 2, bevel + 2, 256 - bevel * 2 - 4, 256 - bevel * 2 - 4);
 
-  // Tynn mørk ytterkant
-  ctx.strokeStyle = '#094516';
+  ctx.strokeStyle = '#0b4214';
   ctx.lineWidth = 6;
   ctx.strokeRect(3, 3, 250, 250);
-  return new THREE.CanvasTexture(c);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function makeFlameBeamTexture(axis = 'h') {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  const grad = axis === 'h'
+    ? ctx.createLinearGradient(0, 0, 0, 128)
+    : axis === 'v'
+      ? ctx.createLinearGradient(0, 0, 128, 0)
+      : ctx.createRadialGradient(64, 64, 14, 64, 64, 64);
+  if (axis === 'c') {
+    grad.addColorStop(0, '#ffffff');
+    grad.addColorStop(0.55, '#ffffff');
+    grad.addColorStop(0.8, '#fef08a');
+    grad.addColorStop(1, 'rgba(250, 204, 21, 0)');
+  } else {
+    grad.addColorStop(0, 'rgba(250, 204, 21, 0)');
+    grad.addColorStop(0.14, '#fde047');
+    grad.addColorStop(0.26, '#fef08a');
+    grad.addColorStop(0.36, '#ffffff');
+    grad.addColorStop(0.64, '#ffffff');
+    grad.addColorStop(0.74, '#fef08a');
+    grad.addColorStop(0.86, '#fde047');
+    grad.addColorStop(1, 'rgba(250, 204, 21, 0)');
+  }
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
 function makePowerUpTileTexture(icon, bgHex, borderHex) {
@@ -325,7 +371,7 @@ export function createBombermanGame3D(container, callbacks = {}) {
   camera.lookAt(0, 0, 0);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = false;
   container.appendChild(renderer.domElement);
 
@@ -470,8 +516,8 @@ export function createBombermanGame3D(container, callbacks = {}) {
 
     // Bygg selve 15×15 rutenettet (kongeblått gulv, skråstilte grønne fastblokker, knallrøde murstein med hvit mørtel!)
     grid = Array.from({ length: GRID_H }, () => Array(GRID_W).fill(EMPTY));
-    const floorA = new THREE.MeshStandardMaterial({ map: floorTex, color: 0x0a18b8, roughness: 0.85, metalness: 0.04 });
-    const floorB = new THREE.MeshStandardMaterial({ map: floorTex, color: 0x061296, roughness: 0.88, metalness: 0.04 });
+    const floorA = new THREE.MeshBasicMaterial({ map: floorTex, color: 0xffffff });
+    const floorB = new THREE.MeshBasicMaterial({ map: floorTex, color: 0xf4f6ff });
     const floorGeo = new THREE.BoxGeometry(TILE, 0.24, TILE);
     const pillarGeo = new THREE.BoxGeometry(TILE * 0.96, 1.18, TILE * 0.96);
     const capGeo = new THREE.BoxGeometry(TILE * 0.94, 0.1, TILE * 0.94);
@@ -556,11 +602,11 @@ export function createBombermanGame3D(container, callbacks = {}) {
         arenaGroup.add(brick);
         crateMeshes.set(k, brick);
 
-        // Skjul kun gull-power-ups inni mursteinene (ingen mynter på brettet — mynter får man av kills!)
+        // Mer bomber enn blad og vinger, og litt færre skjold (ingen mynter på brettet!)
         const roll = rng();
-        if (roll < 0.11) powerUpPlan.set(k, 'bomb');
-        else if (roll < 0.22) powerUpPlan.set(k, 'flame');
-        else if (roll < 0.30) powerUpPlan.set(k, 'speed');
+        if (roll < 0.15) powerUpPlan.set(k, 'bomb');
+        else if (roll < 0.25) powerUpPlan.set(k, 'flame');
+        else if (roll < 0.33) powerUpPlan.set(k, 'speed');
         else if (roll < 0.37) powerUpPlan.set(k, 'shield');
       }
     }
@@ -585,6 +631,8 @@ export function createBombermanGame3D(container, callbacks = {}) {
         slotIdx: cfg.slotIdx,
         x: pos.x,
         z: pos.z,
+        visX: pos.x,
+        visZ: pos.z,
         targetX: pos.x,
         targetZ: pos.z,
         col: slot.col,
@@ -596,6 +644,7 @@ export function createBombermanGame3D(container, callbacks = {}) {
         activeBombs: 0,
         kills: prev ? prev.kills : 0,
         invulnTimer: SPAWN_INVULN_SEC,
+        flameExposure: 0,
         avatar,
       };
       actors.push(actor);
@@ -603,108 +652,170 @@ export function createBombermanGame3D(container, callbacks = {}) {
     });
   }
 
-  function makeGoldenPowerUpMesh(type) {
-    const g = new THREE.Group();
-    const goldBright = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 0.5, roughness: 0.18, metalness: 0.55 });
-    const goldMain = new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xeab308, emissiveIntensity: 0.42, roughness: 0.22, metalness: 0.6 });
-    const goldDeep = new THREE.MeshStandardMaterial({ color: 0xeab308, emissive: 0xca8a04, emissiveIntensity: 0.34, roughness: 0.28, metalness: 0.58 });
-    const ivory = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  function makePowerUpSpriteTex(type) {
+    const c = document.createElement('canvas');
+    c.width = 160;
+    c.height = 160;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, 160, 160);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
 
     if (type === 'bomb') {
-      // Gullbombe (+1 ekstra bombe) — helt i gull med lys glans og gnistrende lunte
-      const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.46, 18, 16), goldMain);
-      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.19, 0.16, 12), goldBright);
-      collar.position.y = 0.43;
-      const fuse = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.22, 8), goldBright);
-      fuse.position.set(0.06, 0.56, 0);
-      fuse.rotation.z = -0.45;
-      const spark = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 0), ivory);
-      spark.position.set(0.13, 0.66, 0);
-      const shine = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), ivory);
-      shine.position.set(-0.19, 0.19, 0.31);
-      shine.scale.set(0.75, 1.18, 0.42);
-      const baseRim = new THREE.Mesh(new THREE.TorusGeometry(0.43, 0.048, 6, 18), goldDeep);
-      baseRim.rotation.x = Math.PI / 2;
-      baseRim.position.y = -0.06;
-      g.add(sphere, collar, fuse, spark, shine, baseRim);
-    } else if (type === 'flame') {
-      // Gullblad (lengre eksplosjonsrekkevidde) — spisst todelt gullblad med lys hvit midtribb
-      const leaf = new THREE.Group();
-      leaf.rotation.z = -0.62;
-      leaf.rotation.x = -0.35;
-      const shapeL = new THREE.Shape();
-      shapeL.moveTo(0, 0.64);
-      shapeL.quadraticCurveTo(-0.38, 0.14, 0, -0.56);
-      shapeL.lineTo(0, 0.64);
-      const shapeR = new THREE.Shape();
-      shapeR.moveTo(0, 0.64);
-      shapeR.quadraticCurveTo(0.38, 0.14, 0, -0.56);
-      shapeR.lineTo(0, 0.64);
-      const extCfg = { depth: 0.13, bevelEnabled: true, bevelThickness: 0.035, bevelSize: 0.025, bevelSegments: 1 };
-      const halfL = new THREE.Mesh(new THREE.ExtrudeGeometry(shapeL, extCfg), goldBright);
-      const halfR = new THREE.Mesh(new THREE.ExtrudeGeometry(shapeR, extCfg), goldDeep);
-      halfL.position.z = -0.065;
-      halfR.position.z = -0.065;
-      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.065, 1.16, 0.22), ivory);
-      rib.position.y = 0.03;
-      leaf.add(halfL, halfR, rib);
-      g.add(leaf);
+      // Eksakt gullbombe som på bildet: blank gyllen kule, lys toppglans, gullkrage, lunte og gnist
+      const grad = ctx.createRadialGradient(64, 72, 12, 80, 92, 54);
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.28, '#fef08a');
+      grad.addColorStop(0.7, '#facc15');
+      grad.addColorStop(1, '#ca8a04');
+      // Hals/krage
+      ctx.fillStyle = '#fde047';
+      ctx.strokeStyle = '#6b4f0b';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.roundRect(66, 30, 28, 22, 5);
+      ctx.fill();
+      ctx.stroke();
+      // Lunte + gnist
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(86, 32);
+      ctx.quadraticCurveTo(106, 14, 118, 24);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(118, 24, 9, 0, Math.PI * 2);
+      ctx.fill();
+      // Kule
+      ctx.fillStyle = grad;
+      ctx.strokeStyle = '#6b4f0b';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(80, 94, 46, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Hvit refleks oppe til venstre
+      ctx.fillStyle = 'rgba(255,255,255,0.88)';
+      ctx.beginPath();
+      ctx.ellipse(61, 74, 14, 9, -0.65, 0, Math.PI * 2);
+      ctx.fill();
+      // Lys nedre kantrefleks
+      ctx.strokeStyle = 'rgba(255,255,220,0.65)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(80, 94, 38, 0.35, 1.9);
+      ctx.stroke();
     } else if (type === 'speed') {
-      // Gullvinge (mer fart) — buet gullvinge i 3 lag med lyse gulltupper
-      const wing = new THREE.Group();
-      wing.rotation.x = -0.32;
-      wing.scale.setScalar(1.12);
-      const topFeather = new THREE.Shape();
-      topFeather.moveTo(-0.46, -0.22);
-      topFeather.quadraticCurveTo(-0.32, 0.34, 0.48, 0.42);
-      topFeather.quadraticCurveTo(0.28, 0.12, -0.18, -0.02);
-      topFeather.closePath();
-      const midFeather = new THREE.Shape();
-      midFeather.moveTo(-0.4, -0.24);
-      midFeather.quadraticCurveTo(-0.1, 0.1, 0.42, 0.12);
-      midFeather.quadraticCurveTo(0.18, -0.06, -0.22, -0.18);
-      midFeather.closePath();
-      const lowFeather = new THREE.Shape();
-      lowFeather.moveTo(-0.36, -0.26);
-      lowFeather.quadraticCurveTo(-0.08, -0.06, 0.3, -0.1);
-      lowFeather.quadraticCurveTo(0.08, -0.24, -0.36, -0.26);
-      const wCfg = { depth: 0.12, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.022, bevelSegments: 1 };
-      const f1 = new THREE.Mesh(new THREE.ExtrudeGeometry(topFeather, wCfg), ivory);
-      const f2 = new THREE.Mesh(new THREE.ExtrudeGeometry(midFeather, wCfg), goldBright);
-      const f3 = new THREE.Mesh(new THREE.ExtrudeGeometry(lowFeather, wCfg), goldDeep);
-      f1.position.z = -0.04;
-      f2.position.z = -0.06;
-      f3.position.z = -0.08;
-      wing.add(f1, f2, f3);
-      g.add(wing);
+      // Eksakt gullvinge som på bildet: buet gyllen vinge opp mot høyre med fjærstriper
+      const grad = ctx.createLinearGradient(22, 128, 138, 34);
+      grad.addColorStop(0, '#eab308');
+      grad.addColorStop(0.45, '#fde047');
+      grad.addColorStop(1, '#ffffff');
+      ctx.fillStyle = grad;
+      ctx.strokeStyle = '#6b4f0b';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(22, 126);
+      ctx.quadraticCurveTo(32, 46, 138, 30);
+      ctx.quadraticCurveTo(118, 66, 86, 76);
+      ctx.quadraticCurveTo(114, 80, 128, 86);
+      ctx.quadraticCurveTo(100, 104, 68, 104);
+      ctx.quadraticCurveTo(92, 114, 104, 120);
+      ctx.quadraticCurveTo(68, 132, 22, 126);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Fjærlinjer i hvitt & varmt gull
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(34, 106);
+      ctx.quadraticCurveTo(66, 62, 120, 44);
+      ctx.stroke();
+      ctx.strokeStyle = '#ca8a04';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(36, 114);
+      ctx.quadraticCurveTo(72, 86, 104, 84);
+      ctx.moveTo(38, 121);
+      ctx.quadraticCurveTo(64, 108, 88, 108);
+      ctx.stroke();
+    } else if (type === 'flame') {
+      // Eksakt gullblad som på bildet: spisst diagonalt todelt blad med klar hvit midtribb
+      ctx.strokeStyle = '#6b4f0b';
+      ctx.lineWidth = 6;
+      // Lys øvre/venstre halvdel
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.moveTo(132, 26);
+      ctx.quadraticCurveTo(44, 34, 28, 132);
+      ctx.lineTo(132, 26);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Dypere gyllen nedre/høyre halvdel
+      ctx.fillStyle = '#eab308';
+      ctx.beginPath();
+      ctx.moveTo(132, 26);
+      ctx.quadraticCurveTo(124, 116, 28, 132);
+      ctx.lineTo(132, 26);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Hvit midtribb
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(126, 32);
+      ctx.lineTo(34, 126);
+      ctx.stroke();
     } else {
-      // Gullskjold (udødelig i ~3 bomber / 6,75 sek!) — klassisk heraldisk skjold i rent skinnende gull
-      const shield = new THREE.Group();
-      const sh = new THREE.Shape();
-      sh.moveTo(0, 0.56);
-      sh.lineTo(0.42, 0.4);
-      sh.quadraticCurveTo(0.44, -0.18, 0, -0.58);
-      sh.quadraticCurveTo(-0.44, -0.18, -0.42, 0.4);
-      sh.closePath();
-      const sCfg = { depth: 0.14, bevelEnabled: true, bevelThickness: 0.035, bevelSize: 0.025, bevelSegments: 1 };
-      const outer = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, sCfg), goldBright);
-      outer.position.z = -0.07;
-      const shInner = new THREE.Shape();
-      shInner.moveTo(0, 0.4);
-      shInner.lineTo(0.28, 0.28);
-      shInner.quadraticCurveTo(0.29, -0.12, 0, -0.4);
-      shInner.quadraticCurveTo(-0.29, -0.12, -0.28, 0.28);
-      shInner.closePath();
-      const inner = new THREE.Mesh(new THREE.ExtrudeGeometry(shInner, { depth: 0.16, bevelEnabled: false }), goldDeep);
-      inner.position.z = -0.06;
-      const crest = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.72, 0.22), ivory);
-      crest.position.set(0, 0.02, 0.02);
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.08, 0.22), ivory);
-      bar.position.set(0, 0.14, 0.02);
-      shield.add(outer, inner, crest, bar);
-      g.add(shield);
+      // Gullskjold i samme skarpe gullstil
+      const grad = ctx.createLinearGradient(30, 24, 130, 140);
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.3, '#fef08a');
+      grad.addColorStop(0.75, '#facc15');
+      grad.addColorStop(1, '#ca8a04');
+      ctx.fillStyle = grad;
+      ctx.strokeStyle = '#6b4f0b';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(80, 18);
+      ctx.lineTo(130, 38);
+      ctx.quadraticCurveTo(130, 108, 80, 142);
+      ctx.quadraticCurveTo(30, 108, 30, 38);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(80, 38);
+      ctx.lineTo(80, 120);
+      ctx.moveTo(50, 74);
+      ctx.lineTo(110, 74);
+      ctx.stroke();
     }
-    return g;
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  const powerUpSpriteTextures = {
+    bomb: makePowerUpSpriteTex('bomb'),
+    flame: makePowerUpSpriteTex('flame'),
+    speed: makePowerUpSpriteTex('speed'),
+    shield: makePowerUpSpriteTex('shield'),
+  };
+
+  function makeGoldenPowerUpMesh(type) {
+    const tex = powerUpSpriteTextures[type] || powerUpSpriteTextures.bomb;
+    const plane = new THREE.Mesh(
+      new THREE.PlaneGeometry(TILE * 0.88, TILE * 0.88),
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.05 })
+    );
+    return plane;
   }
 
   function spawnPowerUp(col, row, type) {
@@ -802,18 +913,26 @@ export function createBombermanGame3D(container, callbacks = {}) {
     return true;
   }
 
-  function addFlameTile(col, row, ownerId) {
+  const flameBeamMats = {
+    h: new THREE.MeshBasicMaterial({ map: makeFlameBeamTexture('h'), transparent: true, depthWrite: false }),
+    v: new THREE.MeshBasicMaterial({ map: makeFlameBeamTexture('v'), transparent: true, depthWrite: false }),
+    c: new THREE.MeshBasicMaterial({ map: makeFlameBeamTexture('c'), transparent: true, depthWrite: false }),
+  };
+
+  function addFlameTile(col, row, ownerId, range = 1, step = 0, axis = 'c') {
     const pos = gridToWorld(col, row);
     const fg = new THREE.Group();
     fg.position.set(pos.x, 0, pos.z);
-    // Sømløs hvit kjerne + lysende gul glød (akkurat som klassiske laserflammer!)
-    const outer = new THREE.Mesh(new THREE.BoxGeometry(TILE * 1.02, 0.72, TILE * 1.02), flameOuterMat);
-    outer.position.y = 0.36;
-    const inner = new THREE.Mesh(new THREE.BoxGeometry(TILE * 0.64, 0.92, TILE * 0.64), flameInnerMat);
-    inner.position.y = 0.46;
-    fg.add(outer, inner);
+    // Sømløs hvit-gul laserstråle (akkurat som på referansebildet!)
+    const beam = new THREE.Mesh(
+      new THREE.PlaneGeometry(TILE * 1.06, TILE * 1.06),
+      flameBeamMats[axis] || flameBeamMats.c
+    );
+    beam.rotation.x = -Math.PI / 2;
+    beam.position.y = 1.28;
+    fg.add(beam);
     arenaGroup.add(fg);
-    flames.push({ col, row, timer: FLAME_SEC, mesh: fg, ownerId });
+    flames.push({ col, row, timer: FLAME_SEC, mesh: fg, ownerId, range, step });
   }
 
   function detonateBomb(bomb) {
@@ -826,25 +945,25 @@ export function createBombermanGame3D(container, callbacks = {}) {
     if (owner) owner.activeBombs = Math.max(0, owner.activeBombs - 1);
 
     const wp = gridToWorld(bomb.col, bomb.row);
-    spawnBurst(wp.x, 0.65, wp.z, 0xfef08a, 12);
-    spawnBurst(wp.x, 0.9, wp.z, 0xffffff, 8);
+    spawnBurst(wp.x, 0.65, wp.z, 0xfef08a, 10);
+    spawnBurst(wp.x, 0.9, wp.z, 0xffffff, 7);
     shakeTimer = Math.max(shakeTimer, 0.22);
     if (callbacks.onExplode) callbacks.onExplode();
 
-    addFlameTile(bomb.col, bomb.row, bomb.ownerId);
+    addFlameTile(bomb.col, bomb.row, bomb.ownerId, bomb.range, 0, 'c');
 
-    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-    for (const [dc, dr] of dirs) {
+    const dirs = [[1, 0, 'h'], [-1, 0, 'h'], [0, 1, 'v'], [0, -1, 'v']];
+    for (const [dc, dr, axis] of dirs) {
       for (let step = 1; step <= bomb.range; step += 1) {
         const nc = bomb.col + dc * step;
         const nr = bomb.row + dr * step;
         if (nc < 0 || nc >= GRID_W || nr < 0 || nr >= GRID_H) break;
         if (grid[nr][nc] === WALL) break;
 
-        // Kjedereaksjon!
+        // Kjedereaksjon — litt raskere smell mellom bombene!
         const hitBomb = getBombAt(nc, nr);
         if (hitBomb) {
-          hitBomb.fuse = Math.min(hitBomb.fuse, 0.04);
+          hitBomb.fuse = Math.min(hitBomb.fuse, 0.18);
         }
 
         if (grid[nr][nc] === CRATE) {
@@ -856,9 +975,9 @@ export function createBombermanGame3D(container, callbacks = {}) {
             crateMeshes.delete(k);
           }
           const cp = gridToWorld(nc, nr);
-          spawnBurst(cp.x, 0.6, cp.z, 0xd81e18, 10);
+          spawnBurst(cp.x, 0.6, cp.z, 0xc82b18, 9);
           spawnBurst(cp.x, 0.75, cp.z, 0xffffff, 5);
-          addFlameTile(nc, nr, bomb.ownerId);
+          addFlameTile(nc, nr, bomb.ownerId, bomb.range, step, axis);
           const pType = powerUpPlan.get(k);
           if (pType) {
             powerUpPlan.delete(k);
@@ -866,7 +985,7 @@ export function createBombermanGame3D(container, callbacks = {}) {
           }
           break;
         }
-        addFlameTile(nc, nr, bomb.ownerId);
+        addFlameTile(nc, nr, bomb.ownerId, bomb.range, step, axis);
       }
     }
   }
@@ -952,6 +1071,8 @@ export function createBombermanGame3D(container, callbacks = {}) {
     const pos = gridToWorld(slot.col, slot.row);
     localActor.x = pos.x;
     localActor.z = pos.z;
+    localActor.visX = pos.x;
+    localActor.visZ = pos.z;
     localActor.col = slot.col;
     localActor.row = slot.row;
     localActor.alive = true;
@@ -960,6 +1081,7 @@ export function createBombermanGame3D(container, callbacks = {}) {
     localActor.speedLevel = 0;
     localActor.activeBombs = 0;
     localActor.invulnTimer = RESPAWN_INVULN_SEC;
+    localActor.flameExposure = 0;
     localActor.avatar.root.position.set(pos.x, 0, pos.z);
     localActor.avatar.root.visible = true;
     waitingRespawn = false;
@@ -1037,73 +1159,84 @@ export function createBombermanGame3D(container, callbacks = {}) {
     }
     const nx = dx / len;
     const nz = dz / len;
-    const speed = 4.65 + actor.speedLevel * 0.82;
+    const speed = SPEED_TABLE[Math.min(SPEED_TABLE.length - 1, actor.speedLevel)] ?? 2.75;
     let nextX = actor.x + nx * speed * dt;
     let nextZ = actor.z + nz * speed * dt;
 
-    // Silkemyk hjørnehjelp (corner-assist) så det er superlett å smette rundt alle hjørner!
+    // Myk, naturlig hjørnehjelp + hjørnedans KUN på ekte hjørner (ingen synlig «jukse»-hopping!)
     const curCell = worldToGrid(actor.x, actor.z);
     const curCenter = gridToWorld(curCell.col, curCell.row);
-    const probe = TILE * 0.36;
-    const slideSpeed = speed * 1.08;
-    const cornerReach = TILE * 0.72;
+    const probe = TILE * 0.38;
+    const slideSpeed = speed * 0.58;
+    const cornerReach = TILE * 0.34;
+    const holdingBoth = Math.abs(nx) > 0.15 && Math.abs(nz) > 0.15;
+    const cardinalXOpen = holdingBoth && !isTileBlockedFor(actor, curCell.col + Math.sign(nx), curCell.row);
+    const cardinalZOpen = holdingBoth && !isTileBlockedFor(actor, curCell.col, curCell.row + Math.sign(nz));
+    const cornerDance = holdingBoth && cardinalXOpen && cardinalZOpen;
 
-    if (Math.abs(nx) > 0.15) {
-      const aheadCol = worldToGrid(nextX + Math.sign(nx) * probe, actor.z).col;
-      if (aheadCol !== curCell.col && isTileBlockedFor(actor, aheadCol, curCell.row)) {
-        nextX = actor.x;
-        // Hvis spilleren er nær en åpen gang over eller under hjørnet, gli automatisk inn i den!
-        const upOpen = !isTileBlockedFor(actor, aheadCol, curCell.row - 1) && !isTileBlockedFor(actor, curCell.col, curCell.row - 1);
-        const downOpen = !isTileBlockedFor(actor, aheadCol, curCell.row + 1) && !isTileBlockedFor(actor, curCell.col, curCell.row + 1);
-        const upZ = curCenter.z - TILE;
-        const downZ = curCenter.z + TILE;
-        let guideZ = null;
-        if (upOpen && Math.abs(actor.z - upZ) < cornerReach && (!downOpen || Math.abs(actor.z - upZ) <= Math.abs(actor.z - downZ))) {
-          guideZ = upZ;
-        } else if (downOpen && Math.abs(actor.z - downZ) < cornerReach) {
-          guideZ = downZ;
-        } else if (Math.abs(actor.z - curCenter.z) > 0.04) {
-          guideZ = curCenter.z;
+    if (!cornerDance) {
+      if (Math.abs(nx) > 0.15) {
+        const aheadCol = worldToGrid(nextX + Math.sign(nx) * probe, actor.z).col;
+        if (aheadCol !== curCell.col && isTileBlockedFor(actor, aheadCol, curCell.row)) {
+          nextX = actor.x;
+          if (!holdingBoth) {
+            const upOpen = !isTileBlockedFor(actor, aheadCol, curCell.row - 1) && !isTileBlockedFor(actor, curCell.col, curCell.row - 1);
+            const downOpen = !isTileBlockedFor(actor, aheadCol, curCell.row + 1) && !isTileBlockedFor(actor, curCell.col, curCell.row + 1);
+            const upZ = curCenter.z - TILE;
+            const downZ = curCenter.z + TILE;
+            let guideZ = null;
+            if (upOpen && Math.abs(actor.z - upZ) < cornerReach && (!downOpen || Math.abs(actor.z - upZ) <= Math.abs(actor.z - downZ))) {
+              guideZ = upZ;
+            } else if (downOpen && Math.abs(actor.z - downZ) < cornerReach) {
+              guideZ = downZ;
+            } else if (Math.abs(actor.z - curCenter.z) > 0.05) {
+              guideZ = curCenter.z;
+            }
+            if (guideZ !== null) {
+              const delta = guideZ - actor.z;
+              nextZ = actor.z + Math.sign(delta) * Math.min(Math.abs(delta), slideSpeed * dt);
+            }
+          }
+        } else if (!holdingBoth && Math.abs(actor.z - curCenter.z) > 0.05) {
+          const delta = curCenter.z - actor.z;
+          nextZ = actor.z + Math.sign(delta) * Math.min(Math.abs(delta), speed * 0.08 * dt);
         }
-        if (guideZ !== null && Math.abs(nz) < 0.25) {
-          const delta = guideZ - actor.z;
-          nextZ = actor.z + Math.sign(delta) * Math.min(Math.abs(delta), slideSpeed * dt);
+      }
+
+      if (Math.abs(nz) > 0.15) {
+        const aheadRow = worldToGrid(actor.x, nextZ + Math.sign(nz) * probe).row;
+        if (aheadRow !== curCell.row && isTileBlockedFor(actor, curCell.col, aheadRow)) {
+          nextZ = actor.z;
+          if (!holdingBoth) {
+            const leftOpen = !isTileBlockedFor(actor, curCell.col - 1, aheadRow) && !isTileBlockedFor(actor, curCell.col - 1, curCell.row);
+            const rightOpen = !isTileBlockedFor(actor, curCell.col + 1, aheadRow) && !isTileBlockedFor(actor, curCell.col + 1, curCell.row);
+            const leftX = curCenter.x - TILE;
+            const rightX = curCenter.x + TILE;
+            let guideX = null;
+            if (leftOpen && Math.abs(actor.x - leftX) < cornerReach && (!rightOpen || Math.abs(actor.x - leftX) <= Math.abs(actor.x - rightX))) {
+              guideX = leftX;
+            } else if (rightOpen && Math.abs(actor.x - rightX) < cornerReach) {
+              guideX = rightX;
+            } else if (Math.abs(actor.x - curCenter.x) > 0.05) {
+              guideX = curCenter.x;
+            }
+            if (guideX !== null) {
+              const delta = guideX - actor.x;
+              nextX = actor.x + Math.sign(delta) * Math.min(Math.abs(delta), slideSpeed * dt);
+            }
+          }
+        } else if (!holdingBoth && Math.abs(actor.x - curCenter.x) > 0.05) {
+          const delta = curCenter.x - actor.x;
+          nextX = actor.x + Math.sign(delta) * Math.min(Math.abs(delta), speed * 0.08 * dt);
         }
-      } else if (Math.abs(nz) < 0.2 && Math.abs(actor.z - curCenter.z) > 0.03) {
-        // Lett automatisk sentrering i gangen så du ikke hekter skulderen i neste hjørne
-        const delta = curCenter.z - actor.z;
-        nextZ = actor.z + Math.sign(delta) * Math.min(Math.abs(delta), speed * 0.45 * dt);
       }
     }
 
-    if (Math.abs(nz) > 0.15) {
-      const aheadRow = worldToGrid(actor.x, nextZ + Math.sign(nz) * probe).row;
-      if (aheadRow !== curCell.row && isTileBlockedFor(actor, curCell.col, aheadRow)) {
-        nextZ = actor.z;
-        // Hvis spilleren er nær en åpen gang til venstre eller høyre for hjørnet, gli automatisk inn i den!
-        const leftOpen = !isTileBlockedFor(actor, curCell.col - 1, aheadRow) && !isTileBlockedFor(actor, curCell.col - 1, curCell.row);
-        const rightOpen = !isTileBlockedFor(actor, curCell.col + 1, aheadRow) && !isTileBlockedFor(actor, curCell.col + 1, curCell.row);
-        const leftX = curCenter.x - TILE;
-        const rightX = curCenter.x + TILE;
-        let guideX = null;
-        if (leftOpen && Math.abs(actor.x - leftX) < cornerReach && (!rightOpen || Math.abs(actor.x - leftX) <= Math.abs(actor.x - rightX))) {
-          guideX = leftX;
-        } else if (rightOpen && Math.abs(actor.x - rightX) < cornerReach) {
-          guideX = rightX;
-        } else if (Math.abs(actor.x - curCenter.x) > 0.04) {
-          guideX = curCenter.x;
-        }
-        if (guideX !== null && Math.abs(nx) < 0.25) {
-          const delta = guideX - actor.x;
-          nextX = actor.x + Math.sign(delta) * Math.min(Math.abs(delta), slideSpeed * dt);
-        }
-      } else if (Math.abs(nx) < 0.2 && Math.abs(actor.x - curCenter.x) > 0.03) {
-        // Lett automatisk sentrering i gangen så du ikke hekter skulderen i neste hjørne
-        const delta = curCenter.x - actor.x;
-        nextX = actor.x + Math.sign(delta) * Math.min(Math.abs(delta), speed * 0.45 * dt);
-      }
+    if (cornerDance) {
+      const pull = Math.min(1, dt * 6);
+      nextX = actor.x + (curCenter.x - actor.x) * pull;
+      nextZ = actor.z + (curCenter.z - actor.z) * pull;
     }
-
     actor.x = Math.max(OFFSET_X, Math.min(OFFSET_X + (GRID_W - 1) * TILE, nextX));
     actor.z = Math.max(OFFSET_Z, Math.min(OFFSET_Z + (GRID_H - 1) * TILE, nextZ));
     // Hindre at man etter hjørneglid sitter litt inni en diagonal blokk
@@ -1112,14 +1245,29 @@ export function createBombermanGame3D(container, callbacks = {}) {
       actor.x = curCenter.x;
       actor.z = curCenter.z;
     }
-    actor.avatar.root.position.set(actor.x, 0, actor.z);
-    // Hold 2D-karakteren oppreist mot kameraet ovenfra; len bare litt til sidene når du går!
-    actor.avatar.body.rotation.y = nx * 0.28;
-    actor.avatar.body.rotation.z = -nx * 0.08;
+    // Myk visuell utjevning så svinger rundt hjørner ser helt naturlige ut
+    const visLerp = Math.min(1, dt * 16);
+    actor.visX = (actor.visX ?? actor.x) + (actor.x - (actor.visX ?? actor.x)) * visLerp;
+    actor.visZ = (actor.visZ ?? actor.z) + (actor.z - (actor.visZ ?? actor.z)) * visLerp;
+    if (cornerDance) {
+      const danceX = Math.sin(elapsed * 30) * 0.095;
+      const danceZ = -Math.abs(Math.sin(elapsed * 30)) * 0.075;
+      actor.avatar.root.position.set(actor.visX + danceX, 0, actor.visZ + danceZ);
+      actor.avatar.body.rotation.y = Math.sin(elapsed * 22) * 0.48;
+      actor.avatar.body.rotation.z = Math.sin(elapsed * 30) * 0.22;
+      const dLeg = elapsed * 26;
+      actor.avatar.leftLeg.rotation.x = Math.sin(dLeg) * 0.68;
+      actor.avatar.rightLeg.rotation.x = -Math.sin(dLeg) * 0.68;
+    } else {
+      actor.avatar.root.position.set(actor.visX, 0, actor.visZ);
+      // Hold 2D-karakteren oppreist mot kameraet ovenfra; len bare litt til sidene når du går!
+      actor.avatar.body.rotation.y = nx * 0.28;
+      actor.avatar.body.rotation.z = -nx * 0.08;
 
-    const walk = elapsed * (12 + actor.speedLevel * 2);
-    actor.avatar.leftLeg.rotation.x = Math.sin(walk) * 0.52;
-    actor.avatar.rightLeg.rotation.x = -Math.sin(walk) * 0.52;
+      const walk = elapsed * (12 + actor.speedLevel * 2);
+      actor.avatar.leftLeg.rotation.x = Math.sin(walk) * 0.52;
+      actor.avatar.rightLeg.rotation.x = -Math.sin(walk) * 0.52;
+    }
 
     // Oppdater bomb walk-off passThrough
     for (const b of bombs) {
@@ -1140,8 +1288,8 @@ export function createBombermanGame3D(container, callbacks = {}) {
     if (pu) {
       arenaGroup.remove(pu.mesh);
       powerUps.delete(k);
-      if (pu.type === 'bomb') actor.maxBombs = Math.min(5, actor.maxBombs + 1);
-      else if (pu.type === 'flame') actor.range = Math.min(5, actor.range + 1);
+      if (pu.type === 'bomb') actor.maxBombs += 1;
+      else if (pu.type === 'flame') actor.range += 1;
       else if (pu.type === 'speed') actor.speedLevel = Math.min(3, actor.speedLevel + 1);
       else if (pu.type === 'shield') actor.invulnTimer = Math.max(actor.invulnTimer, SHIELD_PICKUP_SEC);
       spawnBurst(actor.x, 0.7, actor.z, 0xfef08a, 12);
@@ -1199,14 +1347,15 @@ export function createBombermanGame3D(container, callbacks = {}) {
       if (!a.alive) continue;
       if (a.invulnTimer > 0) {
         a.invulnTimer = Math.max(0, a.invulnTimer - dt);
-        const isLastSec = a.invulnTimer > 0 && a.invulnTimer < 1.0;
+        const blinkRate = a.invulnTimer < 1.0 ? 20 : 12;
+        const blinkOn = Math.floor(elapsed * blinkRate) % 2 === 0;
         a.avatar.shieldRing.visible = a.invulnTimer > 0;
         if (a.avatar.shieldRing.visible) {
           const sp = 1 + Math.sin(elapsed * 10) * 0.1;
           a.avatar.shieldRing.scale.setScalar(sp);
-          a.avatar.shieldRing.material.opacity = isLastSec ? (Math.floor(elapsed * 14) % 2 === 0 ? 0.95 : 0.25) : 0.85;
+          a.avatar.shieldRing.material.opacity = blinkOn ? 0.92 : 0.25;
         }
-        a.avatar.root.visible = !isLastSec || Math.floor(elapsed * 16) % 2 === 0;
+        a.avatar.root.visible = blinkOn;
       } else {
         a.avatar.shieldRing.visible = false;
         a.avatar.root.visible = true;
@@ -1235,7 +1384,7 @@ export function createBombermanGame3D(container, callbacks = {}) {
       if (b.fuse <= 0) detonateBomb(b);
     }
 
-    // Oppdater flammer & sjekk kills!
+    // Oppdater flammer & sjekk kills med 0,3 sek toleranse (mer tilgivende jo lengre strålene er!)
     for (let i = flames.length - 1; i >= 0; i -= 1) {
       const f = flames[i];
       f.timer -= dt;
@@ -1245,13 +1394,27 @@ export function createBombermanGame3D(container, callbacks = {}) {
         continue;
       }
       f.mesh.scale.set(1, Math.max(0.2, f.timer / FLAME_SEC), 1);
-      if (!matchEnded) {
-        for (const a of actors) {
-          if (!a.alive) continue;
-          const ag = worldToGrid(a.x, a.z);
-          if (ag.col === f.col && ag.row === f.row) {
-            killActor(a, f.ownerId);
+    }
+
+    if (!matchEnded) {
+      for (const a of actors) {
+        if (!a.alive) continue;
+        if (a.invulnTimer > 0) {
+          a.flameExposure = 0;
+          continue;
+        }
+        const ag = worldToGrid(a.x, a.z);
+        const hittingFlame = flames.find((f) => f.col === ag.col && f.row === ag.row);
+        if (hittingFlame) {
+          a.flameExposure = (a.flameExposure || 0) + dt;
+          const beamBonus = Math.max(0, ((hittingFlame.range || 1) - 1) * 0.03 + (hittingFlame.step || 0) * 0.02);
+          const graceNeeded = Math.min(0.49, FLAME_GRACE_BASE + beamBonus);
+          if (a.flameExposure >= graceNeeded) {
+            a.flameExposure = 0;
+            killActor(a, hittingFlame.ownerId);
           }
+        } else if (a.flameExposure > 0) {
+          a.flameExposure = Math.max(0, a.flameExposure - dt * 2.5);
         }
       }
     }
