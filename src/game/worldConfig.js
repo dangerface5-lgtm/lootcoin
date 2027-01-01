@@ -257,6 +257,26 @@ export function isNearJunglePortal(x, z, islandUnlocked = false) {
   return Math.hypot(x - JUNGLE_PORTAL.x, z - JUNGLE_PORTAL.z) <= JUNGLE_PORTAL.radius;
 }
 
+// Fysisk portal til Bomberman 3D (opptil 8 spillere!) på Søralléen
+export const BOMBER_PORTAL = {
+  id: 'portal-bomber',
+  kind: 'bomber',
+  zoneId: 'village',
+  name: 'Bomberman-portalen',
+  shortName: 'Bomberman',
+  icon: '💥',
+  x: 44.5,
+  z: 13.5,
+  radius: 2.9,
+  color: 0xf59e0b,
+  mapColor: '#d97706',
+};
+
+export function isNearBomberPortal(x, z, cabinLevel = 1) {
+  if (!isZoneUnlocked(BOMBER_PORTAL.zoneId, cabinLevel)) return false;
+  return Math.hypot(x - BOMBER_PORTAL.x, z - BOMBER_PORTAL.z) <= BOMBER_PORTAL.radius;
+}
+
 export function getPortalByDistrict(districtId) {
   return LOOT_PORTALS.find((p) => p.districtId === districtId) || LOOT_PORTALS[0];
 }

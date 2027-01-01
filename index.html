@@ -102,7 +102,7 @@
         ]
       }
     </script>
-    <link rel="stylesheet" href="./src/styles.css?v=69" />
+    <link rel="stylesheet" href="./src/styles.css?v=82" />
   </head>
   <body>
     <div class="game-shell">
@@ -839,6 +839,70 @@
         </div>
       </div>
 
+      <!-- Bomberman 3D (kun ekte spillere eller alene – ingen boter!) -->
+      <div id="bomber-setup-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="bomber-setup-title" hidden>
+        <div class="market-dialog menu-dialog loot-summary-dialog">
+          <div class="pet-hero-icon bomber-hero-icon" aria-hidden="true">💥</div>
+          <h2 id="bomber-setup-title">Bomberman 3D!</h2>
+          <p class="pet-modal-text">Kun ekte spillere (ingen boter)! Inviter opptil <strong>7 andre</strong> for <strong>+20 🪙 per kill</strong>, eller spill <strong>alene</strong> til alle de røde blokkene er sprengt!</p>
+
+          <div id="bomber-invite-picker" class="cannon-opponent-picker">
+            <div class="cannon-picker-label">Inviter venner/spillere online (opptil 7):</div>
+            <div id="bomber-invite-list" class="cannon-opponent-list"></div>
+          </div>
+
+          <p id="bomber-setup-note" class="cannon-bot-limit-note"></p>
+
+          <div class="menu-actions pet-modal-actions">
+            <button id="bomber-setup-close-btn" type="button" class="close-btn">Avbryt</button>
+            <button id="bomber-start-btn" type="button">💥 Spill alene!</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bomberman invitasjon -->
+      <div id="bomber-invite-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="bomber-invite-title" hidden>
+        <div class="market-dialog menu-dialog loot-summary-dialog">
+          <div class="pet-hero-icon bomber-hero-icon" aria-hidden="true">💥</div>
+          <h2 id="bomber-invite-title">Bomberman 3D-kamp!</h2>
+          <p id="bomber-invite-text" class="pet-modal-text"></p>
+          <div class="menu-actions pet-modal-actions">
+            <button id="bomber-invite-decline-btn" type="button" class="close-btn">Avslå</button>
+            <button id="bomber-invite-accept-btn" type="button">✅ Bli med!</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Aktiv Bomberman 3D-arena -->
+      <div id="bomber-overlay" class="slide-overlay bomber-overlay" hidden>
+        <div class="escape-shell">
+          <div class="hud-card bomber-hud-bar">
+            <div class="escape-hud-left">
+              <strong>💥 Bomberman 3D</strong>
+              <span id="bomber-round-pill" class="escape-stat-pill">🏁 R1</span>
+              <span id="bomber-alive-pill" class="escape-stat-pill">🧍 Alene</span>
+              <span id="bomber-bricks-pill" class="escape-stat-pill">🧱 0</span>
+              <span id="bomber-kills-pill" class="escape-stat-pill is-kills" hidden>💀 0 kills</span>
+            </div>
+            <div class="escape-hud-right">
+              <span id="bomber-bombs-pill" class="escape-stat-pill is-gold" title="Gullbombe – antall bomber"><svg class="bomber-gold-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="14" r="7" fill="#facc15" stroke="#fff7c2" stroke-width="1.6"/><ellipse cx="8.5" cy="11.5" rx="2" ry="2.6" fill="#ffffff" opacity="0.85" transform="rotate(-22 8.5 11.5)"/><rect x="9" y="5.5" width="4" height="3" rx="1" fill="#fde047"/><path d="M12.5 5.5 Q15.5 3.2 17.5 4.2" fill="none" stroke="#fef08a" stroke-width="1.8" stroke-linecap="round"/><circle cx="18" cy="4.2" r="1.4" fill="#ffffff"/></svg><span id="bomber-bombs-val">1</span></span>
+              <span id="bomber-range-pill" class="escape-stat-pill is-gold" title="Gullblad – lengre eksplosjon"><svg class="bomber-gold-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 4.5 C11 5.2 5.5 10.5 4.5 19.5 C13.5 18.5 18.8 13 19.5 4.5 Z" fill="#facc15" stroke="#fff7c2" stroke-width="1.5"/><path d="M19 5 L5.5 18.5" stroke="#ffffff" stroke-width="1.7" stroke-linecap="round"/></svg><span id="bomber-range-val">2</span></span>
+              <span id="bomber-speed-pill" class="escape-stat-pill is-gold" title="Gullvinge – mer fart"><svg class="bomber-gold-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16.5 C5 9.5 12 6 21 5.5 C18 9.2 13.5 11 8 11.8 Z" fill="#fff7c2"/><path d="M4.2 17.2 C8 12.2 13.5 11.2 19.2 11 C15.8 13.8 11.2 15.2 6.8 15.8 Z" fill="#facc15"/><path d="M5.5 18 C9.5 15.2 13.5 14.8 17 15 C14 17.2 10 18.2 5.5 18 Z" fill="#eab308"/></svg><span id="bomber-speed-val">0</span></span>
+              <button id="bomber-exit-btn" type="button" class="close-btn">Avslutt</button>
+            </div>
+          </div>
+
+          <div id="bomber-stage" class="loot-stage escape-stage bomber-stage" aria-label="3D Bomberman-arena">
+            <div id="bomber-toast" class="escape-room-toast" role="status" hidden></div>
+          </div>
+
+          <div class="jungle-bottom-bar">
+            <p class="controls-hint">Piltaster / WASD: gå · Space: legg bombe · +20 🪙 per kill · Esc: avslutt</p>
+            <button id="bomber-drop-btn" type="button" class="bomber-drop-btn">💥 BOMBE</button>
+          </div>
+        </div>
+      </div>
+
       <!-- Spillhallen (med 4 minispill: Huskepar, Reaksjon, Stjerner & Kanon!) -->
       <div id="arcade-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="arcade-title" hidden>
         <div class="market-dialog arcade-dialog">
@@ -1344,6 +1408,6 @@
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=74"></script>
+    <script type="module" src="./src/main.js?v=82"></script>
   </body>
 </html>

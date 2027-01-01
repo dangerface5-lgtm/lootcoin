@@ -4,6 +4,7 @@
 import { TOWN_NPCS } from './npcConfig.js';
 import {
   ARCADE_SPOT,
+  BOMBER_PORTAL,
   CANNON_PORTAL,
   CASINO_SPOT,
   ESCAPE_PORTAL,
@@ -25,7 +26,7 @@ import {
   VILLAGE_HOUSES,
   ZONES,
   isZoneUnlocked,
-} from './worldConfig.js?v=69';
+} from './worldConfig.js?v=75';
 
 const MAP_MIN_X = -27;
 const MAP_MAX_X = 112;
@@ -346,6 +347,26 @@ export function createMinimap(canvas) {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('🌴', jx, jy + 0.5);
+    }
+
+    // Fysisk portal til Bomberman 3D (gyllen/oransje sirkel med 💥)
+    {
+      const unlockedB = isZoneUnlocked(BOMBER_PORTAL.zoneId, snapshot.cabinLevel);
+      const bx = toX(BOMBER_PORTAL.x);
+      const by = toY(BOMBER_PORTAL.z);
+      ctx.fillStyle = unlockedB ? BOMBER_PORTAL.mapColor : '#7a8380';
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(bx, by, 7.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 9.5px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('💥', bx, by + 0.5);
     }
 
     // Hus, rådhus (R), parkdam, fontene og Byttemarked (M) i Landsbyen

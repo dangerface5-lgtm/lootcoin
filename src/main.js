@@ -15,6 +15,7 @@ import {
 } from './game/escape.js?v=65';
 import { createEscapeWorld3D } from './game/escape3d.js?v=74';
 import { createJungleGame3D } from './game/jungle3d.js?v=74';
+import { createBombermanGame3D } from './game/bomberman3d.js?v=82';
 import { CASINO_BETS, SLOT_SYMBOLS, flipCasinoCoin, spinSlotMachine } from './game/casino.js';
 import { createFishingController } from './game/fishing.js?v=20';
 import { DECOR_ITEMS, DEFAULT_DECOR, DEFAULT_DECOR_POSITIONS, LT_PRESTIGE_PREVIEW } from './game/decorConfig.js?v=47';
@@ -56,7 +57,7 @@ import {
   getEquippedSpeedMultiplier,
   getPetBonus,
 } from './game/shopConfig.js?v=53';
-import { createMinimap } from './game/minimap.js?v=69';
+import { createMinimap } from './game/minimap.js?v=75';
 import { getHolidayInfo } from './game/seasons.js?v=63';
 import { createSlide3D } from './game/slide3d.js?v=23';
 import {
@@ -66,8 +67,8 @@ import {
   getUpgradeButtonLabel,
   getUpgradeCost,
 } from './game/state.js?v=23';
-import { createWorld3D } from './game/world3d.js?v=73';
-import { CANNON_PORTAL, ESCAPE_PORTAL, GATES, GOKART_PORTAL, ISLAND_UNLOCK, JUNGLE_PORTAL, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, TOWN_HALL_SPOT, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=69';
+import { createWorld3D } from './game/world3d.js?v=75';
+import { BOMBER_PORTAL, CANNON_PORTAL, ESCAPE_PORTAL, GATES, GOKART_PORTAL, ISLAND_UNLOCK, JUNGLE_PORTAL, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, TOWN_HALL_SPOT, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=75';
 import {
   MIN_PROPOSAL_LEVEL,
   applyIncomingProposal,
@@ -88,6 +89,7 @@ import { sendChatMessage, subscribeToChat } from './services/chat.js?v=62';
 import { censorText, sanitizeDisplayName } from './services/moderation.js?v=20';
 import {
   SERVER_REGIONS,
+  broadcastBomberEvent,
   broadcastCannonEvent,
   broadcastChatMessage,
   broadcastEscapeEvent,
@@ -99,7 +101,7 @@ import {
   connectMultiplayer,
   getMultiplayerInfo,
   updateLocalPresence,
-} from './services/multiplayer.js?v=69';
+} from './services/multiplayer.js?v=75';
 import {
   getLanguagePreference,
   setLanguagePreference,
@@ -528,6 +530,7 @@ let nearCannonPortal = false;
 let nearGokartPortal = false;
 let nearEscapePortal = false;
 let nearJunglePortal = false;
+let nearBomberPortal = false;
 let nearNpc = null;
 let marketOpen = false;
 let gearShopOpen = false;
@@ -5259,6 +5262,15 @@ function renderPlayersList() {
         openJungleSetupModal({ mode: 'coop', oppId: p.playerId, oppName: safeDisplayName });
       });
       actions.appendChild(jngBtn);
+
+      const bmbBtn = document.createElement('button');
+      bmbBtn.type = 'button';
+      bmbBtn.className = 'secondary-btn';
+      bmbBtn.textContent = '💥 Bomber';
+      bmbBtn.addEventListener('click', () => {
+        openBomberSetupModal({ invitedIds: [p.playerId] });
+      });
+      actions.appendChild(bmbBtn);
       row.appendChild(actions);
     }
 
@@ -5780,6 +5792,9 @@ async function startMultiplayerConnection() {
     },
     onJungleEvent: (ev) => {
       handleJungleNetworkEvent(ev);
+    },
+    onBomberEvent: (ev) => {
+      handleBomberNetworkEvent(ev);
     },
     onProposalEvent: (proposal) => {
       applyIncomingProposal(proposal);
@@ -6635,6 +6650,8 @@ function updateHudLoop() {
   const nextEscapePortal = Boolean(snapshot.nearEscapePortal);
   const prevJunglePortal = nearJunglePortal;
   const nextJunglePortal = Boolean(snapshot.nearJunglePortal);
+  const prevBomberPortal = nearBomberPortal;
+  const nextBomberPortal = Boolean(snapshot.nearBomberPortal);
   const prevNpcId = nearNpc ? nearNpc.id : null;
   const nextNpcId = snapshot.nearNpc ? snapshot.nearNpc.id : null;
   isOnProperty = snapshot.isOnProperty;
@@ -6654,6 +6671,7 @@ function updateHudLoop() {
   nearGokartPortal = nextGokartPortal;
   nearEscapePortal = nextEscapePortal;
   nearJunglePortal = nextJunglePortal;
+  nearBomberPortal = nextBomberPortal;
   nearNpc = snapshot.nearNpc;
 
   if (!nearFishing && fishing.getState() !== 'idle') {
@@ -6711,6 +6729,8 @@ function updateHudLoop() {
     zoneNameEl.textContent = '💣 Kanon 3D';
   } else if (activeRealm === 'gokart') {
     zoneNameEl.textContent = '🏎️ Gokart 3D';
+  } else if (activeRealm === 'bomber') {
+    zoneNameEl.textContent = '💥 Bomberman 3D';
   } else if (activeRealm === 'jungle') {
     zoneNameEl.textContent = '🌴 Jungel-skattejakt';
   } else if (activeRealm === 'escape-lobby') {
@@ -6760,6 +6780,8 @@ function updateHudLoop() {
                       ? ESCAPE_PORTAL.name
                       : snapshot.nearJunglePortal
                         ? JUNGLE_PORTAL.name
+                        : snapshot.nearBomberPortal
+                          ? BOMBER_PORTAL.name
                   : snapshot.nearMarket
                   ? t('marketName')
                   : snapshot.nearGearShop
@@ -6802,6 +6824,8 @@ function updateHudLoop() {
       setStatus('🔐 Escape Room-portalen! Trykk Enter eller Space for å løse adaptive gåter!');
     } else if (nextJunglePortal && !prevJunglePortal && !confirmSlideOpen && !roundActive) {
       setStatus('🌴 Jungel-skattejakt! Trykk Enter eller Space for å løpe hinderløype på Gulløya!');
+    } else if (nextBomberPortal && !prevBomberPortal && !confirmSlideOpen && !roundActive) {
+      setStatus('💥 Bomberman 3D! Trykk Enter eller Space for opptil 8 spillere (+20 🪙 per kill)!');
     } else if (marketChanged && nearMarket && !marketOpen && !roundActive) {
       setStatus(t('msgMarketNear'));
     } else if (gearChanged && nearGearShop && !gearShopOpen && !roundActive) {
@@ -6822,7 +6846,7 @@ function updateHudLoop() {
     }
   }
 
-  if (propertyChanged || prevPortalId !== nextPortalId || prevSlidePortal !== nextSlidePortal || prevCannonPortal !== nextCannonPortal || prevGokartPortal !== nextGokartPortal || prevEscapePortal !== nextEscapePortal || prevJunglePortal !== nextJunglePortal) {
+  if (propertyChanged || prevPortalId !== nextPortalId || prevSlidePortal !== nextSlidePortal || prevCannonPortal !== nextCannonPortal || prevGokartPortal !== nextGokartPortal || prevEscapePortal !== nextEscapePortal || prevJunglePortal !== nextJunglePortal || prevBomberPortal !== nextBomberPortal) {
     render();
   }
 
@@ -6864,10 +6888,13 @@ function updateHudLoop() {
     } else if (nearMainlandFerry || nearIslandFerry) {
       label = 'Ferje';
       ready = true;
+    } else if (activeRealm === 'bomber') {
+      label = 'Bombe';
+      ready = true;
     } else if (activeRealm === 'jungle') {
       label = 'Hopp';
       ready = true;
-    } else if (nearPortal || nearSlidePortal || nearCannonPortal || nearGokartPortal || nearEscapePortal || nearJunglePortal) {
+    } else if (nearPortal || nearSlidePortal || nearCannonPortal || nearGokartPortal || nearEscapePortal || nearJunglePortal || nearBomberPortal) {
       label = 'Gå inn';
       ready = true;
     } else if (nearMarket || nearGearShop || nearCasino || nearArcade || nearTownHall) {
@@ -6938,6 +6965,8 @@ function getActiveModalEl() {
   if (escapeInviteOpen) return escapeInviteModalEl;
   if (jungleSetupOpen) return jungleSetupModalEl;
   if (jungleInviteOpen) return jungleInviteModalEl;
+  if (bomberSetupOpen) return bomberSetupModalEl;
+  if (bomberInviteOpen) return bomberInviteModalEl;
   if (authOpen) return authModalEl;
   if (arcadeOpen) return arcadeModalEl;
   if (slideSummaryOpen) return slideSummaryModalEl;
@@ -7072,6 +7101,11 @@ function tryInteractNearby() {
     return true;
   }
 
+  if (!roundActive && nearBomberPortal) {
+    openBomberSetupModal();
+    return true;
+  }
+
   // Sjekk om du står på bryggen i Byparken for å fiske
   if (!roundActive && nearFishing) {
     audio.unlock();
@@ -7180,6 +7214,20 @@ window.addEventListener('keydown', (event) => {
     jungleInviteOpen = false;
     pendingJungleInvite = null;
     if (jungleInviteModalEl) jungleInviteModalEl.hidden = true;
+    return;
+  }
+
+  if (event.code === 'Escape' && bomberSetupOpen) {
+    event.preventDefault();
+    closeBomberSetupModal();
+    return;
+  }
+
+  if (event.code === 'Escape' && bomberInviteOpen) {
+    event.preventDefault();
+    bomberInviteOpen = false;
+    pendingBomberInvite = null;
+    if (bomberInviteModalEl) bomberInviteModalEl.hidden = true;
     return;
   }
 
@@ -7463,6 +7511,34 @@ window.addEventListener('keydown', (event) => {
     }
     return;
   }
+  if (activeRealm === 'bomber') {
+    if ((event.code === 'Escape' || event.key === 'Escape') && !event.repeat) {
+      event.preventDefault();
+      closeBomberMatch(true);
+      return;
+    }
+    const isMove =
+      event.code === 'ArrowUp' ||
+      event.code === 'ArrowDown' ||
+      event.code === 'ArrowLeft' ||
+      event.code === 'ArrowRight' ||
+      event.code === 'KeyW' ||
+      event.code === 'KeyA' ||
+      event.code === 'KeyS' ||
+      event.code === 'KeyD';
+    if (isMove) {
+      event.preventDefault();
+      pressedKeys.add(event.code);
+      syncBomberMove();
+      return;
+    }
+    if (event.code === 'Space' && !event.repeat) {
+      event.preventDefault();
+      bomberGame.dropLocalBomb();
+      return;
+    }
+    return;
+  }
   if (activeRealm === 'jungle') {
     if ((event.code === 'Escape' || event.key === 'Escape') && !event.repeat) {
       event.preventDefault();
@@ -7718,6 +7794,8 @@ window.addEventListener('keyup', (event) => {
       if (pressedKeys.has('ArrowUp') || pressedKeys.has('KeyW')) dz -= 1;
       if (pressedKeys.has('ArrowDown') || pressedKeys.has('KeyS')) dz += 1;
       mallWorld.setMovement(dx, dz);
+    } else if (activeRealm === 'bomber') {
+      syncBomberMove();
     } else if (activeRealm === 'jungle') {
       syncJungleMove();
     } else if (activeRealm === 'escape-lobby' || activeRealm === 'escape') {
@@ -7743,6 +7821,7 @@ window.addEventListener('blur', () => {
   lootWorld.setMovement(0, 0);
   if (typeof escapeWorld !== 'undefined') escapeWorld.setMovement(0, 0);
   if (typeof jungleGame !== 'undefined') jungleGame.setMovement(0, 0);
+  if (typeof bomberGame !== 'undefined') bomberGame.setMovement(0, 0);
   cannonGame.setMoveDir(0);
 });
 
@@ -7906,6 +7985,15 @@ worldContainer.addEventListener('pointerdown', (event) => {
       openJungleSetupModal({ mode: 'solo' });
     } else {
       setStatus('Ta ferjen til Gulløya og gå bort til 🌴 Jungel-skattejakt!');
+    }
+    return;
+  }
+
+  if (result.bomberPortal) {
+    if (nearBomberPortal) {
+      openBomberSetupModal();
+    } else {
+      setStatus('Gå bort til 💥 Bomberman-portalen (Søralléen) for opptil 8 spillere!');
     }
     return;
   }
@@ -8913,6 +9001,8 @@ function stopTouchJoystick() {
     escapeWorld.setMovement(0, 0);
   } else if (touchMode === 'jungle') {
     jungleGame.setMovement(0, 0);
+  } else if (touchMode === 'bomber') {
+    bomberGame.setMovement(0, 0);
   } else if (touchMode === 'world') {
     world.setMovement(0, 0);
   }
@@ -8981,6 +9071,7 @@ function attachTouchDrag(el, mode) {
         else if (mode === 'mall') mallWorld.setMovement(0, 0);
         else if (mode === 'escape') escapeWorld.setMovement(0, 0);
         else if (mode === 'jungle') jungleGame.setMovement(0, 0);
+        else if (mode === 'bomber') bomberGame.setMovement(0, 0);
         else world.setMovement(0, 0);
         return;
       }
@@ -8996,6 +9087,8 @@ function attachTouchDrag(el, mode) {
         escapeWorld.setMovement(moveX, moveZ);
       } else if (mode === 'jungle') {
         jungleGame.setMovement(moveX, moveZ);
+      } else if (mode === 'bomber') {
+        bomberGame.setMovement(moveX, moveZ);
       } else {
         world.setMovement(moveX, moveZ);
       }
@@ -9021,6 +9114,7 @@ attachTouchDrag(lootStageEl, 'loot');
 attachTouchDrag(mallStageEl, 'mall');
 attachTouchDrag(document.getElementById('escape-stage'), 'escape');
 attachTouchDrag(document.getElementById('jungle-stage'), 'jungle');
+attachTouchDrag(document.getElementById('bomber-stage'), 'bomber');
 
 if (exitMallBtn) {
   exitMallBtn.addEventListener('click', () => {
@@ -9118,6 +9212,10 @@ if (mobileActionBtn) {
     }
     if (activeRealm === 'jungle') {
       jungleGame.jump();
+      return;
+    }
+    if (activeRealm === 'bomber') {
+      bomberGame.dropLocalBomb();
       return;
     }
     if (activeRealm === 'slide') {
@@ -9478,6 +9576,19 @@ function getPlaceInfoForSnapshot(snapshot) {
       text: 'Hinderløype med palmer, kasser & skattekister! Hopp med Space – solo eller co-op!',
       actionLabel: 'Spill',
       onAction: () => openJungleSetupModal({ mode: 'solo' }),
+    };
+  }
+
+  if (snapshot.nearBomberPortal) {
+    return {
+      key: 'portal:bomber',
+      kind: 'portal',
+      icon: '💥',
+      title: BOMBER_PORTAL.name,
+      tag: 'Portal',
+      text: 'Klassisk 3D bombe-arena for opptil 8 spillere! +20 🪙 per kill!',
+      actionLabel: 'Spill',
+      onAction: () => openBomberSetupModal(),
     };
   }
 
@@ -11751,6 +11862,431 @@ if (jungleExitBtn) {
   jungleExitBtn.addEventListener('click', () => {
     jungleExitBtn.blur();
     closeJungleRun(true);
+  });
+}
+
+// --- 💥 Bomberman 3D (kun ekte spillere eller alene – ingen boter!) ---
+const bomberSetupModalEl = document.getElementById('bomber-setup-modal');
+const bomberInvitePickerEl = document.getElementById('bomber-invite-picker');
+const bomberInviteListEl = document.getElementById('bomber-invite-list');
+const bomberSetupNoteEl = document.getElementById('bomber-setup-note');
+const bomberSetupCloseBtn = document.getElementById('bomber-setup-close-btn');
+const bomberStartBtn = document.getElementById('bomber-start-btn');
+
+const bomberInviteModalEl = document.getElementById('bomber-invite-modal');
+const bomberInviteTitleEl = document.getElementById('bomber-invite-title');
+const bomberInviteTextEl = document.getElementById('bomber-invite-text');
+const bomberInviteDeclineBtn = document.getElementById('bomber-invite-decline-btn');
+const bomberInviteAcceptBtn = document.getElementById('bomber-invite-accept-btn');
+
+const bomberOverlayEl = document.getElementById('bomber-overlay');
+const bomberStageEl = document.getElementById('bomber-stage');
+const bomberRoundPillEl = document.getElementById('bomber-round-pill');
+const bomberAlivePillEl = document.getElementById('bomber-alive-pill');
+const bomberBricksPillEl = document.getElementById('bomber-bricks-pill');
+const bomberKillsPillEl = document.getElementById('bomber-kills-pill');
+const bomberBombsValEl = document.getElementById('bomber-bombs-val');
+const bomberRangeValEl = document.getElementById('bomber-range-val');
+const bomberSpeedValEl = document.getElementById('bomber-speed-val');
+const bomberExitBtn = document.getElementById('bomber-exit-btn');
+const bomberDropBtn = document.getElementById('bomber-drop-btn');
+const bomberToastEl = document.getElementById('bomber-toast');
+
+let bomberSetupOpen = false;
+let bomberInviteOpen = false;
+let pendingBomberInvite = null;
+let pendingBomberStart = null;
+let bomberSelectedInvites = new Set();
+let bomberMatchId = null;
+let bomberToastTimer = null;
+
+function showBomberToast(msg, ms = 2200) {
+  if (!bomberToastEl) return;
+  if (bomberToastTimer) clearTimeout(bomberToastTimer);
+  bomberToastEl.textContent = msg;
+  bomberToastEl.hidden = false;
+  bomberToastTimer = setTimeout(() => {
+    bomberToastEl.hidden = true;
+  }, ms);
+}
+
+const bomberGame = createBombermanGame3D(bomberStageEl, {
+  onMove: (x, z) => {
+    if (activeRealm === 'bomber' && bomberMatchId) {
+      broadcastBomberEvent({ kind: 'pos', matchId: bomberMatchId, actorId: sessionPlayerId, x, z });
+    }
+  },
+  onBomb: ({ id, col, row }) => {
+    audio.playSfx('click');
+    if (activeRealm === 'bomber' && bomberMatchId) {
+      broadcastBomberEvent({ kind: 'bomb', matchId: bomberMatchId, ownerId: sessionPlayerId, bombId: id, col, row });
+    }
+  },
+  onExplode: () => audio.playSfx('miss'),
+  onPowerUp: async (type) => {
+    audio.playSfx('coin');
+    if (type === 'coins') {
+      state.player.coins = (state.player.coins ?? 0) + 6;
+      render();
+      await savePlayer(state.player);
+      showBomberToast('🪙 Gullpose! +6 mynter!', 1300);
+    } else if (type === 'bomb') showBomberToast('Gullbombe! +1 ekstra bombe!', 1400);
+    else if (type === 'flame') showBomberToast('Gullblad! Lengre eksplosjon!', 1400);
+    else if (type === 'speed') showBomberToast('Gullvinge! Mer fart!', 1400);
+  },
+  onKill: async (ev) => {
+    audio.playSfx('upgrade');
+    if (ev.isLocalKill) {
+      state.player.coins = (state.player.coins ?? 0) + 20;
+      grantXp(15, true);
+      render();
+      await savePlayer(state.player);
+      showBomberToast(`💥 KILL på ${ev.victimName}! +20 mynter & +15 XP!`, 2200);
+    } else {
+      showBomberToast(`💥 ${ev.killerName} slo ut ${ev.victimName}!`, 1600);
+    }
+  },
+  onEliminated: (ev) => {
+    if (ev.isLocal) {
+      showBomberToast('😵 Du ble sprengt!', 2400);
+    } else {
+      showBomberToast(`💨 ${ev.victimName} er ute!`, 1400);
+    }
+  },
+  onHud: (hud) => {
+    const isSolo = hud.mode === 'solo';
+    if (bomberRoundPillEl) {
+      bomberRoundPillEl.textContent = `🏁 R${hud.round || 1}`;
+    }
+    if (bomberAlivePillEl) {
+      bomberAlivePillEl.textContent = isSolo ? '🧍 Alene' : `👥 ${hud.aliveCount}/${hud.totalPlayers}`;
+    }
+    if (bomberBricksPillEl) {
+      bomberBricksPillEl.textContent = `🧱 ${hud.bricksLeft}`;
+    }
+    if (bomberKillsPillEl) {
+      bomberKillsPillEl.hidden = isSolo;
+      bomberKillsPillEl.textContent = `💀 ${hud.kills} kills`;
+    }
+    if (bomberBombsValEl) bomberBombsValEl.textContent = String(hud.maxBombs);
+    if (bomberRangeValEl) bomberRangeValEl.textContent = String(hud.range);
+    if (bomberSpeedValEl) bomberSpeedValEl.textContent = String(hud.speed);
+  },
+  onRoundClear: async ({ clearedRound, nextRound }) => {
+    state.player.coins = (state.player.coins ?? 0) + 30;
+    grantXp(30, true);
+    render();
+    await savePlayer(state.player);
+    launchConfetti();
+    audio.playSfx('upgrade');
+    showBomberToast(`🏆 Runde ${clearedRound} klar! +30 🪙 & +30 XP! Runde ${nextRound} starter med nye plasseringer!`, 2600);
+  },
+  onMatchEnd: async (res) => {
+    setTimeout(async () => {
+      if (activeRealm !== 'bomber') return;
+      if (res.mode === 'solo') {
+        const soloXp = 5;
+        grantXp(soloXp, true);
+        render();
+        await savePlayer(state.player);
+        closeBomberMatch(false);
+        openQuestNotice({
+          icon: res.round > 1 ? '🏆' : '💥',
+          title: res.round > 1 ? `Du nådde runde ${res.round}!` : 'Sprengt av egen bombe!',
+          text: `Du sprengte ${res.bricksCleared} røde blokker totalt (${res.bricksLeft} igjen i runde ${res.round}). Prøv igjen!`,
+          reward: `+${soloXp} XP for forsøket!`,
+          isComplete: res.round > 1,
+        });
+        return;
+      }
+
+      const winBonus = res.won ? (res.totalPlayers >= 5 ? 75 : 45) : 0;
+      const winXp = res.won ? 40 : 10;
+      if (winBonus > 0) state.player.coins = (state.player.coins ?? 0) + winBonus;
+      grantXp(winXp, true);
+      render();
+      await savePlayer(state.player);
+      closeBomberMatch(false);
+      if (res.won) {
+        launchConfetti();
+        audio.playSfx('upgrade');
+      }
+      openQuestNotice({
+        icon: res.won ? '🏆' : '💥',
+        title: res.won ? 'DU VANT BOMBERMAN!' : `Vinner: ${res.winnerName}`,
+        text: `Du fikk ${res.kills} kill(s) mot ${res.totalPlayers - 1} motstandere (+${res.kills * 20} 🪙 fra kills)!`,
+        reward: winBonus > 0 ? `Seiersbonus: +${winBonus} mynter & +${winXp} XP!` : `+${winXp} XP for kampen!`,
+        isComplete: Boolean(res.won),
+      });
+    }, 1150);
+  },
+});
+
+function syncBomberMove() {
+  let dx = 0;
+  let dz = 0;
+  if (pressedKeys.has('ArrowLeft') || pressedKeys.has('KeyA')) dx -= 1;
+  if (pressedKeys.has('ArrowRight') || pressedKeys.has('KeyD')) dx += 1;
+  if (pressedKeys.has('ArrowUp') || pressedKeys.has('KeyW')) dz -= 1;
+  if (pressedKeys.has('ArrowDown') || pressedKeys.has('KeyS')) dz += 1;
+  bomberGame.setMovement(dx, dz);
+}
+
+function renderBomberSetupUI() {
+  const players = Array.isArray(remotePlayersList) ? remotePlayersList : [];
+  if (bomberInvitePickerEl) bomberInvitePickerEl.hidden = false;
+  if (bomberInviteListEl) {
+    bomberInviteListEl.innerHTML = '';
+    if (players.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'cannon-bot-limit-note';
+      empty.style.margin = '4px 0';
+      empty.textContent = 'Ingen andre spillere online akkurat nå — spill alene og spreng alle de røde blokkene!';
+      bomberInviteListEl.appendChild(empty);
+    } else {
+      for (const p of players) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'choice-btn';
+        const nm = sanitizeDisplayName(p.displayName, 'Spiller');
+        b.classList.toggle('is-active', bomberSelectedInvites.has(p.playerId));
+        b.textContent = `🟢 ${nm}`;
+        b.addEventListener('click', () => {
+          if (bomberSelectedInvites.has(p.playerId)) bomberSelectedInvites.delete(p.playerId);
+          else if (bomberSelectedInvites.size < 7) bomberSelectedInvites.add(p.playerId);
+          renderBomberSetupUI();
+        });
+        bomberInviteListEl.appendChild(b);
+      }
+    }
+  }
+  const invitedCount = Array.from(bomberSelectedInvites).filter((id) => players.some((p) => p.playerId === id)).length;
+  const totalCount = 1 + invitedCount;
+  if (bomberStartBtn) {
+    bomberStartBtn.textContent = totalCount === 1
+      ? '💥 Spill alene!'
+      : `💥 Start multiplayer (${totalCount} spillere)!`;
+  }
+  if (bomberSetupNoteEl) {
+    bomberSetupNoteEl.hidden = false;
+    if (totalCount === 1) {
+      bomberSetupNoteEl.textContent = 'Alene-modus · Spreng alle de røde blokkene: +30 🪙 & +30 XP! (Ingen boter)';
+    } else {
+      const winReward = totalCount >= 5 ? 75 : 45;
+      bomberSetupNoteEl.textContent =
+        `${totalCount} ekte spillere · +20 🪙/kill · Seiersbonus: +${winReward} 🪙 & +40 XP! (Ingen boter)`;
+    }
+  }
+}
+
+function openBomberSetupModal({ invitedIds = [] } = {}) {
+  if (playersModalOpen) closePlayersModal();
+  if (friendsModalOpen) closeFriendsModal();
+  if (menuOpen) closeMenuModal();
+  if (chatOpen) closeChat();
+  fishing.cancel();
+  bomberSelectedInvites = new Set(invitedIds);
+  renderBomberSetupUI();
+  bomberSetupOpen = true;
+  if (bomberSetupModalEl) {
+    bomberSetupModalEl.hidden = false;
+    focusFirstInModal(bomberSetupModalEl, bomberStartBtn);
+  }
+  audio.playSfx('click');
+}
+
+function closeBomberSetupModal() {
+  bomberSetupOpen = false;
+  if (bomberSetupModalEl) bomberSetupModalEl.hidden = true;
+}
+
+function buildBomberSlots(humanPlayers = []) {
+  return humanPlayers.slice(0, 8).map((hp, idx) => ({
+    id: hp.id,
+    name: hp.name,
+    slotIdx: idx,
+    isLocal: hp.id === sessionPlayerId,
+    isRemote: hp.id !== sessionPlayerId,
+    appearance: hp.appearance || {},
+    equipped: hp.equipped || {},
+  }));
+}
+
+function startBomberMatch({ seed = Date.now(), matchId = null, slotConfigs = [] } = {}) {
+  closeBomberSetupModal();
+  bomberMatchId = matchId || `bmb-${seed}`;
+  activeRealm = 'bomber';
+  roundActive = true;
+  pressedKeys.clear();
+  updateMovement();
+
+  if (bomberOverlayEl) bomberOverlayEl.hidden = false;
+  bomberGame.start({ seed, slotConfigs });
+  const isSolo = slotConfigs.length <= 1;
+  showBomberToast(
+    isSolo
+      ? '💥 Spreng alle de røde blokkene for å vinne (+30 🪙 & +30 XP)!'
+      : '💥 Multiplayer! Bomb murstein for power-ups · +20 🪙 per kill!',
+    3200
+  );
+  audio.playSfx('click');
+}
+
+function closeBomberMatch(notify = true) {
+  if (notify && bomberMatchId) {
+    broadcastBomberEvent({ kind: 'quit', matchId: bomberMatchId, actorId: sessionPlayerId });
+  }
+  bomberGame.stop();
+  bomberMatchId = null;
+  if (bomberOverlayEl) bomberOverlayEl.hidden = true;
+  if (activeRealm === 'bomber') activeRealm = null;
+  roundActive = false;
+  lastZoneText = '';
+  setStatus('Tilbake i byen!');
+}
+
+function handleBomberNetworkEvent(ev) {
+  if (!ev || !ev.kind) return;
+  const senderName = sanitizeDisplayName(ev.fromName, 'Spiller');
+  if (ev.kind === 'invite') {
+    if (activeRealm) return;
+    pendingBomberInvite = ev;
+    pendingBomberStart = null;
+    if (bomberInviteTitleEl) bomberInviteTitleEl.textContent = `💥 ${senderName} inviterer til Bomberman 3D!`;
+    if (bomberInviteTextEl) {
+      bomberInviteTextEl.textContent = `Bli med i en ${ev.totalCount}-spillers Bomberman 3D-kamp (kun ekte spillere)! +20 🪙 per kill!`;
+    }
+    bomberInviteOpen = true;
+    if (bomberInviteModalEl) {
+      bomberInviteModalEl.hidden = false;
+      focusFirstInModal(bomberInviteModalEl, bomberInviteAcceptBtn);
+    }
+    audio.playSfx('coin');
+    return;
+  }
+  if (ev.kind === 'start') {
+    if (bomberInviteOpen && pendingBomberInvite && ev.matchId === pendingBomberInvite.matchId) {
+      pendingBomberStart = ev;
+      return;
+    }
+    return;
+  }
+  if (ev.kind === 'accept' && bomberMatchId === ev.matchId) {
+    showBomberToast(`👥 ${senderName} ble med!`, 1800);
+    return;
+  }
+  if (activeRealm !== 'bomber' || (ev.matchId && ev.matchId !== bomberMatchId)) return;
+  if (ev.kind === 'pos') {
+    bomberGame.setRemoteActorPos(ev.actorId, ev.x, ev.z);
+  } else if (ev.kind === 'bomb') {
+    bomberGame.dropRemoteBomb(ev.ownerId, ev.col, ev.row, ev.bombId);
+  } else if (ev.kind === 'quit') {
+    bomberGame.removeActor(ev.actorId);
+    showBomberToast(`👋 ${senderName} forlot kampen!`, 1600);
+  }
+}
+
+if (bomberSetupCloseBtn) bomberSetupCloseBtn.addEventListener('click', closeBomberSetupModal);
+if (bomberSetupModalEl) {
+  bomberSetupModalEl.addEventListener('click', (e) => {
+    if (e.target === bomberSetupModalEl) closeBomberSetupModal();
+  });
+}
+if (bomberStartBtn) {
+  bomberStartBtn.addEventListener('click', () => {
+    const seed = Date.now() ^ Math.floor(Math.random() * 0xffffff);
+    const matchId = `bmb-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const invitedList = Array.from(bomberSelectedInvites)
+      .map((id) => (Array.isArray(remotePlayersList) ? remotePlayersList.find((p) => p.playerId === id) : null))
+      .filter(Boolean);
+
+    const humans = [
+      {
+        id: sessionPlayerId,
+        name: sanitizeDisplayName(state.player.displayName, 'Deg'),
+        appearance: state.player.appearance,
+        equipped: getEquipped(),
+      },
+      ...invitedList.map((p) => ({
+        id: p.playerId,
+        name: sanitizeDisplayName(p.displayName, 'Spiller'),
+        appearance: p.appearance || {},
+        equipped: p.equipped || {},
+      })),
+    ];
+    const slotConfigs = buildBomberSlots(humans);
+    const totalCount = slotConfigs.length;
+
+    for (const p of invitedList) {
+      broadcastBomberEvent({
+        kind: 'invite',
+        targetPlayerId: p.playerId,
+        matchId,
+        seed,
+        totalCount,
+        fromName: sanitizeDisplayName(state.player.displayName, 'Spiller'),
+      });
+      broadcastBomberEvent({
+        kind: 'start',
+        targetPlayerId: p.playerId,
+        matchId,
+        seed,
+        slotConfigs,
+      });
+    }
+    startBomberMatch({ seed, matchId, slotConfigs });
+  });
+}
+if (bomberInviteDeclineBtn) {
+  bomberInviteDeclineBtn.addEventListener('click', () => {
+    bomberInviteOpen = false;
+    pendingBomberInvite = null;
+    pendingBomberStart = null;
+    if (bomberInviteModalEl) bomberInviteModalEl.hidden = true;
+  });
+}
+if (bomberInviteAcceptBtn) {
+  bomberInviteAcceptBtn.addEventListener('click', () => {
+    const inv = pendingBomberInvite;
+    const st = pendingBomberStart;
+    bomberInviteOpen = false;
+    pendingBomberInvite = null;
+    pendingBomberStart = null;
+    if (bomberInviteModalEl) bomberInviteModalEl.hidden = true;
+    if (!inv) return;
+    broadcastBomberEvent({
+      kind: 'accept',
+      targetPlayerId: inv.fromPlayerId,
+      matchId: inv.matchId,
+      fromName: sanitizeDisplayName(state.player.displayName, 'Spiller'),
+    });
+    const remoteSlots = st && Array.isArray(st.slotConfigs)
+      ? st.slotConfigs.map((s) => ({
+          ...s,
+          isLocal: s.id === sessionPlayerId,
+          isRemote: s.id !== sessionPlayerId,
+        }))
+      : buildBomberSlots([
+          { id: inv.fromPlayerId, name: sanitizeDisplayName(inv.fromName, 'Vert') },
+          { id: sessionPlayerId, name: sanitizeDisplayName(state.player.displayName, 'Deg'), appearance: state.player.appearance, equipped: getEquipped() },
+        ]);
+    startBomberMatch({
+      seed: st?.seed || inv.seed,
+      matchId: inv.matchId,
+      slotConfigs: remoteSlots,
+    });
+  });
+}
+if (bomberDropBtn) {
+  bomberDropBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    bomberGame.dropLocalBomb();
+  });
+}
+if (bomberExitBtn) {
+  bomberExitBtn.addEventListener('click', () => {
+    bomberExitBtn.blur();
+    closeBomberMatch(true);
   });
 }
 

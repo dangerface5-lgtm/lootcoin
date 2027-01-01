@@ -14,6 +14,7 @@ import { DEFAULT_DECOR_POSITIONS } from './decorConfig.js?v=47';
 import { TOWN_NPCS } from './npcConfig.js';
 import {
   ARCADE_SPOT,
+  BOMBER_PORTAL,
   CANNON_PORTAL,
   CASINO_SPOT,
   ESCAPE_PORTAL,
@@ -43,6 +44,7 @@ import {
   isHiddenBehindBuilding,
   isInsideProperty,
   isNearArcade,
+  isNearBomberPortal,
   isNearCannonPortal,
   isNearCasino,
   isNearEscapePortal,
@@ -56,7 +58,7 @@ import {
   isNearSlidePortal,
   isNearTownHall,
   isZoneUnlocked,
-} from './worldConfig.js?v=69';
+} from './worldConfig.js?v=75';
 
 const PLAYER_SPEED = 7.2;
 const COLLECT_DISTANCE = 2.2;
@@ -2643,7 +2645,7 @@ export function createWorld3D(container) {
 
   // Fysiske 3D loot-portaler + vannsklie-portalen + kanon-portalen!
   const lootPortals = [];
-  for (const pDef of [...LOOT_PORTALS, SLIDE_PORTAL, CANNON_PORTAL, GOKART_PORTAL, ESCAPE_PORTAL, JUNGLE_PORTAL]) {
+  for (const pDef of [...LOOT_PORTALS, SLIDE_PORTAL, CANNON_PORTAL, GOKART_PORTAL, ESCAPE_PORTAL, JUNGLE_PORTAL, BOMBER_PORTAL]) {
     if (isHiddenBehindBuilding(pDef.x, pDef.z)) {
       console.warn(`Portal "${pDef.name}" står gjemt bak et hus (${pDef.x}, ${pDef.z})`);
     }
@@ -4261,6 +4263,7 @@ export function createWorld3D(container) {
           if (portal.def.kind === 'gokart') return { gokartPortal: portal.def };
           if (portal.def.kind === 'escape') return { escapePortal: portal.def };
           if (portal.def.kind === 'jungle') return { junglePortal: portal.def };
+          if (portal.def.kind === 'bomber') return { bomberPortal: portal.def };
           return { portal: portal.def };
         }
       }
@@ -4309,6 +4312,7 @@ export function createWorld3D(container) {
       nearGokartPortal: !activeRealm && !onIsland && !ferryTrip ? isNearGokartPortal(x, z, currentCabinLevel) : false,
       nearEscapePortal: !activeRealm && !onIsland && !ferryTrip ? isNearEscapePortal(x, z, currentCabinLevel) : false,
       nearJunglePortal: !activeRealm && onIsland && !ferryTrip ? isNearJunglePortal(x, z, islandUnlocked) : false,
+      nearBomberPortal: !activeRealm && !onIsland && !ferryTrip ? isNearBomberPortal(x, z, currentCabinLevel) : false,
       nearNpc: !activeRealm && isZoneUnlocked('village', currentCabinLevel) ? findNearestNpc(x, z) : null,
       realm: activeRealm,
       cabinLevel: currentCabinLevel,

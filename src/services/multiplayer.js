@@ -42,6 +42,7 @@ let listeners = {
   onKartEvent: null,
   onEscapeEvent: null,
   onJungleEvent: null,
+  onBomberEvent: null,
   onProposalEvent: null,
   onFriendEvent: null,
   onStatusChange: null,
@@ -252,6 +253,11 @@ function startLocalChannel(roomId) {
       if (ev && (!ev.targetPlayerId || ev.targetPlayerId === localPlayerId)) {
         listeners.onJungleEvent(ev);
       }
+    } else if (data.type === 'bomber' && listeners.onBomberEvent) {
+      const ev = data.eventPayload;
+      if (ev && (!ev.targetPlayerId || ev.targetPlayerId === localPlayerId)) {
+        listeners.onBomberEvent(ev);
+      }
     } else if (data.type === 'proposal' && listeners.onProposalEvent) {
       if (data.proposal) listeners.onProposalEvent(data.proposal);
     } else if (data.type === 'friend' && listeners.onFriendEvent) {
@@ -345,6 +351,12 @@ async function startSupabaseChannel(roomId) {
       if (listeners.onJungleEvent) listeners.onJungleEvent(payload);
     });
 
+    channel.on('broadcast', { event: 'bomber' }, ({ payload }) => {
+      if (!payload || payload.fromPlayerId === localPlayerId) return;
+      if (payload.targetPlayerId && payload.targetPlayerId !== localPlayerId) return;
+      if (listeners.onBomberEvent) listeners.onBomberEvent(payload);
+    });
+
     channel.on('broadcast', { event: 'proposal' }, ({ payload }) => {
       if (!payload || payload.fromPlayerId === localPlayerId) return;
       if (payload.proposal && listeners.onProposalEvent) listeners.onProposalEvent(payload.proposal);
@@ -418,6 +430,7 @@ export async function connectMultiplayer({
   onKartEvent,
   onEscapeEvent,
   onJungleEvent,
+  onBomberEvent,
   onProposalEvent,
   onFriendEvent,
   onStatusChange,
@@ -425,7 +438,7 @@ export async function connectMultiplayer({
   teardown();
   localPlayerId = playerId;
   currentRoom = SERVER_REGIONS.some((r) => r.id === serverRoom) ? serverRoom : 'no-1';
-  listeners = { onPlayersChange, onChatMessage, onPlotInvite, onCannonEvent, onKartEvent, onEscapeEvent, onJungleEvent, onProposalEvent, onFriendEvent, onStatusChange };
+  listeners = { onPlayersChange, onChatMessage, onPlotInvite, onCannonEvent, onKartEvent, onEscapeEvent, onJungleEvent, onBomberEvent, onProposalEvent, onFriendEvent, onStatusChange };
 
   if (isSupabaseConfigured()) {
     await startSupabaseChannel(currentRoom);
@@ -557,6 +570,24 @@ export function broadcastJungleEvent(eventPayload) {
     channel.send({
       type: 'broadcast',
       event: 'jungle',
+      payload,
+    });
+  }
+}
+
+export function broadcastBomberEvent(eventPayload) {
+  if (!eventPayload || !localPlayerId) return;
+  const payload = { ...eventPayload, fromPlayerId: localPlayerId, sentAt: Date.now() };
+  if (mode === 'local' && broadcastChannel) {
+    broadcastChannel.postMessage({
+      type: 'bomber',
+      playerId: localPlayerId,
+      eventPayload: payload,
+    });
+  } else if (mode === 'supabase' && channel && channelSubscribed) {
+    channel.send({
+      type: 'broadcast',
+      event: 'bomber',
       payload,
     });
   }
