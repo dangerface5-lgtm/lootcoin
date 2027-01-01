@@ -19,12 +19,13 @@ const EMPTY = 0;
 const WALL = 1;
 const CRATE = 2;
 
-const FUSE_SEC = 2.75;                                              // +0,5 sek lengre lunte!
-const SPAWN_INVULN_SEC = 5.5;                                       // 2s vent + 2.75s lunte + 0.52s flamme + margin!
-const RESPAWN_INVULN_SEC = Math.round(FUSE_SEC * 2 * 100) / 100;   // ~2 bomber ved respawn
-const SHIELD_PICKUP_SEC = Math.round(FUSE_SEC * 3 * 100) / 100;    // ~3 bomber fra gullskjold!
-const SPEED_TABLE = [2.75, 4.05, 5.25, 5.95];                       // Treg start + tydelig ekstra fart på de 2 første vingene!
-const FLAME_GRACE_BASE = 0.3;                                       // 0,3 sek toleranse i flamme!
+const FUSE_SEC = 3.25;                                              // Lengre lunte så du har god tid!
+const SPAWN_INVULN_SEC = 6.0;                                       // 2s vent + 3.25s lunte + 0.52s flamme + margin!
+const RESPAWN_INVULN_SEC = Math.round(FUSE_SEC * 2 * 100) / 100 + 3; // +3 sek ekstra (~9,50 sek ved respawn!)
+const SHIELD_PICKUP_SEC = Math.round(FUSE_SEC * 3 * 100) / 100 + 3;  // +3 sek ekstra (~12,75 sek fra gullskjold!)
+const RESPAWN_WAIT_SEC = 5.0;                                       // 5 sek ventetid før respawn etter død!
+const SPEED_TABLE = [2.6, 3.5, 4.4, 5.15];                        // Bittelitt raskere start + godt løft per vinge!
+const FLAME_GRACE_BASE = 0.14;                                      // Kort, skarp toleranse i flammen!
 const FLAME_SEC = 0.52;
 
 // 8 faste start-/respawnplasser: 1 i hvert hjørne og 1 midt mellom hjørnene (kompakte 3-ruters soner!)
@@ -328,7 +329,16 @@ function createExactAvatar(appearance = {}, equipped = {}, tagText = '', tagColo
     tag.position.set(0, 2.0, -0.78);
     root.add(tag);
   }
-  return { root, body: visual.bodyGroup, leftLeg: visual.leftLeg, rightLeg: visual.rightLeg, shieldRing };
+  const bodyMats = [];
+  visual.bodyGroup.traverse((obj) => {
+    if (obj.isMesh && obj.material) {
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      mats.forEach((m) => {
+        if (!bodyMats.includes(m)) bodyMats.push(m);
+      });
+    }
+  });
+  return { root, body: visual.bodyGroup, leftLeg: visual.leftLeg, rightLeg: visual.rightLeg, shieldRing, bodyMats, lastOp: 1 };
 }
 
 function buildMiniPalm(x, z, sc = 1) {
@@ -450,6 +460,9 @@ export function createBombermanGame3D(container, callbacks = {}) {
   let torchFlames = [];
   let moveX = 0;
   let moveZ = 0;
+  let spaceHeld = false;
+  let spaceHoldTime = 0;
+  let autoDropCooldown = 0;
   let localActor = null;
   let nextBombSeq = 0;
   let matchTotalPlayers = 1;
@@ -460,6 +473,7 @@ export function createBombermanGame3D(container, callbacks = {}) {
   let roundTransitionTimer = null;
   let totalBricksClearedAllRounds = 0;
   let waitingRespawn = false;
+  let respawnCooldown = 0;
   let lastDeathPos = { col: 0, row: 1 };
 
   function key(c, r) {
@@ -487,6 +501,7 @@ export function createBombermanGame3D(container, callbacks = {}) {
     localActor = null;
     matchEnded = false;
     waitingRespawn = false;
+    respawnCooldown = 0;
     initialBrickCount = 0;
   }
 
@@ -608,6 +623,50 @@ export function createBombermanGame3D(container, callbacks = {}) {
         else if (roll < 0.25) powerUpPlan.set(k, 'flame');
         else if (roll < 0.33) powerUpPlan.set(k, 'speed');
         else if (roll < 0.37) powerUpPlan.set(k, 'shield');
+      }
+    }
+
+    // BFS-sjekk fra alle 8 startplasser: fjern enhver rød murstein som er stengt inne bak grønne blokker!
+    const reachable = new Set();
+    const queue = [];
+    for (const s of SPAWN_SLOTS) {
+      if (grid[s.row][s.col] !== WALL) {
+        const sk = key(s.col, s.row);
+        if (!reachable.has(sk)) {
+          reachable.add(sk);
+          queue.push([s.col, s.row]);
+        }
+      }
+    }
+    const bfsDirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    while (queue.length > 0) {
+      const [cc, rr] = queue.shift();
+      for (const [dc, dr] of bfsDirs) {
+        const nc = cc + dc;
+        const nr = rr + dr;
+        if (nc < 0 || nc >= GRID_W || nr < 0 || nr >= GRID_H) continue;
+        if (grid[nr][nc] === WALL) continue;
+        const nk = key(nc, nr);
+        if (!reachable.has(nk)) {
+          reachable.add(nk);
+          queue.push([nc, nr]);
+        }
+      }
+    }
+    for (let r = 0; r < GRID_H; r += 1) {
+      for (let c = 0; c < GRID_W; c += 1) {
+        if (grid[r][c] === CRATE) {
+          const rk = key(c, r);
+          if (!reachable.has(rk)) {
+            grid[r][c] = EMPTY;
+            const cm = crateMeshes.get(rk);
+            if (cm) {
+              arenaGroup.remove(cm);
+              crateMeshes.delete(rk);
+            }
+            powerUpPlan.delete(rk);
+          }
+        }
       }
     }
 
@@ -836,7 +895,15 @@ export function createBombermanGame3D(container, callbacks = {}) {
     core.position.y = 0.8;
     g.add(ring, core);
     arenaGroup.add(g);
-    powerUps.set(k, { type, mesh: g, core, col, row });
+    powerUps.set(k, {
+      type,
+      mesh: g,
+      core,
+      col,
+      row,
+      // Skjoldet varer bare i 10 sekunder på banen og blinker de siste 3 sekundene!
+      life: type === 'shield' ? 10.0 : null,
+    });
   }
 
   function getBombAt(col, row) {
@@ -997,6 +1064,7 @@ export function createBombermanGame3D(container, callbacks = {}) {
     if (victim.isLocal) {
       lastDeathPos = { col: deathCell.col, row: deathCell.row };
       waitingRespawn = true;
+      respawnCooldown = RESPAWN_WAIT_SEC;
     }
     spawnBurst(victim.x, 0.9, victim.z, 0xf43f5e, 14);
     spawnBurst(victim.x, 1.2, victim.z, 0xfde047, 10);
@@ -1065,7 +1133,7 @@ export function createBombermanGame3D(container, callbacks = {}) {
   }
 
   function respawnLocal() {
-    if (!localActor || !waitingRespawn || matchEnded) return false;
+    if (!localActor || !waitingRespawn || respawnCooldown > 0 || matchEnded) return false;
     const slot = findRespawnSlot(lastDeathPos.col, lastDeathPos.row);
     clearSafePocket(slot);
     const pos = gridToWorld(slot.col, slot.row);
@@ -1151,122 +1219,149 @@ export function createBombermanGame3D(container, callbacks = {}) {
   }
 
   function moveActorSmooth(actor, dx, dz, dt) {
-    const len = Math.hypot(dx, dz);
-    if (len < 0.01) {
+    const rawX = Math.sign(dx);
+    const rawZ = Math.sign(dz);
+    if (rawX === 0 && rawZ === 0) {
       actor.avatar.leftLeg.rotation.x *= 0.84;
       actor.avatar.rightLeg.rotation.x *= 0.84;
       return;
     }
-    const nx = dx / len;
-    const nz = dz / len;
-    const speed = SPEED_TABLE[Math.min(SPEED_TABLE.length - 1, actor.speedLevel)] ?? 2.75;
-    let nextX = actor.x + nx * speed * dt;
-    let nextZ = actor.z + nz * speed * dt;
 
-    // Myk, naturlig hjørnehjelp + hjørnedans KUN på ekte hjørner (ingen synlig «jukse»-hopping!)
+    const speed = SPEED_TABLE[Math.min(SPEED_TABLE.length - 1, actor.speedLevel)] ?? 2.35;
+    let stepDist = speed * dt;
     const curCell = worldToGrid(actor.x, actor.z);
     const curCenter = gridToWorld(curCell.col, curCell.row);
-    const probe = TILE * 0.38;
-    const slideSpeed = speed * 0.58;
-    const cornerReach = TILE * 0.34;
-    const holdingBoth = Math.abs(nx) > 0.15 && Math.abs(nz) > 0.15;
-    const cardinalXOpen = holdingBoth && !isTileBlockedFor(actor, curCell.col + Math.sign(nx), curCell.row);
-    const cardinalZOpen = holdingBoth && !isTileBlockedFor(actor, curCell.col, curCell.row + Math.sign(nz));
-    const cornerDance = holdingBoth && cardinalXOpen && cardinalZOpen;
+    const EPS = 0.008;
 
-    if (!cornerDance) {
-      if (Math.abs(nx) > 0.15) {
-        const aheadCol = worldToGrid(nextX + Math.sign(nx) * probe, actor.z).col;
-        if (aheadCol !== curCell.col && isTileBlockedFor(actor, aheadCol, curCell.row)) {
-          nextX = actor.x;
-          if (!holdingBoth) {
-            const upOpen = !isTileBlockedFor(actor, aheadCol, curCell.row - 1) && !isTileBlockedFor(actor, curCell.col, curCell.row - 1);
-            const downOpen = !isTileBlockedFor(actor, aheadCol, curCell.row + 1) && !isTileBlockedFor(actor, curCell.col, curCell.row + 1);
-            const upZ = curCenter.z - TILE;
-            const downZ = curCenter.z + TILE;
-            let guideZ = null;
-            if (upOpen && Math.abs(actor.z - upZ) < cornerReach && (!downOpen || Math.abs(actor.z - upZ) <= Math.abs(actor.z - downZ))) {
-              guideZ = upZ;
-            } else if (downOpen && Math.abs(actor.z - downZ) < cornerReach) {
-              guideZ = downZ;
-            } else if (Math.abs(actor.z - curCenter.z) > 0.05) {
-              guideZ = curCenter.z;
-            }
-            if (guideZ !== null) {
-              const delta = guideZ - actor.z;
-              nextZ = actor.z + Math.sign(delta) * Math.min(Math.abs(delta), slideSpeed * dt);
-            }
-          }
-        } else if (!holdingBoth && Math.abs(actor.z - curCenter.z) > 0.05) {
-          const delta = curCenter.z - actor.z;
-          nextZ = actor.z + Math.sign(delta) * Math.min(Math.abs(delta), speed * 0.08 * dt);
-        }
-      }
+    let effX = rawX;
+    let effZ = rawZ;
+    let cornerDance = false;
 
-      if (Math.abs(nz) > 0.15) {
-        const aheadRow = worldToGrid(actor.x, nextZ + Math.sign(nz) * probe).row;
-        if (aheadRow !== curCell.row && isTileBlockedFor(actor, curCell.col, aheadRow)) {
-          nextZ = actor.z;
-          if (!holdingBoth) {
-            const leftOpen = !isTileBlockedFor(actor, curCell.col - 1, aheadRow) && !isTileBlockedFor(actor, curCell.col - 1, curCell.row);
-            const rightOpen = !isTileBlockedFor(actor, curCell.col + 1, aheadRow) && !isTileBlockedFor(actor, curCell.col + 1, curCell.row);
-            const leftX = curCenter.x - TILE;
-            const rightX = curCenter.x + TILE;
-            let guideX = null;
-            if (leftOpen && Math.abs(actor.x - leftX) < cornerReach && (!rightOpen || Math.abs(actor.x - leftX) <= Math.abs(actor.x - rightX))) {
-              guideX = leftX;
-            } else if (rightOpen && Math.abs(actor.x - rightX) < cornerReach) {
-              guideX = rightX;
-            } else if (Math.abs(actor.x - curCenter.x) > 0.05) {
-              guideX = curCenter.x;
-            }
-            if (guideX !== null) {
-              const delta = guideX - actor.x;
-              nextX = actor.x + Math.sign(delta) * Math.min(Math.abs(delta), slideSpeed * dt);
-            }
-          }
-        } else if (!holdingBoth && Math.abs(actor.x - curCenter.x) > 0.05) {
-          const delta = curCenter.x - actor.x;
-          nextX = actor.x + Math.sign(delta) * Math.min(Math.abs(delta), speed * 0.08 * dt);
-        }
+    if (rawX !== 0 && rawZ !== 0) {
+      const canX = !isTileBlockedFor(actor, curCell.col + rawX, curCell.row);
+      const canZ = !isTileBlockedFor(actor, curCell.col, curCell.row + rawZ);
+      if (canX && canZ) {
+        // Ekte hjørnekryss: still deg helt rett på ruten og dans til én pil slippes!
+        cornerDance = true;
+      } else if (canX && !canZ) {
+        effZ = 0;
+      } else if (canZ && !canX) {
+        effX = 0;
+      } else {
+        effX = 0;
+        effZ = 0;
       }
     }
+
+    let nextX = actor.x;
+    let nextZ = actor.z;
 
     if (cornerDance) {
-      const pull = Math.min(1, dt * 6);
-      nextX = actor.x + (curCenter.x - actor.x) * pull;
-      nextZ = actor.z + (curCenter.z - actor.z) * pull;
+      // Sentrér helt rett på hjørnet (én akse av gangen så du aldri går diagonalt!)
+      const offX = curCenter.x - actor.x;
+      const offZ = curCenter.z - actor.z;
+      if (Math.abs(offX) > EPS && Math.abs(offX) >= Math.abs(offZ)) {
+        nextX = actor.x + Math.sign(offX) * Math.min(Math.abs(offX), stepDist);
+      } else if (Math.abs(offZ) > EPS) {
+        nextZ = actor.z + Math.sign(offZ) * Math.min(Math.abs(offZ), stepDist);
+      } else {
+        nextX = curCenter.x;
+        nextZ = curCenter.z;
+      }
+    } else if (effX !== 0) {
+      // 100 % på rett horisontal linje: rett først inn på radsenteret, deretter kun langs X!
+      const offZ = curCenter.z - actor.z;
+      const aheadBlocked = isTileBlockedFor(actor, curCell.col + effX, curCell.row);
+      if (Math.abs(offZ) > EPS) {
+        if (!aheadBlocked || Math.abs(actor.x - curCenter.x) > EPS) {
+          const moveZ = Math.min(Math.abs(offZ), stepDist);
+          nextZ = actor.z + Math.sign(offZ) * moveZ;
+          if (Math.abs(curCenter.z - nextZ) <= EPS) {
+            nextZ = curCenter.z;
+            stepDist -= moveZ;
+          } else {
+            stepDist = 0;
+          }
+        } else {
+          stepDist = 0;
+        }
+      } else {
+        nextZ = curCenter.z;
+      }
+      if (stepDist > 0) {
+        const targetX = actor.x + effX * stepDist;
+        if (aheadBlocked) {
+          if ((effX > 0 && targetX > curCenter.x) || (effX < 0 && targetX < curCenter.x)) {
+            nextX = curCenter.x;
+          } else {
+            nextX = targetX;
+          }
+        } else {
+          nextX = targetX;
+        }
+      }
+    } else if (effZ !== 0) {
+      // 100 % på rett vertikal linje: rett først inn på kolonnesenteret, deretter kun langs Z!
+      const offX = curCenter.x - actor.x;
+      const aheadBlocked = isTileBlockedFor(actor, curCell.col, curCell.row + effZ);
+      if (Math.abs(offX) > EPS) {
+        if (!aheadBlocked || Math.abs(actor.z - curCenter.z) > EPS) {
+          const moveX = Math.min(Math.abs(offX), stepDist);
+          nextX = actor.x + Math.sign(offX) * moveX;
+          if (Math.abs(curCenter.x - nextX) <= EPS) {
+            nextX = curCenter.x;
+            stepDist -= moveX;
+          } else {
+            stepDist = 0;
+          }
+        } else {
+          stepDist = 0;
+        }
+      } else {
+        nextX = curCenter.x;
+      }
+      if (stepDist > 0) {
+        const targetZ = actor.z + effZ * stepDist;
+        if (aheadBlocked) {
+          if ((effZ > 0 && targetZ > curCenter.z) || (effZ < 0 && targetZ < curCenter.z)) {
+            nextZ = curCenter.z;
+          } else {
+            nextZ = targetZ;
+          }
+        } else {
+          nextZ = targetZ;
+        }
+      }
     }
+
     actor.x = Math.max(OFFSET_X, Math.min(OFFSET_X + (GRID_W - 1) * TILE, nextX));
     actor.z = Math.max(OFFSET_Z, Math.min(OFFSET_Z + (GRID_H - 1) * TILE, nextZ));
-    // Hindre at man etter hjørneglid sitter litt inni en diagonal blokk
     const finalCell = worldToGrid(actor.x, actor.z);
     if (isTileBlockedFor(actor, finalCell.col, finalCell.row)) {
       actor.x = curCenter.x;
       actor.z = curCenter.z;
     }
-    // Myk visuell utjevning så svinger rundt hjørner ser helt naturlige ut
-    const visLerp = Math.min(1, dt * 16);
-    actor.visX = (actor.visX ?? actor.x) + (actor.x - (actor.visX ?? actor.x)) * visLerp;
-    actor.visZ = (actor.visZ ?? actor.z) + (actor.z - (actor.visZ ?? actor.z)) * visLerp;
-    if (cornerDance) {
-      const danceX = Math.sin(elapsed * 30) * 0.095;
-      const danceZ = -Math.abs(Math.sin(elapsed * 30)) * 0.075;
-      actor.avatar.root.position.set(actor.visX + danceX, 0, actor.visZ + danceZ);
-      actor.avatar.body.rotation.y = Math.sin(elapsed * 22) * 0.48;
-      actor.avatar.body.rotation.z = Math.sin(elapsed * 30) * 0.22;
-      const dLeg = elapsed * 26;
-      actor.avatar.leftLeg.rotation.x = Math.sin(dLeg) * 0.68;
-      actor.avatar.rightLeg.rotation.x = -Math.sin(dLeg) * 0.68;
-    } else {
-      actor.avatar.root.position.set(actor.visX, 0, actor.visZ);
-      // Hold 2D-karakteren oppreist mot kameraet ovenfra; len bare litt til sidene når du går!
-      actor.avatar.body.rotation.y = nx * 0.28;
-      actor.avatar.body.rotation.z = -nx * 0.08;
 
-      const walk = elapsed * (12 + actor.speedLevel * 2);
-      actor.avatar.leftLeg.rotation.x = Math.sin(walk) * 0.52;
-      actor.avatar.rightLeg.rotation.x = -Math.sin(walk) * 0.52;
+    if (cornerDance) {
+      const danceX = Math.sin(elapsed * 30) * 0.08;
+      const danceZ = -Math.abs(Math.sin(elapsed * 30)) * 0.065;
+      actor.avatar.root.position.set(actor.x + danceX, 0, actor.z + danceZ);
+      actor.avatar.body.rotation.y = Math.sin(elapsed * 22) * 0.45;
+      actor.avatar.body.rotation.z = Math.sin(elapsed * 30) * 0.2;
+      const dLeg = elapsed * 26;
+      actor.avatar.leftLeg.rotation.x = Math.sin(dLeg) * 0.65;
+      actor.avatar.rightLeg.rotation.x = -Math.sin(dLeg) * 0.65;
+    } else {
+      // Nøyaktig posisjon på rutenettet — ingen kutting i hjørner eller forsinket glid!
+      actor.avatar.root.position.set(actor.x, 0, actor.z);
+      actor.avatar.body.rotation.y = effX * 0.26;
+      actor.avatar.body.rotation.z = -effX * 0.06;
+      const moving = Math.abs(actor.x - curCenter.x) > 0.001 || Math.abs(actor.z - curCenter.z) > 0.001 || effX !== 0 || effZ !== 0;
+      if (moving) {
+        const walk = elapsed * (12 + actor.speedLevel * 2);
+        actor.avatar.leftLeg.rotation.x = Math.sin(walk) * 0.52;
+        actor.avatar.rightLeg.rotation.x = -Math.sin(walk) * 0.52;
+      }
     }
 
     // Oppdater bomb walk-off passThrough
@@ -1331,34 +1426,68 @@ export function createBombermanGame3D(container, callbacks = {}) {
   function loop(now) {
     if (!running) return;
     rafId = requestAnimationFrame(loop);
-    const dt = Math.min((now - lastTime) / 1000, 0.05);
+    const dt = Math.min((now - lastTime) / 1000, 0.033);
     lastTime = now;
     elapsed += dt;
 
-    if (localActor && localActor.alive && !matchEnded) {
+    if (localActor && localActor.alive && !waitingRespawn && !matchEnded) {
       moveActorSmooth(localActor, moveX, moveZ, dt);
+      if (autoDropCooldown > 0) autoDropCooldown = Math.max(0, autoDropCooldown - dt);
+      if (spaceHeld) {
+        spaceHoldTime += dt;
+        // Litt mindre sensitiv auto-slipp: hold i minst 0,22s og vent 0,30s mellom automatiske bomber!
+        if (spaceHoldTime >= 0.22 && autoDropCooldown <= 0) {
+          if (dropBomb(localActor.id)) {
+            autoDropCooldown = 0.3;
+          }
+        }
+      } else {
+        spaceHoldTime = 0;
+      }
       if (callbacks.onMove && now - lastSyncAt >= 85) {
         lastSyncAt = now;
         callbacks.onMove(localActor.x, localActor.z);
       }
     }
 
+    if (waitingRespawn && respawnCooldown > 0) {
+      respawnCooldown = Math.max(0, respawnCooldown - dt);
+    }
+
     for (const a of actors) {
       if (!a.alive) continue;
       if (a.invulnTimer > 0) {
         a.invulnTimer = Math.max(0, a.invulnTimer - dt);
-        const blinkRate = a.invulnTimer < 1.0 ? 20 : 12;
-        const blinkOn = Math.floor(elapsed * blinkRate) % 2 === 0;
+        const blinkRate = a.invulnTimer < 1.2 ? 6 : 3.5;
+        const blinkDim = Math.floor(elapsed * blinkRate) % 2 === 1;
         a.avatar.shieldRing.visible = a.invulnTimer > 0;
         if (a.avatar.shieldRing.visible) {
-          const sp = 1 + Math.sin(elapsed * 10) * 0.1;
+          const sp = 1 + Math.sin(elapsed * 4.5) * 0.08;
           a.avatar.shieldRing.scale.setScalar(sp);
-          a.avatar.shieldRing.material.opacity = blinkOn ? 0.92 : 0.25;
+          a.avatar.shieldRing.material.opacity = blinkDim ? 0.35 : 0.88;
         }
-        a.avatar.root.visible = blinkOn;
+        // Karakteren forblir synlig hele tiden — blinker bare mellom 100 % og 50 % gjennomsiktig!
+        a.avatar.root.visible = true;
+        const desiredOp = blinkDim ? 0.5 : 1.0;
+        if (a.avatar.lastOp !== desiredOp) {
+          a.avatar.lastOp = desiredOp;
+          for (const m of a.avatar.bodyMats) {
+            m.transparent = desiredOp < 0.99;
+            m.opacity = desiredOp;
+            m.needsUpdate = true;
+          }
+        }
       } else {
         a.avatar.shieldRing.visible = false;
         a.avatar.root.visible = true;
+        if (a.avatar.lastOp !== 1.0) {
+          a.avatar.lastOp = 1.0;
+          for (const m of a.avatar.bodyMats) {
+            m.opacity = 1.0;
+            m.transparent = false;
+            m.needsUpdate = true;
+          }
+        }
       }
       if (a.isRemote) {
         const dx = a.targetX - a.x;
@@ -1407,8 +1536,8 @@ export function createBombermanGame3D(container, callbacks = {}) {
         const hittingFlame = flames.find((f) => f.col === ag.col && f.row === ag.row);
         if (hittingFlame) {
           a.flameExposure = (a.flameExposure || 0) + dt;
-          const beamBonus = Math.max(0, ((hittingFlame.range || 1) - 1) * 0.03 + (hittingFlame.step || 0) * 0.02);
-          const graceNeeded = Math.min(0.49, FLAME_GRACE_BASE + beamBonus);
+          const beamBonus = Math.max(0, ((hittingFlame.range || 1) - 1) * 0.02 + (hittingFlame.step || 0) * 0.015);
+          const graceNeeded = Math.min(0.28, FLAME_GRACE_BASE + beamBonus);
           if (a.flameExposure >= graceNeeded) {
             a.flameExposure = 0;
             killActor(a, hittingFlame.ownerId);
@@ -1419,8 +1548,17 @@ export function createBombermanGame3D(container, callbacks = {}) {
       }
     }
 
-    // Animer gull-power-ups flatt mot 2D-kameraet ovenfra
-    for (const pu of powerUps.values()) {
+    // Animer gull-power-ups flatt mot 2D-kameraet ovenfra (skjold forsvinner etter 10s, blinker siste 3s!)
+    for (const [pk, pu] of Array.from(powerUps.entries())) {
+      if (pu.life !== null && pu.life !== undefined) {
+        pu.life -= dt;
+        if (pu.life <= 0) {
+          arenaGroup.remove(pu.mesh);
+          powerUps.delete(pk);
+          continue;
+        }
+        pu.mesh.visible = pu.life > 3.0 || Math.floor(elapsed * 6) % 2 === 0;
+      }
       pu.core.rotation.z = Math.sin(elapsed * 2.4 + pu.col) * 0.14;
       const pulse = 1 + Math.sin(elapsed * 4.5 + pu.col) * 0.06;
       pu.core.scale.setScalar(pulse);
@@ -1465,6 +1603,7 @@ export function createBombermanGame3D(container, callbacks = {}) {
         mode: matchTotalPlayers <= 1 ? 'solo' : 'multiplayer',
         round: currentRound,
         waitingRespawn,
+        respawnWaitSec: waitingRespawn ? Math.max(0, respawnCooldown) : 0,
         aliveCount,
         totalPlayers: matchTotalPlayers,
         bricksLeft: crateMeshes.size,
@@ -1474,6 +1613,13 @@ export function createBombermanGame3D(container, callbacks = {}) {
         range: localActor ? localActor.range : 1,
         speed: localActor ? localActor.speedLevel : 0,
         shieldSec: localActor && localActor.alive ? Math.max(0, localActor.invulnTimer) : 0,
+        players: actors.map((a) => ({
+          id: a.id,
+          name: a.name,
+          kills: a.kills,
+          alive: a.alive,
+          isLocal: a.isLocal,
+        })),
       });
     }
 
@@ -1495,6 +1641,9 @@ export function createBombermanGame3D(container, callbacks = {}) {
     running = false;
     moveX = 0;
     moveZ = 0;
+    spaceHeld = false;
+    spaceHoldTime = 0;
+    autoDropCooldown = 0;
     if (rafId) {
       cancelAnimationFrame(rafId);
       rafId = null;
@@ -1506,11 +1655,21 @@ export function createBombermanGame3D(container, callbacks = {}) {
     start,
     stop,
     setMovement,
+    setSpaceHeld: (held) => {
+      const next = Boolean(held);
+      if (next && !spaceHeld) {
+        spaceHoldTime = 0;
+      } else if (!next) {
+        spaceHoldTime = 0;
+      }
+      spaceHeld = next;
+    },
     dropLocalBomb: () => (localActor && !waitingRespawn ? dropBomb(localActor.id) : false),
     dropRemoteBomb: (ownerId, col, row, bombId) => dropBomb(ownerId, col, row, bombId, true),
     respawnLocal,
     respawnRemote,
     isWaitingRespawn: () => waitingRespawn,
+    getRespawnWaitSec: () => (waitingRespawn ? Math.max(0, respawnCooldown) : 0),
     setRemoteActorPos,
     removeActor,
     isRunning: () => running,

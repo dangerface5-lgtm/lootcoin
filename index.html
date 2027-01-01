@@ -102,7 +102,7 @@
         ]
       }
     </script>
-    <link rel="stylesheet" href="./src/styles.css?v=96" />
+    <link rel="stylesheet" href="./src/styles.css?v=103" />
   </head>
   <body>
     <div class="game-shell">
@@ -893,12 +893,31 @@
             </div>
           </div>
 
-          <div id="bomber-stage" class="loot-stage escape-stage bomber-stage" aria-label="2D Bomberman-arena">
-            <div id="bomber-toast" class="escape-room-toast" role="status" hidden></div>
+          <div class="bomber-main-row">
+            <div id="bomber-stage" class="loot-stage escape-stage bomber-stage" aria-label="2D Bomberman-arena">
+              <div id="bomber-toast" class="escape-room-toast" role="status" hidden></div>
+            </div>
+
+            <aside id="bomber-side-panel" class="bomber-side-panel" aria-label="Spillere og chat">
+              <div class="bomber-side-header">Spillere</div>
+              <div id="bomber-player-list" class="bomber-player-list"></div>
+
+              <div class="bomber-side-header bomber-chat-title">Chat</div>
+              <div id="bomber-chat-log" class="bomber-chat-log" role="log" aria-live="polite"></div>
+              <form id="bomber-chat-form" class="bomber-chat-form">
+                <input
+                  id="bomber-chat-input"
+                  type="text"
+                  maxlength="100"
+                  autocomplete="off"
+                  placeholder="Trykk Enter for å skrive..."
+                />
+              </form>
+            </aside>
           </div>
 
           <div class="jungle-bottom-bar">
-            <p class="controls-hint">Piltaster / WASD: gå · Space: legg bombe · +20 🪙 per kill · Esc: avslutt</p>
+            <p class="controls-hint">Piltaster / WASD: gå · Space: legg bombe · Enter: chat · +20 🪙 per kill · Esc: avslutt</p>
             <button id="bomber-drop-btn" type="button" class="bomber-drop-btn">💥 BOMBE</button>
           </div>
         </div>
@@ -1409,6 +1428,6 @@
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=96"></script>
+    <script type="module" src="./src/main.js?v=103"></script>
   </body>
 </html>

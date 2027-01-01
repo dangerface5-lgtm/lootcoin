@@ -15,7 +15,7 @@ import {
 } from './game/escape.js?v=65';
 import { createEscapeWorld3D } from './game/escape3d.js?v=74';
 import { createJungleGame3D } from './game/jungle3d.js?v=74';
-import { createBombermanGame3D } from './game/bomberman3d.js?v=96';
+import { createBombermanGame3D } from './game/bomberman3d.js?v=103';
 import { CASINO_BETS, SLOT_SYMBOLS, flipCasinoCoin, spinSlotMachine } from './game/casino.js';
 import { createFishingController } from './game/fishing.js?v=20';
 import { DECOR_ITEMS, DEFAULT_DECOR, DEFAULT_DECOR_POSITIONS, LT_PRESTIGE_PREVIEW } from './game/decorConfig.js?v=47';
@@ -7130,6 +7130,67 @@ window.addEventListener('keydown', (event) => {
     return;
   }
 
+  if (activeRealm === 'bomber') {
+    const typingBomberChat = document.activeElement === bomberChatInputEl;
+    if (typingBomberChat) {
+      if (event.code === 'Escape' || event.key === 'Escape') {
+        event.preventDefault();
+        bomberChatInputEl.blur();
+      }
+      return;
+    }
+    if ((event.code === 'Escape' || event.key === 'Escape') && !event.repeat) {
+      event.preventDefault();
+      bomberGame.setSpaceHeld(false);
+      closeBomberMatch(true);
+      return;
+    }
+    if (isEnterKey(event) && !event.repeat && bomberChatInputEl) {
+      event.preventDefault();
+      pressedKeys.clear();
+      clearBomberMoveStacks();
+      bomberGame.setSpaceHeld(false);
+      bomberGame.setMovement(0, 0);
+      bomberChatInputEl.focus();
+      return;
+    }
+    const isMove =
+      event.code === 'ArrowUp' ||
+      event.code === 'ArrowDown' ||
+      event.code === 'ArrowLeft' ||
+      event.code === 'ArrowRight' ||
+      event.code === 'KeyW' ||
+      event.code === 'KeyA' ||
+      event.code === 'KeyS' ||
+      event.code === 'KeyD';
+    if (isMove) {
+      event.preventDefault();
+      pressedKeys.add(event.code);
+      pushBomberKey(event.code);
+      syncBomberMove();
+      return;
+    }
+    if (event.code === 'Space') {
+      event.preventDefault();
+      if (bomberGame.isWaitingRespawn()) {
+        if (!event.repeat) {
+          if (bomberGame.getRespawnWaitSec() > 0) {
+            showBomberToast(`⏳ Vent ${Math.ceil(bomberGame.getRespawnWaitSec())} sek før du kan starte på nytt!`, 1000);
+          } else {
+            bomberGame.respawnLocal();
+            if (bomberDropBtn) bomberDropBtn.textContent = '💥 BOMBE';
+            showBomberToast('↻ Startet på ny plass! Pass deg for bombene!', 1800);
+          }
+        }
+      } else {
+        bomberGame.setSpaceHeld(true);
+        if (!event.repeat) bomberGame.dropLocalBomb();
+      }
+      return;
+    }
+    return;
+  }
+
   if (confirmExitLootOpen) {
     if (event.code === 'ArrowLeft' || event.code === 'ArrowRight' || event.code === 'KeyA' || event.code === 'KeyD') {
       event.preventDefault();
@@ -7511,40 +7572,6 @@ window.addEventListener('keydown', (event) => {
     }
     return;
   }
-  if (activeRealm === 'bomber') {
-    if ((event.code === 'Escape' || event.key === 'Escape') && !event.repeat) {
-      event.preventDefault();
-      closeBomberMatch(true);
-      return;
-    }
-    const isMove =
-      event.code === 'ArrowUp' ||
-      event.code === 'ArrowDown' ||
-      event.code === 'ArrowLeft' ||
-      event.code === 'ArrowRight' ||
-      event.code === 'KeyW' ||
-      event.code === 'KeyA' ||
-      event.code === 'KeyS' ||
-      event.code === 'KeyD';
-    if (isMove) {
-      event.preventDefault();
-      pressedKeys.add(event.code);
-      syncBomberMove();
-      return;
-    }
-    if (event.code === 'Space' && !event.repeat) {
-      event.preventDefault();
-      if (bomberGame.isWaitingRespawn()) {
-        bomberGame.respawnLocal();
-        if (bomberDropBtn) bomberDropBtn.textContent = '💥 BOMBE';
-        showBomberToast('↻ Startet på ny plass! Pass deg for bombene!', 1800);
-      } else {
-        bomberGame.dropLocalBomb();
-      }
-      return;
-    }
-    return;
-  }
   if (activeRealm === 'jungle') {
     if ((event.code === 'Escape' || event.key === 'Escape') && !event.repeat) {
       event.preventDefault();
@@ -7782,6 +7809,9 @@ window.addEventListener('keydown', (event) => {
 });
 
 window.addEventListener('keyup', (event) => {
+  if (event.code === 'Space' && activeRealm === 'bomber') {
+    bomberGame.setSpaceHeld(false);
+  }
   if (pressedKeys.delete(event.code)) {
     updateMovement();
     if (activeRealm === 'loot') {
@@ -7801,6 +7831,7 @@ window.addEventListener('keyup', (event) => {
       if (pressedKeys.has('ArrowDown') || pressedKeys.has('KeyS')) dz += 1;
       mallWorld.setMovement(dx, dz);
     } else if (activeRealm === 'bomber') {
+      releaseBomberKey(event.code);
       syncBomberMove();
     } else if (activeRealm === 'jungle') {
       syncJungleMove();
@@ -7827,7 +7858,10 @@ window.addEventListener('blur', () => {
   lootWorld.setMovement(0, 0);
   if (typeof escapeWorld !== 'undefined') escapeWorld.setMovement(0, 0);
   if (typeof jungleGame !== 'undefined') jungleGame.setMovement(0, 0);
-  if (typeof bomberGame !== 'undefined') bomberGame.setMovement(0, 0);
+  if (typeof bomberGame !== 'undefined') {
+    bomberGame.setMovement(0, 0);
+    bomberGame.setSpaceHeld(false);
+  }
   cannonGame.setMoveDir(0);
 });
 
@@ -9222,9 +9256,13 @@ if (mobileActionBtn) {
     }
     if (activeRealm === 'bomber') {
       if (bomberGame.isWaitingRespawn()) {
-        bomberGame.respawnLocal();
-        if (bomberDropBtn) bomberDropBtn.textContent = '💥 BOMBE';
-        showBomberToast('↻ Startet på ny plass! Pass deg for bombene!', 1800);
+        if (bomberGame.getRespawnWaitSec() > 0) {
+          showBomberToast(`⏳ Vent ${Math.ceil(bomberGame.getRespawnWaitSec())} sek før du kan starte på nytt!`, 1000);
+        } else {
+          bomberGame.respawnLocal();
+          if (bomberDropBtn) bomberDropBtn.textContent = '💥 BOMBE';
+          showBomberToast('↻ Startet på ny plass! Pass deg for bombene!', 1800);
+        }
       } else {
         bomberGame.dropLocalBomb();
       }
@@ -11905,6 +11943,49 @@ const bomberShieldValEl = document.getElementById('bomber-shield-val');
 const bomberExitBtn = document.getElementById('bomber-exit-btn');
 const bomberDropBtn = document.getElementById('bomber-drop-btn');
 const bomberToastEl = document.getElementById('bomber-toast');
+const bomberPlayerListEl = document.getElementById('bomber-player-list');
+const bomberChatLogEl = document.getElementById('bomber-chat-log');
+const bomberChatFormEl = document.getElementById('bomber-chat-form');
+const bomberChatInputEl = document.getElementById('bomber-chat-input');
+
+function addBomberChatLine(sender, text, isSystem = false) {
+  if (!bomberChatLogEl) return;
+  const line = document.createElement('div');
+  line.className = isSystem ? 'bomber-chat-msg is-system' : 'bomber-chat-msg';
+  if (isSystem) {
+    line.textContent = String(text || '');
+  } else {
+    const strong = document.createElement('strong');
+    strong.textContent = `${sanitizeDisplayName(sender, 'Spiller')}: `;
+    line.appendChild(strong);
+    line.appendChild(document.createTextNode(String(text || '')));
+  }
+  bomberChatLogEl.appendChild(line);
+  while (bomberChatLogEl.children.length > 40) {
+    bomberChatLogEl.removeChild(bomberChatLogEl.firstChild);
+  }
+  bomberChatLogEl.scrollTop = bomberChatLogEl.scrollHeight;
+}
+
+let lastBomberPlayersKey = '';
+function renderBomberPlayers(players = []) {
+  if (!bomberPlayerListEl) return;
+  const sig = players.map((p) => `${p.id}:${p.name}:${p.kills || 0}:${p.alive ? 1 : 0}:${p.isLocal ? 1 : 0}`).join('|');
+  if (sig === lastBomberPlayersKey) return;
+  lastBomberPlayersKey = sig;
+  bomberPlayerListEl.innerHTML = '';
+  for (const p of players) {
+    const row = document.createElement('div');
+    row.className = `bomber-player-row${p.isLocal ? ' is-local' : ''}${p.alive ? '' : ' is-dead'}`;
+    const nameEl = document.createElement('span');
+    nameEl.textContent = `${p.alive ? '' : '💀 '}${sanitizeDisplayName(p.name, 'Spiller')}`;
+    const scoreEl = document.createElement('span');
+    scoreEl.className = 'bomber-player-score';
+    scoreEl.textContent = `${p.kills || 0} kill`;
+    row.append(nameEl, scoreEl);
+    bomberPlayerListEl.appendChild(row);
+  }
+}
 
 let bomberSetupOpen = false;
 let bomberInviteOpen = false;
@@ -11957,12 +12038,12 @@ const bomberGame = createBombermanGame3D(bomberStageEl, {
     state.player.coins = Math.max(0, (state.player.coins ?? 0) - lost);
     render();
     await savePlayer(state.player);
-    if (bomberDropBtn) bomberDropBtn.textContent = '↻ START PÅ NYTT';
+    if (bomberDropBtn) bomberDropBtn.textContent = '↻ VENT 5s';
     showBomberToast(
       lost > 0
-        ? '😵 Du døde og mistet 1 🪙 gull! Trykk Space for å starte på en annen plass!'
-        : '😵 Du døde! Trykk Space for å starte på en annen plass!',
-      6000
+        ? '😵 Du døde og mistet 1 🪙 gull! Vent 5 sek, trykk så Space for ny plass!'
+        : '😵 Du døde! Vent 5 sek, trykk så Space for ny plass!',
+      5200
     );
   },
   onRespawn: ({ x, z }) => {
@@ -12000,6 +12081,11 @@ const bomberGame = createBombermanGame3D(bomberStageEl, {
       bomberShieldPillEl.hidden = sh <= 0;
       if (sh > 0) bomberShieldValEl.textContent = `${Math.ceil(sh)}s`;
     }
+    if (bomberDropBtn && hud.waitingRespawn) {
+      const w = Number(hud.respawnWaitSec) || 0;
+      bomberDropBtn.textContent = w > 0 ? `↻ VENT ${Math.ceil(w)}s` : '↻ START PÅ NYTT';
+    }
+    if (Array.isArray(hud.players)) renderBomberPlayers(hud.players);
   },
   onRoundClear: ({ clearedRound, nextRound }) => {
     launchConfetti();
@@ -12047,13 +12133,48 @@ const bomberGame = createBombermanGame3D(bomberStageEl, {
   },
 });
 
+// Sist trykkede tast vinner (LIFO) så du kan holde ned og trykke opp for å snu med en gang!
+let bomberHorizStack = [];
+let bomberVertStack = [];
+
+function clearBomberMoveStacks() {
+  bomberHorizStack = [];
+  bomberVertStack = [];
+}
+
+function pushBomberKey(code) {
+  if (code === 'ArrowLeft' || code === 'KeyA') {
+    bomberHorizStack = bomberHorizStack.filter((d) => d !== 'L');
+    bomberHorizStack.push('L');
+  } else if (code === 'ArrowRight' || code === 'KeyD') {
+    bomberHorizStack = bomberHorizStack.filter((d) => d !== 'R');
+    bomberHorizStack.push('R');
+  } else if (code === 'ArrowUp' || code === 'KeyW') {
+    bomberVertStack = bomberVertStack.filter((d) => d !== 'U');
+    bomberVertStack.push('U');
+  } else if (code === 'ArrowDown' || code === 'KeyS') {
+    bomberVertStack = bomberVertStack.filter((d) => d !== 'D');
+    bomberVertStack.push('D');
+  }
+}
+
+function releaseBomberKey(code) {
+  if ((code === 'ArrowLeft' || code === 'KeyA') && !pressedKeys.has('ArrowLeft') && !pressedKeys.has('KeyA')) {
+    bomberHorizStack = bomberHorizStack.filter((d) => d !== 'L');
+  } else if ((code === 'ArrowRight' || code === 'KeyD') && !pressedKeys.has('ArrowRight') && !pressedKeys.has('KeyD')) {
+    bomberHorizStack = bomberHorizStack.filter((d) => d !== 'R');
+  } else if ((code === 'ArrowUp' || code === 'KeyW') && !pressedKeys.has('ArrowUp') && !pressedKeys.has('KeyW')) {
+    bomberVertStack = bomberVertStack.filter((d) => d !== 'U');
+  } else if ((code === 'ArrowDown' || code === 'KeyS') && !pressedKeys.has('ArrowDown') && !pressedKeys.has('KeyS')) {
+    bomberVertStack = bomberVertStack.filter((d) => d !== 'D');
+  }
+}
+
 function syncBomberMove() {
-  let dx = 0;
-  let dz = 0;
-  if (pressedKeys.has('ArrowLeft') || pressedKeys.has('KeyA')) dx -= 1;
-  if (pressedKeys.has('ArrowRight') || pressedKeys.has('KeyD')) dx += 1;
-  if (pressedKeys.has('ArrowUp') || pressedKeys.has('KeyW')) dz -= 1;
-  if (pressedKeys.has('ArrowDown') || pressedKeys.has('KeyS')) dz += 1;
+  const h = bomberHorizStack[bomberHorizStack.length - 1];
+  const v = bomberVertStack[bomberVertStack.length - 1];
+  const dx = h === 'L' ? -1 : h === 'R' ? 1 : 0;
+  const dz = v === 'U' ? -1 : v === 'D' ? 1 : 0;
   bomberGame.setMovement(dx, dz);
 }
 
@@ -12143,10 +12264,14 @@ function startBomberMatch({ seed = Date.now(), matchId = null, slotConfigs = [] 
   activeRealm = 'bomber';
   roundActive = true;
   pressedKeys.clear();
+  clearBomberMoveStacks();
   updateMovement();
 
   if (bomberOverlayEl) bomberOverlayEl.hidden = false;
   if (bomberDropBtn) bomberDropBtn.textContent = '💥 BOMBE';
+  if (bomberChatLogEl) bomberChatLogEl.innerHTML = '';
+  lastBomberPlayersKey = '';
+  addBomberChatLine('', 'Trykk Enter for å chatte!', true);
   bomberGame.start({ seed, slotConfigs });
   const isSolo = slotConfigs.length <= 1;
   showBomberToast(
@@ -12211,6 +12336,9 @@ function handleBomberNetworkEvent(ev) {
     showBomberToast(`👋 ${senderName} forlot kampen!`, 1600);
   } else if (ev.kind === 'respawn') {
     bomberGame.respawnRemote(ev.actorId, ev.x, ev.z);
+  } else if (ev.kind === 'chat' && ev.text) {
+    const safeText = censorText(String(ev.text).slice(0, 100)).text;
+    addBomberChatLine(senderName, safeText, false);
   }
 }
 
@@ -12309,9 +12437,13 @@ if (bomberDropBtn) {
   bomberDropBtn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     if (bomberGame.isWaitingRespawn()) {
-      bomberGame.respawnLocal();
-      bomberDropBtn.textContent = '💥 BOMBE';
-      showBomberToast('↻ Startet på ny plass! Pass deg for bombene!', 1800);
+      if (bomberGame.getRespawnWaitSec() > 0) {
+        showBomberToast(`⏳ Vent ${Math.ceil(bomberGame.getRespawnWaitSec())} sek før du kan starte på nytt!`, 1000);
+      } else {
+        bomberGame.respawnLocal();
+        bomberDropBtn.textContent = '💥 BOMBE';
+        showBomberToast('↻ Startet på ny plass! Pass deg for bombene!', 1800);
+      }
     } else {
       bomberGame.dropLocalBomb();
     }
@@ -12321,6 +12453,38 @@ if (bomberExitBtn) {
   bomberExitBtn.addEventListener('click', () => {
     bomberExitBtn.blur();
     closeBomberMatch(true);
+  });
+}
+if (bomberChatInputEl) {
+  bomberChatInputEl.addEventListener('keydown', (e) => {
+    if (e.code === 'Escape' || e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      bomberChatInputEl.blur();
+      return;
+    }
+    e.stopPropagation();
+  });
+}
+if (bomberChatFormEl) {
+  bomberChatFormEl.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!bomberChatInputEl) return;
+    const raw = bomberChatInputEl.value.trim().slice(0, 100);
+    bomberChatInputEl.value = '';
+    bomberChatInputEl.blur();
+    if (!raw) return;
+    const safeText = censorText(raw).text;
+    const myName = sanitizeDisplayName(state.player.displayName, 'Deg');
+    addBomberChatLine(myName, safeText, false);
+    if (activeRealm === 'bomber' && bomberMatchId) {
+      broadcastBomberEvent({
+        kind: 'chat',
+        matchId: bomberMatchId,
+        fromName: myName,
+        text: safeText,
+      });
+    }
   });
 }
 
