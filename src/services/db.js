@@ -353,7 +353,8 @@ function scheduleCloudPush() {
   }, CLOUD_PUSH_DEBOUNCE_MS);
 }
 
-export async function pullCloudSave() {
+export async function pullCloudSave(opts = {}) {
+  const { protectHigherLocal = false } = opts;
   if (!activeUser || !isSupabaseConfigured()) {
     return { ok: false, reason: 'not_signed_in' };
   }
@@ -387,6 +388,22 @@ export async function pullCloudSave() {
       // Ny konto uten skylagring ennå: last opp gjestefremgangen med én gang!
       const pushRes = await pushCloudSaveNow();
       return { ok: pushRes.ok, uploadedGuest: true, reason: pushRes.reason };
+    }
+
+    // Beskytt høyere lokal fremgang ved innlogging så du aldri mister nivå!
+    if (protectHigherLocal) {
+      const localStore = readStore();
+      const localLvl = Number(localStore.player?.level ?? 1);
+      const localCoins = Number(localStore.player?.coins ?? 0);
+      const remoteLvl = Number(data.save_data.player?.level ?? 1);
+      const remoteCoins = Number(data.save_data.player?.coins ?? 0);
+      const localIsAhead =
+        localStore.player &&
+        (localLvl > remoteLvl || (localLvl === remoteLvl && localCoins > remoteCoins));
+      if (localIsAhead) {
+        const pushRes = await pushCloudSaveNow();
+        return { ok: pushRes.ok, keptHigherLocal: true, localLvl, remoteLvl, reason: pushRes.reason };
+      }
     }
 
     const remoteStore = {

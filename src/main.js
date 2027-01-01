@@ -90,7 +90,7 @@ import {
   signUpWithEmail,
   subscribeToSyncStatus,
   upsertInventoryItem,
-} from './services/db.js?v=36';
+} from './services/db.js?v=37';
 
 const ROUND_SECONDS = 20;
 const LOOT_SECONDS = 55;
@@ -5844,8 +5844,14 @@ if (authFormEl) {
       return;
     }
 
-    const pullRes = await pullCloudSave();
-    if (pullRes.restored) {
+    const pullRes = await pullCloudSave({ protectHigherLocal: true });
+    if (pullRes.keptHigherLocal) {
+      setAuthFeedback(
+        `Logget inn! Beholdte din høyeste fremgang (Nivå ${pullRes.localLvl} > ${pullRes.remoteLvl}) og lagret den i skyen! ✅`,
+        'ok'
+      );
+      setStatus(`☁️ Beholdt Nivå ${pullRes.localLvl} og lagret i skyen!`);
+    } else if (pullRes.restored) {
       await applyCloudStoreToGame();
       setAuthFeedback('Logget inn! Skylagringen din ble lastet inn! ✅', 'ok');
       setStatus('☁️ Logget inn og hentet fremgangen din fra skyen!');
