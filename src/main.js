@@ -84,7 +84,7 @@ import {
   connectMultiplayer,
   getMultiplayerInfo,
   updateLocalPresence,
-} from './services/multiplayer.js?v=52';
+} from './services/multiplayer.js?v=56';
 import {
   getLanguagePreference,
   setLanguagePreference,
@@ -5065,6 +5065,7 @@ function renderPlayersList() {
     realm: activeRealm,
     districtId: activeRealm === 'loot' ? selectedDistrictId : null,
     zoneId: lastZoneId,
+    isRegistered: Boolean(getAuthUser()),
     isSelf: true,
   };
 
@@ -5085,7 +5086,8 @@ function renderPlayersList() {
 
     const detail = document.createElement('div');
     detail.className = 'trade-detail';
-    detail.textContent = describePlayerLocation(p);
+    const regLabel = p.isRegistered ? '☁️ Registrert' : 'Gjest';
+    detail.textContent = `${describePlayerLocation(p)} · ${regLabel}`;
 
     info.append(title, detail);
     row.appendChild(info);
@@ -5109,10 +5111,18 @@ function renderPlayersList() {
         pendingBtn.disabled = true;
         pendingBtn.textContent = '⏳ Sendt';
         actions.appendChild(pendingBtn);
+      } else if (!p.isRegistered) {
+        const guestBtn = document.createElement('button');
+        guestBtn.type = 'button';
+        guestBtn.className = 'close-btn';
+        guestBtn.disabled = true;
+        guestBtn.title = 'Kun spillere med registrert konto kan legges til som venner.';
+        guestBtn.textContent = '🔒 Gjest';
+        actions.appendChild(guestBtn);
       } else {
         const addBtn = document.createElement('button');
         addBtn.type = 'button';
-        addBtn.textContent = '➕ Venn';
+        addBtn.textContent = getAuthUser() ? '➕ Venn' : '🔒 Lag konto';
         addBtn.addEventListener('click', () => sendFriendRequest(p.playerId, safeDisplayName));
         actions.appendChild(addBtn);
       }
@@ -5249,11 +5259,24 @@ let pendingFriendRequest = null;
 function sendFriendRequest(playerId, displayName) {
   const cleanName = sanitizeDisplayName(displayName, 'Spiller');
   if (!playerId || isFriend(playerId, cleanName) || pendingOutgoingFriends.has(playerId)) return;
+  if (!getAuthUser()) {
+    setStatus('☁️ Du må registrere en gratis konto via «Logg inn» for å legge til venner!');
+    if (playersModalOpen) closePlayersModal();
+    openAuthModal('signup');
+    return;
+  }
+  const target = remotePlayersList.find((p) => p.playerId === playerId);
+  if (!target || !target.isRegistered) {
+    setStatus('🔒 Du kan bare legge til spillere som har registrert en konto!');
+    if (playersModalOpen) renderPlayersList();
+    return;
+  }
   pendingOutgoingFriends.add(playerId);
   broadcastFriendEvent({
     kind: 'request',
     targetPlayerId: playerId,
     fromName: sanitizeDisplayName(state.player.displayName, 'Spiller'),
+    fromRegistered: true,
   });
   audio.playSfx('coin');
   setStatus(`📨 Sendte venneforespørsel til ${cleanName}! Venter på godkjenning.`);
@@ -5282,6 +5305,7 @@ function handleFriendNetworkEvent(ev) {
   if (!ev || !ev.kind) return;
   const senderName = sanitizeDisplayName(ev.fromName, 'Spiller');
   if (ev.kind === 'request') {
+    if (!getAuthUser() || !ev.fromRegistered) return;
     if (isFriend(ev.fromPlayerId, senderName)) return;
     if (activeRealm === 'cannon' || activeRealm === 'slide' || activeRealm === 'loot') return;
     pendingFriendRequest = ev;
@@ -6439,6 +6463,7 @@ function updateHudLoop() {
       coins: state.player.coins ?? 0,
       country: detectRoughCountry(),
       ageGroup: state.player.ageGroup || 'ukjent',
+      isRegistered: Boolean(getAuthUser()),
       appearance: state.player.appearance,
       equipped: getEquipped(),
     });
@@ -8082,13 +8107,14 @@ if (friendReqAcceptBtn) {
     friendReqOpen = false;
     pendingFriendRequest = null;
     if (friendReqModalEl) friendReqModalEl.hidden = true;
-    if (!req) return;
+    if (!req || !getAuthUser()) return;
     const senderName = sanitizeDisplayName(req.fromName, 'Spiller');
     await addFriendConfirmed(req.fromPlayerId, senderName, true);
     broadcastFriendEvent({
       kind: 'accept',
       targetPlayerId: req.fromPlayerId,
       fromName: sanitizeDisplayName(state.player.displayName, 'Spiller'),
+      fromRegistered: true,
     });
   });
 }

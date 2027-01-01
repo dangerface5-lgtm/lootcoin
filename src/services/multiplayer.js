@@ -159,6 +159,7 @@ function hasMeaningfulChange(prev, next) {
   if (next.districtId !== prev.districtId) return true;
   if (next.zoneId !== prev.zoneId) return true;
   if (next.displayName !== prev.displayName) return true;
+  if (Boolean(next.isRegistered) !== Boolean(prev.isRegistered)) return true;
   if (next.appearanceKey !== prev.appearanceKey) return true;
   return false;
 }
