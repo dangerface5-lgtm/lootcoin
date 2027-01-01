@@ -317,8 +317,8 @@ export async function submitProposal({ playerId, authorName, level, title, descr
 
   const proposal = {
     id: `prop-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    title: censorText(rawTitle).slice(0, 70),
-    description: censorText(rawDesc).slice(0, 260),
+    title: censorText(rawTitle).text.slice(0, 70),
+    description: censorText(rawDesc).text.slice(0, 260),
     authorId: String(playerId),
     authorName: sanitizeDisplayName(authorName, 'Spiller'),
     createdAt: Date.now(),
@@ -357,7 +357,8 @@ export async function toggleProposalVote(proposalId, playerId) {
   return { proposal: p, voted: !hasVote, list };
 }
 
-export async function decideProposal(proposalId, decision, adminNote = '') {
+export async function decideProposal(proposalId, decision, adminNote = '', isAdminCaller = false) {
+  if (!isAdminCaller) return null;
   if (decision !== 'approved' && decision !== 'rejected') return null;
   const list = readLocalProposals();
   const p = list.find((item) => item.id === proposalId);

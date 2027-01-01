@@ -197,6 +197,26 @@ export function isNearCannonPortal(x, z, cabinLevel = 1) {
   return Math.hypot(x - CANNON_PORTAL.x, z - CANNON_PORTAL.z) <= CANNON_PORTAL.radius;
 }
 
+// Fysisk portal til Gokart 3D-race (åpen plass midt på Søralléen sør for Sentrum!)
+export const GOKART_PORTAL = {
+  id: 'portal-gokart',
+  kind: 'gokart',
+  zoneId: 'village',
+  name: 'Gokart-portalen',
+  shortName: 'Gokart 3D',
+  icon: '🏎️',
+  x: 28.5,
+  z: 13.5,
+  radius: 2.9,
+  color: 0xf43f5e,
+  mapColor: '#dc2626',
+};
+
+export function isNearGokartPortal(x, z, cabinLevel = 1) {
+  if (!isZoneUnlocked(GOKART_PORTAL.zoneId, cabinLevel)) return false;
+  return Math.hypot(x - GOKART_PORTAL.x, z - GOKART_PORTAL.z) <= GOKART_PORTAL.radius;
+}
+
 export function getPortalByDistrict(districtId) {
   return LOOT_PORTALS.find((p) => p.districtId === districtId) || LOOT_PORTALS[0];
 }

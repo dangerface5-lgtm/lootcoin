@@ -6,6 +6,9 @@
 import { censorText, sanitizeDisplayName } from './moderation.js';
 
 const MAX_CHAT_LENGTH = 80;
+const CHAT_COOLDOWN_MS = 1800; // Anti-spam: maks 1 melding hvert 1,8 sek
+const lastSentByPlayer = new Map();
+const lastTextByPlayer = new Map();
 const listeners = new Set();
 
 export function subscribeToChat(callback) {
@@ -35,6 +38,26 @@ export async function sendChatMessage({
   if (!rawText) {
     return { ok: false, empty: true };
   }
+
+  // Enkel anti-spam / anti-bot rate limit i chatten
+  const pid = String(playerId || 'anon');
+  const now = Date.now();
+  const lastAt = lastSentByPlayer.get(pid) || 0;
+  if (now - lastAt < CHAT_COOLDOWN_MS) {
+    return {
+      ok: false,
+      reason: 'Vent et lite øyeblikk før du sender en ny melding.',
+    };
+  }
+  const normalized = rawText.toLowerCase();
+  if (lastTextByPlayer.get(pid) === normalized && now - lastAt < 12000) {
+    return {
+      ok: false,
+      reason: 'Du sendte nettopp akkurat den samme meldingen.',
+    };
+  }
+  lastSentByPlayer.set(pid, now);
+  lastTextByPlayer.set(pid, normalized);
 
   const filtered = censorText(rawText);
   const cleanScope = scope === 'plot' ? 'plot' : scope === 'friends' ? 'friends' : 'public';

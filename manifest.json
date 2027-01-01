@@ -1,6 +1,6 @@
 {
-  "name": "LootCoin",
-  "short_name": "LootCoin",
+  "name": "LootBuds",
+  "short_name": "LootBuds",
   "description": "3D eventyr- og loot-spill i nettleseren",
   "start_url": "./",
   "display": "standalone",

@@ -3,6 +3,7 @@
 
 import { createMemoryDeck, getMemoryReward, getReactionReward, getStarCatchReward } from './game/arcade.js?v=23';
 import { createCannonGame, getBotMaxBet, getNextBotBetTier } from './game/cannon.js?v=45';
+import { createGokartGame } from './game/gokart.js?v=60';
 import { CASINO_BETS, SLOT_SYMBOLS, flipCasinoCoin, spinSlotMachine } from './game/casino.js';
 import { createFishingController } from './game/fishing.js?v=20';
 import { DECOR_ITEMS, DEFAULT_DECOR, DEFAULT_DECOR_POSITIONS, LT_PRESTIGE_PREVIEW } from './game/decorConfig.js?v=47';
@@ -44,8 +45,8 @@ import {
   getEquippedSpeedMultiplier,
   getPetBonus,
 } from './game/shopConfig.js?v=53';
-import { createMinimap } from './game/minimap.js?v=49';
-import { getHolidayInfo } from './game/seasons.js?v=31';
+import { createMinimap } from './game/minimap.js?v=57';
+import { getHolidayInfo } from './game/seasons.js?v=63';
 import { createSlide3D } from './game/slide3d.js?v=23';
 import {
   createInitialState,
@@ -54,8 +55,8 @@ import {
   getUpgradeButtonLabel,
   getUpgradeCost,
 } from './game/state.js?v=23';
-import { createWorld3D } from './game/world3d.js?v=55';
-import { CANNON_PORTAL, GATES, ISLAND_UNLOCK, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, TOWN_HALL_SPOT, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=47';
+import { createWorld3D } from './game/world3d.js?v=57';
+import { CANNON_PORTAL, GATES, GOKART_PORTAL, ISLAND_UNLOCK, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, TOWN_HALL_SPOT, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=57';
 import {
   MIN_PROPOSAL_LEVEL,
   applyIncomingProposal,
@@ -69,22 +70,23 @@ import {
   submitProposal,
   subscribeProposals,
   toggleProposalVote,
-} from './services/proposals.js?v=44';
+} from './services/proposals.js?v=62';
 import { clearAdminLog, getAdminLog, recordAdminPlayerSeen } from './services/adminLog.js?v=24';
 import { createAudioEngine } from './services/audio.js?v=20';
-import { sendChatMessage, subscribeToChat } from './services/chat.js?v=50';
+import { sendChatMessage, subscribeToChat } from './services/chat.js?v=62';
 import { censorText, sanitizeDisplayName } from './services/moderation.js?v=20';
 import {
   SERVER_REGIONS,
   broadcastCannonEvent,
   broadcastChatMessage,
   broadcastFriendEvent,
+  broadcastKartEvent,
   broadcastPlotInvite,
   broadcastProposalEvent,
   connectMultiplayer,
   getMultiplayerInfo,
   updateLocalPresence,
-} from './services/multiplayer.js?v=56';
+} from './services/multiplayer.js?v=57';
 import {
   getLanguagePreference,
   setLanguagePreference,
@@ -510,6 +512,7 @@ let ferrySide = 'mainland';
 let nearPortal = null;
 let nearSlidePortal = false;
 let nearCannonPortal = false;
+let nearGokartPortal = false;
 let nearNpc = null;
 let marketOpen = false;
 let gearShopOpen = false;
@@ -2375,8 +2378,8 @@ const MALL_STORES = [
     icon: '✨',
     titleNo: 'Gull & LT-galleri',
     titleEn: 'Gold & LT Gallery',
-    descNo: 'Eksklusive fremtidige LootCoin-skatter',
-    descEn: 'Exclusive upcoming LootCoin treasures',
+    descNo: 'Eksklusive fremtidige LootBuds-skatter',
+    descEn: 'Exclusive upcoming LootBuds treasures',
   },
 ];
 
@@ -3711,7 +3714,18 @@ function closeArcade() {
   stopStarsGame();
 }
 
-// --- Administrator-panel (Issue #6) ---
+// --- Administrator-panel (kun tilgjengelig for verifisert skeie5@hotmail.com!) ---
+const ADMIN_EMAIL = 'skeie5@hotmail.com';
+function isAdminUser() {
+  const user = getAuthUser();
+  if (!user || !user.email) return false;
+  if (String(user.email).trim().toLowerCase() !== ADMIN_EMAIL) return false;
+  return Boolean(user.email_confirmed_at || user.confirmed_at);
+}
+function syncAdminButtonVisibility() {
+  if (!menuAdminBtn) return;
+  menuAdminBtn.hidden = !isAdminUser();
+}
 function formatClock(iso) {
   if (!iso) return '—';
   try {
@@ -3774,6 +3788,7 @@ function getAgeGroupLabel(code) {
 }
 
 function recordLocalAndRemoteAdminStats() {
+  if (!isAdminUser()) return;
   const now = Date.now();
   if (now - lastAdminRecordAt < 4000) return;
   lastAdminRecordAt = now;
@@ -3937,6 +3952,10 @@ function renderAdminPanel() {
 }
 
 function openAdminPanel() {
+  if (!isAdminUser()) {
+    setStatus('🔒 Admin-panelet er bare tilgjengelig for administrator.');
+    return;
+  }
   if (menuOpen) closeMenuModal();
   if (questsOpen) closeQuestsModal();
   if (characterOpen) closeCharacterModal();
@@ -4165,7 +4184,8 @@ function renderAdminProposals() {
       approveBtn.className = 'townhall-approve-btn';
       approveBtn.textContent = '✅ Godkjenn';
       approveBtn.addEventListener('click', async () => {
-        const res = await decideProposal(p.id, 'approved', noteInput.value);
+        if (!isAdminUser()) return;
+        const res = await decideProposal(p.id, 'approved', noteInput.value, isAdminUser());
         if (res) {
           proposalsCache = res.list;
           broadcastProposalEvent(res.proposal);
@@ -4180,7 +4200,8 @@ function renderAdminProposals() {
       rejectBtn.className = 'townhall-reject-btn';
       rejectBtn.textContent = '❌ Avslå';
       rejectBtn.addEventListener('click', async () => {
-        const res = await decideProposal(p.id, 'rejected', noteInput.value);
+        if (!isAdminUser()) return;
+        const res = await decideProposal(p.id, 'rejected', noteInput.value, isAdminUser());
         if (res) {
           proposalsCache = res.list;
           broadcastProposalEvent(res.proposal);
@@ -4723,6 +4744,7 @@ function renderDecorOptions() {
 }
 
 function openMenuModal() {
+  syncAdminButtonVisibility();
   if (decorOpen) closeDecorModal();
   if (questsOpen) closeQuestsModal();
   if (marketOpen) closeMarket();
@@ -5144,6 +5166,15 @@ function renderPlayersList() {
         challengePlayerToCannon(p.playerId, safeDisplayName);
       });
       actions.appendChild(duelBtn);
+
+      const kartBtn = document.createElement('button');
+      kartBtn.type = 'button';
+      kartBtn.className = 'secondary-btn';
+      kartBtn.textContent = '🏎️ Gokart';
+      kartBtn.addEventListener('click', () => {
+        challengePlayerToKart(p.playerId, safeDisplayName);
+      });
+      actions.appendChild(kartBtn);
       row.appendChild(actions);
     }
 
@@ -5327,7 +5358,7 @@ function handleFriendNetworkEvent(ev) {
     openQuestNotice({
       icon: '👥',
       title: 'Ny venn! 🎉',
-      text: `${senderName} godkjente venneforespørselen din! Dere er nå venner i LootCoin.`,
+      text: `${senderName} godkjente venneforespørselen din! Dere er nå venner i LootBuds.`,
       reward: 'Bruk 👥 Venner for privat chat & dueller!',
       isComplete: true,
     });
@@ -5656,6 +5687,9 @@ async function startMultiplayerConnection() {
     },
     onCannonEvent: (ev) => {
       handleCannonNetworkEvent(ev);
+    },
+    onKartEvent: (ev) => {
+      handleKartNetworkEvent(ev);
     },
     onProposalEvent: (proposal) => {
       applyIncomingProposal(proposal);
@@ -6505,6 +6539,8 @@ function updateHudLoop() {
   const nextSlidePortal = Boolean(snapshot.nearSlidePortal);
   const prevCannonPortal = nearCannonPortal;
   const nextCannonPortal = Boolean(snapshot.nearCannonPortal);
+  const prevGokartPortal = nearGokartPortal;
+  const nextGokartPortal = Boolean(snapshot.nearGokartPortal);
   const prevNpcId = nearNpc ? nearNpc.id : null;
   const nextNpcId = snapshot.nearNpc ? snapshot.nearNpc.id : null;
   isOnProperty = snapshot.isOnProperty;
@@ -6521,6 +6557,7 @@ function updateHudLoop() {
   nearPortal = snapshot.nearPortal;
   nearSlidePortal = nextSlidePortal;
   nearCannonPortal = nextCannonPortal;
+  nearGokartPortal = nextGokartPortal;
   nearNpc = snapshot.nearNpc;
 
   if (!nearFishing && fishing.getState() !== 'idle') {
@@ -6576,6 +6613,8 @@ function updateHudLoop() {
     }
   } else if (activeRealm === 'cannon') {
     zoneNameEl.textContent = '💣 Kanon 3D';
+  } else if (activeRealm === 'gokart') {
+    zoneNameEl.textContent = '🏎️ Gokart 3D';
   } else if (activeRealm) {
     zoneNameEl.textContent = t('slideName');
   } else {
@@ -6593,6 +6632,8 @@ function updateHudLoop() {
                 ? SLIDE_PORTAL.name
                 : snapshot.nearCannonPortal
                   ? CANNON_PORTAL.name
+                  : snapshot.nearGokartPortal
+                    ? GOKART_PORTAL.name
                   : snapshot.nearMarket
                   ? t('marketName')
                   : snapshot.nearGearShop
@@ -6629,6 +6670,8 @@ function updateHudLoop() {
       setStatus('🌊 Vannsklie-portalen! Trykk Enter eller Space for å kjøre til mållinjen!');
     } else if (nextCannonPortal && !prevCannonPortal && !confirmSlideOpen && !roundActive) {
       setStatus('💣 Kanon-portalen! Trykk Enter eller Space for å starte Kanon 3D-duell!');
+    } else if (nextGokartPortal && !prevGokartPortal && !confirmSlideOpen && !roundActive) {
+      setStatus('🏎️ Gokart-portalen! Trykk Enter eller Space for å kjøre Gokart 3D!');
     } else if (marketChanged && nearMarket && !marketOpen && !roundActive) {
       setStatus(t('msgMarketNear'));
     } else if (gearChanged && nearGearShop && !gearShopOpen && !roundActive) {
@@ -6649,7 +6692,7 @@ function updateHudLoop() {
     }
   }
 
-  if (propertyChanged || prevPortalId !== nextPortalId || prevSlidePortal !== nextSlidePortal || prevCannonPortal !== nextCannonPortal) {
+  if (propertyChanged || prevPortalId !== nextPortalId || prevSlidePortal !== nextSlidePortal || prevCannonPortal !== nextCannonPortal || prevGokartPortal !== nextGokartPortal) {
     render();
   }
 
@@ -6683,7 +6726,7 @@ function updateHudLoop() {
     } else if (nearMainlandFerry || nearIslandFerry) {
       label = 'Ferje';
       ready = true;
-    } else if (nearPortal || nearSlidePortal || nearCannonPortal) {
+    } else if (nearPortal || nearSlidePortal || nearCannonPortal || nearGokartPortal) {
       label = 'Gå inn';
       ready = true;
     } else if (nearMarket || nearGearShop || nearCasino || nearArcade || nearTownHall) {
@@ -6748,6 +6791,8 @@ function getActiveModalEl() {
   if (friendReqOpen) return friendReqModalEl;
   if (cannonBetOpen) return cannonBetModalEl;
   if (cannonInviteOpen) return cannonInviteModalEl;
+  if (kartBetOpen) return kartBetModalEl;
+  if (kartInviteOpen) return kartInviteModalEl;
   if (authOpen) return authModalEl;
   if (arcadeOpen) return arcadeModalEl;
   if (slideSummaryOpen) return slideSummaryModalEl;
@@ -6867,6 +6912,11 @@ function tryInteractNearby() {
     return true;
   }
 
+  if (!roundActive && nearGokartPortal) {
+    openKartBetModal({ mode: 'bot' });
+    return true;
+  }
+
   // Sjekk om du står på bryggen i Byparken for å fiske
   if (!roundActive && nearFishing) {
     audio.unlock();
@@ -6938,6 +6988,29 @@ window.addEventListener('keydown', (event) => {
         kind: 'decline',
         targetPlayerId: inv.fromPlayerId,
         duelId: inv.duelId,
+        fromName: sanitizeDisplayName(state.player.displayName, 'Spiller'),
+      });
+    }
+    return;
+  }
+
+  if (event.code === 'Escape' && kartBetOpen) {
+    event.preventDefault();
+    closeKartBetModal();
+    return;
+  }
+
+  if (event.code === 'Escape' && kartInviteOpen) {
+    event.preventDefault();
+    const inv = pendingKartInvite;
+    kartInviteOpen = false;
+    pendingKartInvite = null;
+    if (kartInviteModalEl) kartInviteModalEl.hidden = true;
+    if (inv) {
+      broadcastKartEvent({
+        kind: 'decline',
+        targetPlayerId: inv.fromPlayerId,
+        raceId: inv.raceId,
         fromName: sanitizeDisplayName(state.player.displayName, 'Spiller'),
       });
     }
@@ -7193,6 +7266,20 @@ window.addEventListener('keydown', (event) => {
     }
     return;
   }
+  if (activeRealm === 'gokart') {
+    if (event.code === 'ArrowLeft' || event.code === 'KeyA' || event.code === 'ArrowRight' || event.code === 'KeyD' || event.code === 'ArrowUp' || event.code === 'KeyW' || event.code === 'ArrowDown' || event.code === 'KeyS') {
+      event.preventDefault();
+      pressedKeys.add(event.code);
+      syncKartControls();
+    } else if ((event.code === 'Space' || isEnterKey(event)) && !event.repeat) {
+      event.preventDefault();
+      kartGame.triggerBoost();
+    } else if ((event.code === 'Escape' || event.key === 'Escape') && !event.repeat) {
+      event.preventDefault();
+      closeKartRace(true);
+    }
+    return;
+  }
   if (activeRealm === 'mall') {
     const isMove =
       event.code === 'ArrowUp' ||
@@ -7387,6 +7474,8 @@ window.addEventListener('keyup', (event) => {
       mallWorld.setMovement(dx, dz);
     } else if (activeRealm === 'cannon') {
       syncCannonMoveDir();
+    } else if (activeRealm === 'gokart') {
+      syncKartControls();
     }
   }
 });
@@ -7542,6 +7631,15 @@ worldContainer.addEventListener('pointerdown', (event) => {
     return;
   }
 
+  if (result.gokartPortal) {
+    if (nearGokartPortal) {
+      openKartBetModal({ mode: 'bot' });
+    } else {
+      setStatus('Gå bort til 🏎️ Gokart-portalen (merket med 🏎️ på kartet) for å kjøre Gokart 3D!');
+    }
+    return;
+  }
+
   if (result.fishing) {
     if (nearFishing) {
       audio.unlock();
@@ -7583,8 +7681,13 @@ npcModalEl.addEventListener('click', (event) => {
 });
 
 if (menuAdminBtn) {
+  menuAdminBtn.hidden = true;
   menuAdminBtn.addEventListener('click', () => {
     menuAdminBtn.blur();
+    if (!isAdminUser()) {
+      setStatus('🔒 Admin-panelet er bare tilgjengelig for administrator.');
+      return;
+    }
     openAdminPanel();
   });
 }
@@ -7750,11 +7853,12 @@ if (adminSearchEl) {
 
 if (adminExportBtn) {
   adminExportBtn.addEventListener('click', () => {
+    if (!isAdminUser()) return;
     const blob = new Blob([JSON.stringify(getAdminLog(), null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'lootcoin-admin-log.json';
+    a.download = 'lootbuds-admin-log.json';
     a.click();
     URL.revokeObjectURL(url);
   });
@@ -7762,6 +7866,7 @@ if (adminExportBtn) {
 
 if (adminClearBtn) {
   adminClearBtn.addEventListener('click', () => {
+    if (!isAdminUser()) return;
     clearAdminLog();
     renderAdminPanel();
   });
@@ -9044,6 +9149,19 @@ function getPlaceInfoForSnapshot(snapshot) {
     };
   }
 
+  if (snapshot.nearGokartPortal) {
+    return {
+      key: 'portal:gokart',
+      kind: 'portal',
+      icon: '🏎️',
+      title: GOKART_PORTAL.name,
+      tag: 'Portal',
+      text: '2 runder i 3D! Sats mynter i potten mot Robot-fører eller ekte spillere!',
+      actionLabel: 'Kjør',
+      onAction: () => openKartBetModal({ mode: 'bot' }),
+    };
+  }
+
   if (snapshot.nearMainlandFerry) {
     const unlocked = hasIslandPass();
     return {
@@ -9167,15 +9285,24 @@ if (placeInfoActionBtn) {
   });
 }
 
+let placeInfoFadeTimer = null;
+let placeInfoHideTimer = null;
+
+function clearPlaceInfoTimers() {
+  if (placeInfoFadeTimer) { clearTimeout(placeInfoFadeTimer); placeInfoFadeTimer = null; }
+  if (placeInfoHideTimer) { clearTimeout(placeInfoHideTimer); placeInfoHideTimer = null; }
+}
+
 function updatePlaceInfoBubble(snapshot) {
   if (!placeInfoBubbleEl) return;
   const info = getPlaceInfoForSnapshot(snapshot);
   if (!info) {
     if (lastPlaceInfoKey !== '') {
+      clearPlaceInfoTimers();
       lastPlaceInfoKey = '';
       activePlaceInfoAction = null;
       placeInfoBubbleEl.hidden = true;
-      placeInfoBubbleEl.classList.remove('is-portal', 'is-building');
+      placeInfoBubbleEl.classList.remove('is-portal', 'is-building', 'is-fading');
     }
     return;
   }
@@ -9186,6 +9313,7 @@ function updatePlaceInfoBubble(snapshot) {
   }
 
   if (lastPlaceInfoKey === info.key) return;
+  clearPlaceInfoTimers();
   lastPlaceInfoKey = info.key;
   activePlaceInfoAction = info.onAction || null;
   if (placeInfoIconEl) placeInfoIconEl.textContent = info.icon;
@@ -9196,10 +9324,649 @@ function updatePlaceInfoBubble(snapshot) {
     placeInfoActionBtn.textContent = info.actionLabel || 'Åpne';
     placeInfoActionBtn.hidden = !info.onAction;
   }
+  placeInfoBubbleEl.classList.remove('is-fading');
   placeInfoBubbleEl.classList.toggle('is-portal', info.kind === 'portal');
   placeInfoBubbleEl.classList.toggle('is-building', info.kind === 'building');
   placeInfoBubbleEl.hidden = false;
+
+  // Fas ut infoboblen etter passelig tid (5 sek) så den ikke blir stående i veien!
+  const PLACE_INFO_DURATION_MS = 5000;
+  placeInfoFadeTimer = setTimeout(() => {
+    placeInfoBubbleEl.classList.add('is-fading');
+  }, PLACE_INFO_DURATION_MS - 650);
+  placeInfoHideTimer = setTimeout(() => {
+    placeInfoBubbleEl.hidden = true;
+    placeInfoBubbleEl.classList.remove('is-fading');
+  }, PLACE_INFO_DURATION_MS);
 }
+
+// --- Gokart 3D (egen portal, bot/multiplayer og samme betting-pott som Kanon 3D!) ---
+const kartBetModalEl = document.getElementById('kart-bet-modal');
+const kartModeBotBtn = document.getElementById('kart-mode-bot-btn');
+const kartModePlayersBtn = document.getElementById('kart-mode-players-btn');
+const kartOpponentPickerEl = document.getElementById('kart-opponent-picker');
+const kartOpponentListEl = document.getElementById('kart-opponent-list');
+const kartBotLimitNoteEl = document.getElementById('kart-bot-limit-note');
+const kartBetPresetBtns = Array.from(document.querySelectorAll('.kart-bet-preset'));
+const kartBetBalanceEl = document.getElementById('kart-bet-balance');
+const kartBetInputEl = document.getElementById('kart-bet-input');
+const kartBetEachEl = document.getElementById('kart-bet-each');
+const kartBetPotEl = document.getElementById('kart-bet-pot');
+const kartBetPotBoxEl = document.getElementById('kart-bet-pot-box');
+const kartBetErrorEl = document.getElementById('kart-bet-error');
+const kartBetCancelBtn = document.getElementById('kart-bet-cancel-btn');
+const kartBetConfirmBtn = document.getElementById('kart-bet-confirm-btn');
+
+const kartInviteModalEl = document.getElementById('kart-invite-modal');
+const kartInviteTitleEl = document.getElementById('kart-invite-title');
+const kartInviteTextEl = document.getElementById('kart-invite-text');
+const kartInvitePotBoxEl = document.getElementById('kart-invite-pot-box');
+const kartInviteEachEl = document.getElementById('kart-invite-each');
+const kartInvitePotEl = document.getElementById('kart-invite-pot');
+const kartInviteErrorEl = document.getElementById('kart-invite-error');
+const kartInviteDeclineBtn = document.getElementById('kart-invite-decline-btn');
+const kartInviteCounterBtn = document.getElementById('kart-invite-counter-btn');
+const kartInviteAcceptBtn = document.getElementById('kart-invite-accept-btn');
+
+const kartOverlayEl = document.getElementById('kart-overlay');
+const kartStageEl = document.getElementById('kart-stage');
+const kartCountdownEl = document.getElementById('kart-countdown');
+const kartLapEl = document.getElementById('kart-lap');
+const kartRankEl = document.getElementById('kart-rank');
+const kartHudPotEl = document.getElementById('kart-hud-pot');
+const kartCoinsEl = document.getElementById('kart-coins');
+const kartSpeedEl = document.getElementById('kart-speed');
+const exitKartBtn = document.getElementById('exit-kart-btn');
+const kartLeftBtn = document.getElementById('kart-left-btn');
+const kartRightBtn = document.getElementById('kart-right-btn');
+const kartBoostBtn = document.getElementById('kart-boost-btn');
+
+let kartBetOpen = false;
+let kartInviteOpen = false;
+let kartBetContext = null;
+let pendingKartInvite = null;
+let pendingOutgoingKart = null;
+let kartMode = 'bot';
+let kartOpponentId = null;
+let kartOpponentName = 'Robot-fører';
+let kartActiveBet = 0;
+let kartActiveRaceId = null;
+
+function sanitizeKartBet(val) {
+  const n = Math.floor(Number(val));
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return n;
+}
+
+const kartGame = createGokartGame(kartStageEl, {
+  onHudUpdate: (hud) => {
+    if (kartLapEl) kartLapEl.textContent = `${hud.lap}/${hud.totalLaps}`;
+    if (kartRankEl) kartRankEl.textContent = `${hud.rank}.`;
+    if (kartCoinsEl) kartCoinsEl.textContent = String(hud.coinsCollected);
+    if (kartSpeedEl) kartSpeedEl.textContent = String(hud.speedKmh);
+    if (kartCountdownEl) {
+      if (hud.countdownLabel) {
+        kartCountdownEl.hidden = false;
+        kartCountdownEl.textContent = hud.countdownLabel;
+      } else {
+        kartCountdownEl.hidden = true;
+      }
+    }
+    if (kartBoostBtn) {
+      kartBoostBtn.disabled = !hud.racing || !hud.boostReady;
+      kartBoostBtn.textContent = hud.boostReady
+        ? '⚡ Turbo (Space)'
+        : `⚡ Lader (${hud.boostPct}%)`;
+    }
+  },
+  onBoost: () => audio.playSfx('upgrade'),
+  onBump: () => audio.playSfx('miss'),
+  onCoin: (gain) => {
+    state.player.coins = (state.player.coins ?? 0) + gain;
+    audio.playSfx('coin');
+    render();
+  },
+  onProgressSync: (prog) => {
+    if (kartMode === 'multiplayer' && kartOpponentId) {
+      broadcastKartEvent({
+        kind: 'pos',
+        targetPlayerId: kartOpponentId,
+        raceId: kartActiveRaceId,
+        totalU: prog.totalU,
+        offset: prog.offset,
+      });
+    }
+  },
+  onFinish: async ({ won, coinsCollected, timeSec }) => {
+    const oppName = kartOpponentName;
+    const bet = kartActiveBet;
+    const pot = bet * 2;
+    const isMulti = kartMode === 'multiplayer' && kartOpponentId;
+    if (isMulti && won) {
+      broadcastKartEvent({
+        kind: 'finish',
+        targetPlayerId: kartOpponentId,
+        raceId: kartActiveRaceId,
+        timeSec,
+      });
+    }
+    closeKartRace(false);
+    if (won) {
+      const reward = pot > 0 ? pot : 35;
+      state.player.coins = (state.player.coins ?? 0) + reward;
+      grantXp(45, true);
+      render();
+      await savePlayer(state.player);
+      launchConfetti();
+      audio.playSfx('upgrade');
+      openQuestNotice({
+        icon: '🏆',
+        title: pot > 0 ? `Vant potten på ${pot} 🪙!` : '1. plass i Gokart 3D! 🎉',
+        text: `Du slo ${oppName} på ${timeSec} sek! (+${coinsCollected} 🪙 plukket underveis)`,
+        reward: pot > 0 ? `Pott: +${pot} mynter & +45 XP!` : '+35 mynter & +45 XP!',
+        isComplete: true,
+      });
+    } else {
+      const consolation = pot > 0 ? 0 : 10;
+      if (consolation > 0) state.player.coins = (state.player.coins ?? 0) + consolation;
+      grantXp(20, true);
+      render();
+      await savePlayer(state.player);
+      audio.playSfx('miss');
+      openQuestNotice({
+        icon: '🏁',
+        title: '2. plass i mål!',
+        text: pot > 0
+          ? `${oppName} var hakket raskere og vant potten på ${pot} mynter.`
+          : `${oppName} krysset mållinjen først. Prøv igjen med bedre turbo-timing!`,
+        reward: pot > 0 ? '+20 XP' : '+10 mynter & +20 XP',
+        isComplete: false,
+      });
+    }
+  },
+});
+
+function renderKartOpponentPicker() {
+  if (!kartOpponentListEl) return;
+  kartOpponentListEl.innerHTML = '';
+  const players = Array.isArray(remotePlayersList) ? remotePlayersList : [];
+  if (players.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'cannon-picker-empty';
+    empty.textContent = 'Ingen andre spillere online akkurat nå – prøv Robot-fører!';
+    kartOpponentListEl.appendChild(empty);
+    return;
+  }
+  for (const p of players) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'choice-btn';
+    const cleanName = sanitizeDisplayName(p.displayName, 'Spiller');
+    const selected = kartBetContext && kartBetContext.oppId === p.playerId;
+    btn.classList.toggle('is-active', selected);
+    btn.textContent = `🟢 ${cleanName}`;
+    btn.addEventListener('click', () => {
+      if (!kartBetContext) return;
+      kartBetContext.oppId = p.playerId;
+      kartBetContext.oppName = cleanName;
+      renderKartOpponentPicker();
+      updateKartBetModalUI();
+    });
+    kartOpponentListEl.appendChild(btn);
+  }
+}
+
+function updateKartBetModalUI() {
+  if (!kartBetContext) return;
+  const isBot = kartBetContext.mode === 'bot';
+  const isCounter = Boolean(kartBetContext.isCounterOffer);
+  const balance = Math.max(0, Math.floor(Number(state.player.coins ?? 0)));
+  const botMax = getBotMaxBet(state.player.level ?? 1);
+  const nextTier = getNextBotBetTier(state.player.level ?? 1);
+  const bet = sanitizeKartBet(kartBetInputEl ? kartBetInputEl.value : 0);
+
+  if (kartModeBotBtn) kartModeBotBtn.classList.toggle('is-active', isBot);
+  if (kartModePlayersBtn) kartModePlayersBtn.classList.toggle('is-active', !isBot);
+  if (kartOpponentPickerEl) kartOpponentPickerEl.hidden = isBot;
+  if (kartBetBalanceEl) kartBetBalanceEl.textContent = String(balance);
+  if (kartBetEachEl) kartBetEachEl.textContent = String(bet);
+  if (kartBetPotEl) kartBetPotEl.textContent = String(bet * 2);
+  if (kartBetPotBoxEl) kartBetPotBoxEl.hidden = bet <= 0;
+
+  if (kartBotLimitNoteEl) {
+    if (isBot) {
+      kartBotLimitNoteEl.hidden = false;
+      kartBotLimitNoteEl.textContent = nextTier
+        ? `🤖 Maks innsats mot Robot-fører: ${botMax} 🪙 (øker til ${nextTier.maxBet} 🪙 ved lvl ${nextTier.level}).`
+        : `🤖 Maks innsats mot Robot-fører: ${botMax} 🪙.`;
+    } else {
+      kartBotLimitNoteEl.hidden = true;
+    }
+  }
+
+  kartBetPresetBtns.forEach((btn) => {
+    const val = sanitizeKartBet(btn.dataset.bet);
+    btn.classList.toggle('is-active', val === bet);
+    btn.disabled = val > balance || (isBot && val > botMax);
+  });
+
+  const tooHighBalance = bet > balance;
+  const tooHighBotCap = isBot && bet > botMax;
+  const missingOpponent = !isBot && !kartBetContext.oppId;
+
+  if (kartBetErrorEl) {
+    if (tooHighBalance) {
+      kartBetErrorEl.hidden = false;
+      kartBetErrorEl.textContent = `Du har bare ${balance} mynter.`;
+    } else if (tooHighBotCap) {
+      kartBetErrorEl.hidden = false;
+      kartBetErrorEl.textContent = `Maks innsats mot Robot-fører er ${botMax} mynter.`;
+    } else if (missingOpponent) {
+      kartBetErrorEl.hidden = false;
+      kartBetErrorEl.textContent = 'Velg en spiller over (eller bytt til Robot-fører).';
+    } else {
+      kartBetErrorEl.hidden = true;
+    }
+  }
+  if (kartBetConfirmBtn) {
+    kartBetConfirmBtn.disabled = tooHighBalance || tooHighBotCap || missingOpponent;
+    if (isBot) {
+      kartBetConfirmBtn.textContent = bet > 0 ? `🏁 Legg ${bet} 🪙 & kjør!` : '🤖 Kjør gratis!';
+    } else if (isCounter) {
+      kartBetConfirmBtn.textContent = bet > 0 ? `⇄ Foreslå ${bet} 🪙 hver` : '⇄ Foreslå gratis race';
+    } else {
+      kartBetConfirmBtn.textContent = bet > 0 ? `📨 Utfordre (${bet} 🪙 hver)` : '📨 Utfordre (Gratis)';
+    }
+  }
+}
+
+function openKartBetModal({ mode = 'bot', oppId = null, oppName = 'Robot-fører', defaultBet = 10, isCounterOffer = false } = {}) {
+  if (arcadeOpen) closeArcade();
+  if (playersModalOpen) closePlayersModal();
+  if (friendsModalOpen) closeFriendsModal();
+  if (menuOpen) closeMenuModal();
+  if (gearShopOpen) closeGearShop();
+  if (activeRealm === 'mall') closeMall3D();
+  if (chatOpen) closeChat();
+  fishing.cancel();
+
+  const balance = Math.max(0, Math.floor(Number(state.player.coins ?? 0)));
+  const botMax = getBotMaxBet(state.player.level ?? 1);
+  const startCap = mode === 'bot' ? Math.min(balance, botMax) : balance;
+  const startBet = Math.min(startCap, Math.max(0, Math.floor(defaultBet)));
+  kartBetContext = {
+    mode,
+    oppId: mode === 'bot' ? null : oppId,
+    oppName: mode === 'bot' ? 'Robot-fører' : oppName,
+    isCounterOffer,
+  };
+  if (kartBetInputEl) kartBetInputEl.value = String(startBet);
+  renderKartOpponentPicker();
+  updateKartBetModalUI();
+  kartBetOpen = true;
+  if (kartBetModalEl) {
+    kartBetModalEl.hidden = false;
+    focusFirstInModal(kartBetModalEl, kartBetConfirmBtn);
+  }
+  audio.playSfx('click');
+}
+
+function closeKartBetModal() {
+  kartBetOpen = false;
+  kartBetContext = null;
+  if (kartBetModalEl) kartBetModalEl.hidden = true;
+}
+
+function startKartRace({ mode = 'bot', oppId = null, oppName = 'Robot-fører', bet = 0, raceId = null } = {}) {
+  if (playersModalOpen) closePlayersModal();
+  if (friendsModalOpen) closeFriendsModal();
+  if (menuOpen) closeMenuModal();
+  if (kartBetOpen) closeKartBetModal();
+  fishing.cancel();
+
+  kartMode = mode;
+  kartOpponentId = oppId;
+  kartOpponentName = oppName;
+  kartActiveBet = sanitizeKartBet(bet);
+  kartActiveRaceId = raceId;
+  if (kartHudPotEl) {
+    if (kartActiveBet > 0) {
+      kartHudPotEl.hidden = false;
+      kartHudPotEl.textContent = `🏆 Pott: ${kartActiveBet * 2} 🪙`;
+    } else {
+      kartHudPotEl.hidden = true;
+    }
+  }
+  activeRealm = 'gokart';
+  roundActive = true;
+  pressedKeys.clear();
+  updateMovement();
+  kartOverlayEl.hidden = false;
+  audio.setMusicMode('action');
+  kartGame.start({
+    mode,
+    oppName,
+    appearance: state.player.appearance,
+  });
+  setStatus(
+    kartActiveBet > 0
+      ? `🏎️ Gokart 3D mot ${oppName}! 🏆 Pott: ${kartActiveBet * 2} mynter · ← → styr · Space turbo!`
+      : `🏎️ Gokart 3D mot ${oppName}! ← → styr · Space turbo!`
+  );
+}
+
+function closeKartRace(notifyOpponent = true) {
+  if (notifyOpponent && kartMode === 'multiplayer' && kartOpponentId) {
+    broadcastKartEvent({
+      kind: 'quit',
+      targetPlayerId: kartOpponentId,
+      raceId: kartActiveRaceId,
+    });
+  }
+  kartGame.stop();
+  if (kartOverlayEl) kartOverlayEl.hidden = true;
+  if (kartHudPotEl) kartHudPotEl.hidden = true;
+  if (activeRealm === 'gokart') activeRealm = null;
+  roundActive = false;
+  kartOpponentId = null;
+  kartActiveBet = 0;
+  kartActiveRaceId = null;
+  lastZoneText = '';
+  audio.setMusicMode('adventure');
+  if (notifyOpponent) {
+    setStatus(
+      nearGokartPortal
+        ? '🏎️ Gokart-portalen! Trykk Enter eller Space for å kjøre Gokart 3D!'
+        : 'Tilbake i byen!'
+    );
+  }
+}
+
+function challengePlayerToKart(targetId, targetName) {
+  if (!targetId) return;
+  openKartBetModal({
+    mode: 'multiplayer',
+    oppId: targetId,
+    oppName: sanitizeDisplayName(targetName, 'Spiller'),
+    defaultBet: 25,
+    isCounterOffer: false,
+  });
+}
+
+function sendKartChallenge(targetId, targetName, bet, isCounter = false) {
+  const cleanBet = sanitizeKartBet(bet);
+  const raceId = `gk-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  pendingOutgoingKart = { raceId, oppId: targetId, oppName: targetName, bet: cleanBet };
+  broadcastKartEvent({
+    kind: 'invite',
+    targetPlayerId: targetId,
+    raceId,
+    bet: cleanBet,
+    isCounter,
+    fromName: sanitizeDisplayName(state.player.displayName, 'Spiller'),
+  });
+  audio.playSfx('coin');
+  setStatus(
+    cleanBet > 0
+      ? `🏎️ Utfordret ${targetName} til Gokart (${cleanBet} 🪙 hver · pott ${cleanBet * 2} 🪙)!`
+      : `🏎️ Utfordret ${targetName} til gratis Gokart 3D!`
+  );
+}
+
+async function handleKartNetworkEvent(ev) {
+  if (!ev || !ev.kind) return;
+  const senderName = sanitizeDisplayName(ev.fromName, 'Spiller');
+  if (ev.kind === 'invite') {
+    if (activeRealm === 'cannon' || activeRealm === 'gokart' || activeRealm === 'slide' || activeRealm === 'loot') return;
+    const bet = sanitizeKartBet(ev.bet);
+    const pot = bet * 2;
+    const balance = Math.max(0, Math.floor(Number(state.player.coins ?? 0)));
+    const canAfford = balance >= bet;
+    pendingKartInvite = { ...ev, bet };
+    if (kartInviteTitleEl) {
+      kartInviteTitleEl.textContent = ev.isCounter
+        ? `⇄ ${senderName} foreslår ny sum!`
+        : `🏎️ ${senderName} utfordrer deg i Gokart!`;
+    }
+    if (kartInviteTextEl) {
+      kartInviteTextEl.textContent =
+        bet > 0
+          ? `${senderName} vil legge ${bet} mynter i potten. Godkjenn for å starte racet!`
+          : `Gratis 2-runders Gokart 3D-race mot ${senderName}!`;
+    }
+    if (kartInvitePotBoxEl) kartInvitePotBoxEl.hidden = bet <= 0;
+    if (kartInviteEachEl) kartInviteEachEl.textContent = String(bet);
+    if (kartInvitePotEl) kartInvitePotEl.textContent = String(pot);
+    if (kartInviteErrorEl) {
+      kartInviteErrorEl.hidden = canAfford;
+      if (!canAfford) kartInviteErrorEl.textContent = `Du har bare ${balance} mynter (${bet} trengs).`;
+    }
+    if (kartInviteAcceptBtn) kartInviteAcceptBtn.disabled = !canAfford;
+    kartInviteOpen = true;
+    if (kartInviteModalEl) {
+      kartInviteModalEl.hidden = false;
+      focusFirstInModal(kartInviteModalEl, canAfford ? kartInviteAcceptBtn : kartInviteCounterBtn);
+    }
+    audio.playSfx('coin');
+    return;
+  }
+  if (ev.kind === 'accept') {
+    const out = pendingOutgoingKart;
+    pendingOutgoingKart = null;
+    if (!out || (ev.raceId && ev.raceId !== out.raceId)) return;
+    const bet = sanitizeKartBet(out.bet);
+    if (bet > 0) {
+      state.player.coins = Math.max(0, (state.player.coins ?? 0) - bet);
+      render();
+      await savePlayer(state.player);
+    }
+    startKartRace({ mode: 'multiplayer', oppId: ev.fromPlayerId, oppName: senderName, bet, raceId: out.raceId });
+    return;
+  }
+  if (ev.kind === 'decline') {
+    pendingOutgoingKart = null;
+    setStatus(`${senderName} takket nei til Gokart-utfordringen.`);
+    return;
+  }
+  if (activeRealm !== 'gokart' || kartMode !== 'multiplayer') return;
+  if (ev.raceId && ev.raceId !== kartActiveRaceId) return;
+  if (ev.kind === 'pos') {
+    kartGame.setOpponentProgress({ totalU: ev.totalU, offset: ev.offset });
+  } else if (ev.kind === 'finish') {
+    kartGame.finishRace(false);
+  } else if (ev.kind === 'quit') {
+    const pot = kartActiveBet * 2;
+    const stayedOpp = kartOpponentName;
+    if (pot > 0) {
+      state.player.coins = (state.player.coins ?? 0) + pot;
+      render();
+      await savePlayer(state.player);
+      closeKartRace(false);
+      launchConfetti();
+      audio.playSfx('upgrade');
+      openQuestNotice({
+        icon: '🏆',
+        title: `Vant potten på ${pot} 🪙!`,
+        text: `${stayedOpp} forlot racet – du tar hele potten!`,
+        reward: `+${pot} mynter!`,
+        isComplete: true,
+      });
+    } else {
+      closeKartRace(false);
+      setStatus(`${stayedOpp} forlot Gokart-racet.`);
+    }
+  }
+}
+
+function syncKartControls() {
+  let steer = 0;
+  if (pressedKeys.has('ArrowLeft') || pressedKeys.has('KeyA')) steer -= 1;
+  if (pressedKeys.has('ArrowRight') || pressedKeys.has('KeyD')) steer += 1;
+  let gas = 0;
+  if (pressedKeys.has('ArrowUp') || pressedKeys.has('KeyW')) gas += 1;
+  if (pressedKeys.has('ArrowDown') || pressedKeys.has('KeyS')) gas -= 1;
+  kartGame.setControls({ steer, gas });
+}
+
+if (kartModeBotBtn) {
+  kartModeBotBtn.addEventListener('click', () => {
+    if (!kartBetContext) return;
+    kartBetContext.mode = 'bot';
+    kartBetContext.oppId = null;
+    kartBetContext.oppName = 'Robot-fører';
+    const botMax = getBotMaxBet(state.player.level ?? 1);
+    if (kartBetInputEl && sanitizeKartBet(kartBetInputEl.value) > botMax) {
+      kartBetInputEl.value = String(botMax);
+    }
+    updateKartBetModalUI();
+  });
+}
+if (kartModePlayersBtn) {
+  kartModePlayersBtn.addEventListener('click', () => {
+    if (!kartBetContext) return;
+    kartBetContext.mode = 'multiplayer';
+    const players = Array.isArray(remotePlayersList) ? remotePlayersList : [];
+    if (players.length > 0 && !kartBetContext.oppId) {
+      kartBetContext.oppId = players[0].playerId;
+      kartBetContext.oppName = sanitizeDisplayName(players[0].displayName, 'Spiller');
+    } else if (players.length === 0) {
+      kartBetContext.oppId = null;
+      kartBetContext.oppName = '';
+    }
+    renderKartOpponentPicker();
+    updateKartBetModalUI();
+  });
+}
+kartBetPresetBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    if (!kartBetInputEl || btn.disabled) return;
+    kartBetInputEl.value = btn.dataset.bet || '0';
+    updateKartBetModalUI();
+  });
+});
+if (kartBetInputEl) kartBetInputEl.addEventListener('input', updateKartBetModalUI);
+if (kartBetCancelBtn) kartBetCancelBtn.addEventListener('click', closeKartBetModal);
+if (kartBetModalEl) {
+  kartBetModalEl.addEventListener('click', (e) => {
+    if (e.target === kartBetModalEl) closeKartBetModal();
+  });
+}
+if (kartBetConfirmBtn) {
+  kartBetConfirmBtn.addEventListener('click', async () => {
+    const ctx = kartBetContext;
+    if (!ctx) return;
+    const bet = sanitizeKartBet(kartBetInputEl ? kartBetInputEl.value : 0);
+    const balance = state.player.coins ?? 0;
+    const botMax = getBotMaxBet(state.player.level ?? 1);
+    if (bet > balance || (ctx.mode === 'bot' && bet > botMax) || (ctx.mode !== 'bot' && !ctx.oppId)) {
+      updateKartBetModalUI();
+      return;
+    }
+    closeKartBetModal();
+    if (ctx.mode === 'bot') {
+      if (bet > 0) {
+        state.player.coins = (state.player.coins ?? 0) - bet;
+        render();
+        await savePlayer(state.player);
+      }
+      startKartRace({ mode: 'bot', bet });
+    } else {
+      sendKartChallenge(ctx.oppId, ctx.oppName, bet, Boolean(ctx.isCounterOffer));
+    }
+  });
+}
+if (kartInviteDeclineBtn) {
+  kartInviteDeclineBtn.addEventListener('click', () => {
+    const inv = pendingKartInvite;
+    kartInviteOpen = false;
+    pendingKartInvite = null;
+    if (kartInviteModalEl) kartInviteModalEl.hidden = true;
+    if (inv) {
+      broadcastKartEvent({
+        kind: 'decline',
+        targetPlayerId: inv.fromPlayerId,
+        raceId: inv.raceId,
+        fromName: sanitizeDisplayName(state.player.displayName, 'Spiller'),
+      });
+    }
+  });
+}
+if (kartInviteCounterBtn) {
+  kartInviteCounterBtn.addEventListener('click', () => {
+    const inv = pendingKartInvite;
+    kartInviteOpen = false;
+    pendingKartInvite = null;
+    if (kartInviteModalEl) kartInviteModalEl.hidden = true;
+    if (!inv) return;
+    openKartBetModal({
+      mode: 'multiplayer',
+      oppId: inv.fromPlayerId,
+      oppName: sanitizeDisplayName(inv.fromName, 'Spiller'),
+      defaultBet: inv.bet || 10,
+      isCounterOffer: true,
+    });
+  });
+}
+if (kartInviteAcceptBtn) {
+  kartInviteAcceptBtn.addEventListener('click', async () => {
+    const inv = pendingKartInvite;
+    if (!inv) return;
+    const bet = sanitizeKartBet(inv.bet);
+    if ((state.player.coins ?? 0) < bet) {
+      if (kartInviteErrorEl) {
+        kartInviteErrorEl.hidden = false;
+        kartInviteErrorEl.textContent = `Du har ikke nok mynter (${state.player.coins ?? 0} 🪙).`;
+      }
+      return;
+    }
+    kartInviteOpen = false;
+    pendingKartInvite = null;
+    if (kartInviteModalEl) kartInviteModalEl.hidden = true;
+    if (bet > 0) {
+      state.player.coins = (state.player.coins ?? 0) - bet;
+      render();
+      await savePlayer(state.player);
+    }
+    broadcastKartEvent({
+      kind: 'accept',
+      targetPlayerId: inv.fromPlayerId,
+      raceId: inv.raceId,
+      bet,
+      fromName: sanitizeDisplayName(state.player.displayName, 'Spiller'),
+    });
+    startKartRace({ mode: 'multiplayer', oppId: inv.fromPlayerId, oppName: sanitizeDisplayName(inv.fromName, 'Spiller'), bet, raceId: inv.raceId });
+  });
+}
+if (exitKartBtn) {
+  exitKartBtn.addEventListener('click', () => {
+    exitKartBtn.blur();
+    closeKartRace(true);
+  });
+}
+if (kartBoostBtn) {
+  kartBoostBtn.addEventListener('click', () => {
+    kartBoostBtn.blur();
+    kartGame.triggerBoost();
+  });
+}
+function bindKartHoldBtn(btn, keyCode) {
+  if (!btn) return;
+  const down = (e) => {
+    e.preventDefault();
+    pressedKeys.add(keyCode);
+    syncKartControls();
+  };
+  const up = () => {
+    pressedKeys.delete(keyCode);
+    syncKartControls();
+  };
+  btn.addEventListener('pointerdown', down);
+  btn.addEventListener('pointerup', up);
+  btn.addEventListener('pointerleave', up);
+  btn.addEventListener('pointercancel', up);
+}
+bindKartHoldBtn(kartLeftBtn, 'ArrowLeft');
+bindKartHoldBtn(kartRightBtn, 'ArrowRight');
 
 // Starter spillet, 3D-loopen og minikartet
 world.startLoop();

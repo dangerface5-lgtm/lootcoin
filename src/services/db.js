@@ -195,7 +195,7 @@ export async function signUpWithEmail(email, password, displayName = '') {
       typeof window !== 'undefined' &&
       (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
     const redirectUrl = isLocalHost
-      ? 'https://dangerface5-lgtm.github.io/lootcoin/'
+      ? 'https://lootbuds.com/'
       : `${window.location.origin}${window.location.pathname}`;
     const options = {
       emailRedirectTo: redirectUrl,

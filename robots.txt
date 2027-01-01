@@ -1,0 +1,25 @@
+# LootBuds robots.txt – allows search engines & AI search crawlers
+User-agent: *
+Allow: /
+Disallow: /Supabase%20info.txt
+Disallow: /supabase_schema.sql
+
+User-agent: GPTBot
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+Sitemap: https://lootbuds.com/sitemap.xml
