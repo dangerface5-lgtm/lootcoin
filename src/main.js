@@ -90,7 +90,7 @@ import {
   signUpWithEmail,
   subscribeToSyncStatus,
   upsertInventoryItem,
-} from './services/db.js?v=29';
+} from './services/db.js?v=36';
 
 const ROUND_SECONDS = 20;
 const LOOT_SECONDS = 55;

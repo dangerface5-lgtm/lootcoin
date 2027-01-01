@@ -191,10 +191,20 @@ export async function signUpWithEmail(email, password, displayName = '') {
 
   try {
     const client = await getSupabaseClient();
+    const isLocalHost =
+      typeof window !== 'undefined' &&
+      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+    const redirectUrl = isLocalHost
+      ? 'https://dangerface5-lgtm.github.io/lootcoin/'
+      : `${window.location.origin}${window.location.pathname}`;
+    const options = {
+      emailRedirectTo: redirectUrl,
+      ...(displayName ? { data: { display_name: displayName.slice(0, 16) } } : {}),
+    };
     const { data, error } = await client.auth.signUp({
       email: cleanEmail,
       password: cleanPass,
-      options: displayName ? { data: { display_name: displayName.slice(0, 16) } } : undefined,
+      options,
     });
     if (error) {
       return { ok: false, error: translateAuthError(error) };
