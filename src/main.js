@@ -15,7 +15,7 @@ import {
 } from './game/escape.js?v=65';
 import { createEscapeWorld3D } from './game/escape3d.js?v=74';
 import { createJungleGame3D } from './game/jungle3d.js?v=74';
-import { createBombermanGame3D } from './game/bomberman3d.js?v=103';
+import { createBombermanGame3D } from './game/bomberman3d.js?v=104';
 import { CASINO_BETS, SLOT_SYMBOLS, flipCasinoCoin, spinSlotMachine } from './game/casino.js';
 import { createFishingController } from './game/fishing.js?v=20';
 import { DECOR_ITEMS, DEFAULT_DECOR, DEFAULT_DECOR_POSITIONS, LT_PRESTIGE_PREVIEW } from './game/decorConfig.js?v=47';
@@ -12011,10 +12011,10 @@ const bomberGame = createBombermanGame3D(bomberStageEl, {
       broadcastBomberEvent({ kind: 'pos', matchId: bomberMatchId, actorId: sessionPlayerId, x, z });
     }
   },
-  onBomb: ({ id, col, row }) => {
+  onBomb: ({ id, col, row, explodeAt }) => {
     audio.playSfx('click');
     if (activeRealm === 'bomber' && bomberMatchId) {
-      broadcastBomberEvent({ kind: 'bomb', matchId: bomberMatchId, ownerId: sessionPlayerId, bombId: id, col, row });
+      broadcastBomberEvent({ kind: 'bomb', matchId: bomberMatchId, ownerId: sessionPlayerId, bombId: id, col, row, explodeAt });
     }
   },
   onExplode: () => audio.playSfx('miss'),
@@ -12330,7 +12330,7 @@ function handleBomberNetworkEvent(ev) {
   if (ev.kind === 'pos') {
     bomberGame.setRemoteActorPos(ev.actorId, ev.x, ev.z);
   } else if (ev.kind === 'bomb') {
-    bomberGame.dropRemoteBomb(ev.ownerId, ev.col, ev.row, ev.bombId);
+    bomberGame.dropRemoteBomb(ev.ownerId, ev.col, ev.row, ev.bombId, ev.explodeAt);
   } else if (ev.kind === 'quit') {
     bomberGame.removeActor(ev.actorId);
     showBomberToast(`👋 ${senderName} forlot kampen!`, 1600);

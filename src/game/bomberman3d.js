@@ -267,31 +267,50 @@ function makePowerUpTileTexture(icon, bgHex, borderHex) {
 }
 
 function makeLabelSprite(text, bgColor = '#1e293b') {
-  const label = String(text || '').slice(0, 14);
+  const label = String(text || '').slice(0, 14) || 'Spiller';
   const c = document.createElement('canvas');
-  c.width = 220;
-  c.height = 56;
+  c.width = 512;
+  c.height = 128;
   const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, c.width, c.height);
+
+  let fs = 58;
+  ctx.font = `900 ${fs}px system-ui, -apple-system, sans-serif`;
+  while (ctx.measureText(label).width > 420 && fs > 34) {
+    fs -= 2;
+    ctx.font = `900 ${fs}px system-ui, -apple-system, sans-serif`;
+  }
+  const tw = ctx.measureText(label).width;
+  const pw = Math.max(180, Math.min(492, tw + 72));
+  const px = (c.width - pw) / 2;
+
   ctx.fillStyle = bgColor;
   ctx.beginPath();
-  ctx.roundRect(6, 6, 208, 44, 16);
+  ctx.roundRect(px, 14, pw, 98, 28);
   ctx.fill();
   ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 7;
   ctx.stroke();
-  let fs = 22;
-  ctx.font = `bold ${fs}px system-ui, sans-serif`;
-  while (ctx.measureText(label).width > 180 && fs > 14) {
-    fs -= 2;
-    ctx.font = `bold ${fs}px system-ui, sans-serif`;
-  }
-  ctx.fillStyle = '#ffffff';
+
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(label, 110, 29, 184);
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.72)';
+  ctx.strokeText(label, c.width / 2, 65);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(label, c.width / 2, 65);
+
   const tex = new THREE.CanvasTexture(c);
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
-  sp.scale.set(1.75, 0.46, 1);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: tex,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+  }));
+  sp.renderOrder = 99;
+  sp.scale.set(2.55, 0.64, 1);
   return sp;
 }
 
@@ -326,7 +345,7 @@ function createExactAvatar(appearance = {}, equipped = {}, tagText = '', tagColo
 
   if (tagText) {
     const tag = makeLabelSprite(tagText, tagColor);
-    tag.position.set(0, 2.0, -0.78);
+    tag.position.set(0, 2.4, -0.88);
     root.add(tag);
   }
   const bodyMats = [];
@@ -442,6 +461,7 @@ export function createBombermanGame3D(container, callbacks = {}) {
 
   let running = false;
   let rafId = null;
+  let bombClockTimer = null;
   let lastTime = 0;
   let elapsed = 0;
   let shakeTimer = 0;
@@ -918,7 +938,7 @@ export function createBombermanGame3D(container, callbacks = {}) {
     return false;
   }
 
-  function dropBomb(actorId, forcedCol = null, forcedRow = null, forcedId = null, fromNetwork = false) {
+  function dropBomb(actorId, forcedCol = null, forcedRow = null, forcedId = null, fromNetwork = false, forcedExplodeAt = null) {
     const actor = actors.find((a) => a.id === actorId);
     if (!actor || !actor.alive) return false;
     if (!fromNetwork && actor.activeBombs >= actor.maxBombs) return false;
@@ -960,6 +980,7 @@ export function createBombermanGame3D(container, callbacks = {}) {
     });
 
     const bombId = forcedId || `${actor.id}-b-${nextBombSeq++}`;
+    const explodeAt = Number(forcedExplodeAt) > 0 ? Number(forcedExplodeAt) : (Date.now() + Math.round(FUSE_SEC * 1000));
     actor.activeBombs += 1;
     bombs.push({
       id: bombId,
@@ -967,7 +988,8 @@ export function createBombermanGame3D(container, callbacks = {}) {
       row,
       ownerId: actor.id,
       range: actor.range,
-      fuse: FUSE_SEC,
+      fuse: Math.max(0, (explodeAt - Date.now()) / 1000),
+      explodeAt,
       mesh: bg,
       sphere,
       spark,
@@ -975,7 +997,7 @@ export function createBombermanGame3D(container, callbacks = {}) {
     });
 
     if (actor.isLocal && !fromNetwork && callbacks.onBomb) {
-      callbacks.onBomb({ id: bombId, col, row, range: actor.range });
+      callbacks.onBomb({ id: bombId, col, row, range: actor.range, explodeAt });
     }
     return true;
   }
@@ -999,7 +1021,7 @@ export function createBombermanGame3D(container, callbacks = {}) {
     beam.position.y = 1.28;
     fg.add(beam);
     arenaGroup.add(fg);
-    flames.push({ col, row, timer: FLAME_SEC, mesh: fg, ownerId, range, step });
+    flames.push({ col, row, timer: FLAME_SEC, endAt: Date.now() + Math.round(FLAME_SEC * 1000), mesh: fg, ownerId, range, step });
   }
 
   function detonateBomb(bomb) {
@@ -1027,10 +1049,14 @@ export function createBombermanGame3D(container, callbacks = {}) {
         if (nc < 0 || nc >= GRID_W || nr < 0 || nr >= GRID_H) break;
         if (grid[nr][nc] === WALL) break;
 
-        // Kjedereaksjon — litt raskere smell mellom bombene!
+        // Kjedereaksjon — litt raskere smell mellom bombene! (synkronisert med absolutt klokketid!)
         const hitBomb = getBombAt(nc, nr);
         if (hitBomb) {
-          hitBomb.fuse = Math.min(hitBomb.fuse, 0.18);
+          const chainAt = Date.now() + 180;
+          if (chainAt < hitBomb.explodeAt) {
+            hitBomb.explodeAt = chainAt;
+            hitBomb.fuse = Math.min(hitBomb.fuse, 0.18);
+          }
         }
 
         if (grid[nr][nc] === CRATE) {
@@ -1502,21 +1528,22 @@ export function createBombermanGame3D(container, callbacks = {}) {
       }
     }
 
-    // Oppdater bomber & eksplosjoner
+    // Oppdater bomber & eksplosjoner via absolutt klokketid (eksploderer også hvis fanen er i bakgrunnen!)
+    const wallNow = Date.now();
     for (let i = bombs.length - 1; i >= 0; i -= 1) {
       const b = bombs[i];
-      b.fuse -= dt;
-      const urgency = 1 + (FUSE_SEC - b.fuse) * 3.5;
+      b.fuse = (b.explodeAt - wallNow) / 1000;
+      const urgency = 1 + Math.max(0, FUSE_SEC - b.fuse) * 3.5;
       const pulse = 1 + Math.sin(elapsed * 8 * urgency) * 0.1;
       b.sphere.scale.setScalar(pulse);
       b.spark.scale.setScalar(0.85 + Math.sin(elapsed * 26) * 0.25);
       if (b.fuse <= 0) detonateBomb(b);
     }
 
-    // Oppdater flammer & sjekk kills med 0,3 sek toleranse (mer tilgivende jo lengre strålene er!)
+    // Oppdater flammer & sjekk kills via absolutt klokketid
     for (let i = flames.length - 1; i >= 0; i -= 1) {
       const f = flames[i];
-      f.timer -= dt;
+      f.timer = (f.endAt - wallNow) / 1000;
       if (f.timer <= 0) {
         arenaGroup.remove(f.mesh);
         flames.splice(i, 1);
@@ -1626,6 +1653,22 @@ export function createBombermanGame3D(container, callbacks = {}) {
     renderer.render(scene, camera);
   }
 
+  function checkBackgroundTimers() {
+    if (!running) return;
+    const wallNow = Date.now();
+    for (let i = bombs.length - 1; i >= 0; i -= 1) {
+      if (wallNow >= bombs[i].explodeAt) {
+        detonateBomb(bombs[i]);
+      }
+    }
+    for (let i = flames.length - 1; i >= 0; i -= 1) {
+      if (wallNow >= flames[i].endAt) {
+        arenaGroup.remove(flames[i].mesh);
+        flames.splice(i, 1);
+      }
+    }
+  }
+
   function start({ seed = Date.now(), slotConfigs = [] } = {}) {
     totalBricksClearedAllRounds = 0;
     buildArena(seed, slotConfigs, 1, null);
@@ -1634,6 +1677,10 @@ export function createBombermanGame3D(container, callbacks = {}) {
       resize();
       lastTime = performance.now();
       rafId = requestAnimationFrame(loop);
+    }
+    if (!bombClockTimer) {
+      // Kjører selv om fanen er minimert / i bakgrunnen så bomber alltid går av til riktig tid!
+      bombClockTimer = setInterval(checkBackgroundTimers, 180);
     }
   }
 
@@ -1647,6 +1694,10 @@ export function createBombermanGame3D(container, callbacks = {}) {
     if (rafId) {
       cancelAnimationFrame(rafId);
       rafId = null;
+    }
+    if (bombClockTimer) {
+      clearInterval(bombClockTimer);
+      bombClockTimer = null;
     }
     clearArena();
   }
@@ -1665,7 +1716,7 @@ export function createBombermanGame3D(container, callbacks = {}) {
       spaceHeld = next;
     },
     dropLocalBomb: () => (localActor && !waitingRespawn ? dropBomb(localActor.id) : false),
-    dropRemoteBomb: (ownerId, col, row, bombId) => dropBomb(ownerId, col, row, bombId, true),
+    dropRemoteBomb: (ownerId, col, row, bombId, explodeAt = null) => dropBomb(ownerId, col, row, bombId, true, explodeAt),
     respawnLocal,
     respawnRemote,
     isWaitingRespawn: () => waitingRespawn,
