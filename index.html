@@ -102,7 +102,7 @@
         ]
       }
     </script>
-    <link rel="stylesheet" href="./src/styles.css?v=64" />
+    <link rel="stylesheet" href="./src/styles.css?v=65" />
   </head>
   <body>
     <div class="game-shell">
@@ -670,6 +670,90 @@
         </div>
       </div>
 
+      <!-- Escape Room: velg temarom, solo/co-op og adaptiv vanskelighetsgrad! -->
+      <div id="escape-setup-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="escape-setup-title" hidden>
+        <div class="market-dialog menu-dialog escape-setup-dialog">
+          <div class="market-header">
+            <div>
+              <h2 id="escape-setup-title">🔐 Escape Room</h2>
+              <p id="escape-skill-subtitle" class="market-subtitle">Nye gåter hver eneste gang – adaptiv vanskelighetsgrad!</p>
+            </div>
+            <button id="escape-setup-close-btn" type="button" class="close-btn">Lukk</button>
+          </div>
+
+          <div class="casino-tabs cannon-mode-tabs" role="tablist" aria-label="Velg spillmodus">
+            <button id="escape-mode-solo-btn" type="button" class="choice-btn is-active">👤 Spill alene</button>
+            <button id="escape-mode-coop-btn" type="button" class="choice-btn">👥 Co-op med venner</button>
+          </div>
+
+          <div id="escape-coop-picker" class="cannon-opponent-picker" hidden>
+            <div class="cannon-picker-label">Velg hvem du vil invitere (dere løser samme rom live!):</div>
+            <div id="escape-coop-list" class="cannon-opponent-list"></div>
+          </div>
+
+          <div id="escape-room-cards" class="escape-room-cards"></div>
+
+          <div class="escape-diff-row">
+            <span class="escape-diff-label">Vanskelighetsgrad:</span>
+            <div id="escape-diff-btns" class="escape-diff-btns" role="group" aria-label="Vanskelighetsgrad">
+              <button type="button" class="choice-btn is-active" data-tier="auto">🤖 Adaptiv</button>
+              <button type="button" class="choice-btn" data-tier="1">🌱 Lett</button>
+              <button type="button" class="choice-btn" data-tier="2">⭐ Normal</button>
+              <button type="button" class="choice-btn" data-tier="3">🔥 Utfordrende</button>
+              <button type="button" class="choice-btn" data-tier="4">💎 Ekspert</button>
+            </div>
+          </div>
+
+          <p id="escape-setup-note" class="cannon-bot-limit-note"></p>
+
+          <div class="menu-actions pet-modal-actions">
+            <button id="escape-start-btn" type="button">🔐 Start Escape Room!</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Escape Room co-op invitasjon -->
+      <div id="escape-invite-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="escape-invite-title" hidden>
+        <div class="market-dialog menu-dialog loot-summary-dialog">
+          <div class="pet-hero-icon" aria-hidden="true">🔐</div>
+          <h2 id="escape-invite-title">Co-op Escape Room!</h2>
+          <p id="escape-invite-text" class="pet-modal-text"></p>
+          <div class="menu-actions pet-modal-actions">
+            <button id="escape-invite-decline-btn" type="button" class="close-btn">Avslå</button>
+            <button id="escape-invite-accept-btn" type="button">✅ Bli med!</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Aktivt Escape Room -->
+      <div id="escape-overlay" class="escape-overlay" hidden>
+        <div id="escape-chamber" class="escape-chamber is-pharaoh">
+          <div class="escape-hud">
+            <div class="escape-hud-left">
+              <strong id="escape-room-name">🏛️ Faraos Kammer</strong>
+              <span id="escape-tier-badge" class="escape-tier-badge">🌱 Lett</span>
+              <span id="escape-coop-badge" class="escape-coop-badge" hidden>👥 Co-op</span>
+            </div>
+            <div class="escape-hud-right">
+              <span id="escape-stage-pill" class="escape-stat-pill">Lås 1/3</span>
+              <span id="escape-timer-pill" class="escape-stat-pill is-timer">⏱️ 180s</span>
+              <button id="escape-hint-btn" type="button" class="secondary-btn">💡 Hint</button>
+              <button id="escape-exit-btn" type="button" class="close-btn">Avslutt</button>
+            </div>
+          </div>
+
+          <div id="escape-progress-bar" class="escape-progress-dots" aria-label="Fremgang"></div>
+
+          <div class="escape-stage-card">
+            <h3 id="escape-stage-title">Tallkode-låsen</h3>
+            <p id="escape-stage-prompt" class="escape-stage-prompt"></p>
+            <div id="escape-stage-body" class="escape-stage-body"></div>
+            <p id="escape-hint-box" class="escape-hint-box" hidden></p>
+            <p id="escape-feedback" class="escape-feedback" role="status"></p>
+          </div>
+        </div>
+      </div>
+
       <!-- Spillhallen (med 4 minispill: Huskepar, Reaksjon, Stjerner & Kanon!) -->
       <div id="arcade-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="arcade-title" hidden>
         <div class="market-dialog arcade-dialog">
@@ -1175,6 +1259,6 @@
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=64"></script>
+    <script type="module" src="./src/main.js?v=65"></script>
   </body>
 </html>

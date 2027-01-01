@@ -6,6 +6,7 @@ import {
   ARCADE_SPOT,
   CANNON_PORTAL,
   CASINO_SPOT,
+  ESCAPE_PORTAL,
   FERRY_ISLAND,
   FERRY_MAINLAND,
   FISHING_SPOT,
@@ -23,7 +24,7 @@ import {
   VILLAGE_HOUSES,
   ZONES,
   isZoneUnlocked,
-} from './worldConfig.js?v=57';
+} from './worldConfig.js?v=65';
 
 const MAP_MIN_X = -27;
 const MAP_MAX_X = 112;
@@ -305,6 +306,26 @@ export function createMinimap(canvas) {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('🏎️', gx, gy + 0.5);
+    }
+
+    // Fysisk portal til Escape Room (lilla sirkel med 🔐)
+    {
+      const unlockedE = isZoneUnlocked(ESCAPE_PORTAL.zoneId, snapshot.cabinLevel);
+      const ex = toX(ESCAPE_PORTAL.x);
+      const ey = toY(ESCAPE_PORTAL.z);
+      ctx.fillStyle = unlockedE ? ESCAPE_PORTAL.mapColor : '#7a8380';
+      ctx.strokeStyle = '#ddd6fe';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(ex, ey, 7.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 9.5px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🔐', ex, ey + 0.5);
     }
 
     // Hus, rådhus (R), parkdam, fontene og Byttemarked (M) i Landsbyen

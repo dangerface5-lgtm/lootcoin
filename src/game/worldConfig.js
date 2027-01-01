@@ -217,6 +217,26 @@ export function isNearGokartPortal(x, z, cabinLevel = 1) {
   return Math.hypot(x - GOKART_PORTAL.x, z - GOKART_PORTAL.z) <= GOKART_PORTAL.radius;
 }
 
+// Fysisk portal til adaptive Escape Rooms (1 eller flere spillere co-op!) i åpent gatekryss vest i Sentrum
+export const ESCAPE_PORTAL = {
+  id: 'portal-escape',
+  kind: 'escape',
+  zoneId: 'village',
+  name: 'Escape Room-portalen',
+  shortName: 'Escape Room',
+  icon: '🔐',
+  x: 14.5,
+  z: 7.4,
+  radius: 2.9,
+  color: 0x8b5cf6,
+  mapColor: '#7c3aed',
+};
+
+export function isNearEscapePortal(x, z, cabinLevel = 1) {
+  if (!isZoneUnlocked(ESCAPE_PORTAL.zoneId, cabinLevel)) return false;
+  return Math.hypot(x - ESCAPE_PORTAL.x, z - ESCAPE_PORTAL.z) <= ESCAPE_PORTAL.radius;
+}
+
 export function getPortalByDistrict(districtId) {
   return LOOT_PORTALS.find((p) => p.districtId === districtId) || LOOT_PORTALS[0];
 }

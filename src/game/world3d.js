@@ -16,6 +16,7 @@ import {
   ARCADE_SPOT,
   CANNON_PORTAL,
   CASINO_SPOT,
+  ESCAPE_PORTAL,
   FERRY_ISLAND,
   FERRY_MAINLAND,
   FISHING_SPOT,
@@ -43,6 +44,7 @@ import {
   isNearArcade,
   isNearCannonPortal,
   isNearCasino,
+  isNearEscapePortal,
   isNearFishing,
   isNearGearShop,
   isNearGokartPortal,
@@ -52,7 +54,7 @@ import {
   isNearSlidePortal,
   isNearTownHall,
   isZoneUnlocked,
-} from './worldConfig.js?v=57';
+} from './worldConfig.js?v=65';
 
 const PLAYER_SPEED = 7.2;
 const COLLECT_DISTANCE = 2.2;
@@ -2603,7 +2605,7 @@ export function createWorld3D(container) {
 
   // Fysiske 3D loot-portaler + vannsklie-portalen + kanon-portalen!
   const lootPortals = [];
-  for (const pDef of [...LOOT_PORTALS, SLIDE_PORTAL, CANNON_PORTAL, GOKART_PORTAL]) {
+  for (const pDef of [...LOOT_PORTALS, SLIDE_PORTAL, CANNON_PORTAL, GOKART_PORTAL, ESCAPE_PORTAL]) {
     if (isHiddenBehindBuilding(pDef.x, pDef.z)) {
       console.warn(`Portal "${pDef.name}" står gjemt bak et hus (${pDef.x}, ${pDef.z})`);
     }
@@ -4219,6 +4221,7 @@ export function createWorld3D(container) {
           if (portal.def.kind === 'slide') return { slidePortal: portal.def };
           if (portal.def.kind === 'cannon') return { cannonPortal: portal.def };
           if (portal.def.kind === 'gokart') return { gokartPortal: portal.def };
+          if (portal.def.kind === 'escape') return { escapePortal: portal.def };
           return { portal: portal.def };
         }
       }
@@ -4265,6 +4268,7 @@ export function createWorld3D(container) {
       nearSlidePortal: !activeRealm && !onIsland && !ferryTrip ? isNearSlidePortal(x, z, currentCabinLevel) : false,
       nearCannonPortal: !activeRealm && !onIsland && !ferryTrip ? isNearCannonPortal(x, z, currentCabinLevel) : false,
       nearGokartPortal: !activeRealm && !onIsland && !ferryTrip ? isNearGokartPortal(x, z, currentCabinLevel) : false,
+      nearEscapePortal: !activeRealm && !onIsland && !ferryTrip ? isNearEscapePortal(x, z, currentCabinLevel) : false,
       nearNpc: !activeRealm && isZoneUnlocked('village', currentCabinLevel) ? findNearestNpc(x, z) : null,
       realm: activeRealm,
       cabinLevel: currentCabinLevel,

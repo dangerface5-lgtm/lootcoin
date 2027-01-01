@@ -4,6 +4,15 @@
 import { createMemoryDeck, getMemoryReward, getReactionReward, getStarCatchReward } from './game/arcade.js?v=23';
 import { createCannonGame, getBotMaxBet, getNextBotBetTier } from './game/cannon.js?v=45';
 import { createGokartGame } from './game/gokart.js?v=64';
+import {
+  ESCAPE_ROOMS,
+  computeAdaptiveTier,
+  generateEscapeRun,
+  getRoomById,
+  getTierMeta,
+  loadEscapeSkill,
+  updateEscapeSkillAfterRun,
+} from './game/escape.js?v=65';
 import { CASINO_BETS, SLOT_SYMBOLS, flipCasinoCoin, spinSlotMachine } from './game/casino.js';
 import { createFishingController } from './game/fishing.js?v=20';
 import { DECOR_ITEMS, DEFAULT_DECOR, DEFAULT_DECOR_POSITIONS, LT_PRESTIGE_PREVIEW } from './game/decorConfig.js?v=47';
@@ -45,7 +54,7 @@ import {
   getEquippedSpeedMultiplier,
   getPetBonus,
 } from './game/shopConfig.js?v=53';
-import { createMinimap } from './game/minimap.js?v=57';
+import { createMinimap } from './game/minimap.js?v=65';
 import { getHolidayInfo } from './game/seasons.js?v=63';
 import { createSlide3D } from './game/slide3d.js?v=23';
 import {
@@ -55,8 +64,8 @@ import {
   getUpgradeButtonLabel,
   getUpgradeCost,
 } from './game/state.js?v=23';
-import { createWorld3D } from './game/world3d.js?v=57';
-import { CANNON_PORTAL, GATES, GOKART_PORTAL, ISLAND_UNLOCK, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, TOWN_HALL_SPOT, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=57';
+import { createWorld3D } from './game/world3d.js?v=65';
+import { CANNON_PORTAL, ESCAPE_PORTAL, GATES, GOKART_PORTAL, ISLAND_UNLOCK, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, TOWN_HALL_SPOT, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=65';
 import {
   MIN_PROPOSAL_LEVEL,
   applyIncomingProposal,
@@ -79,6 +88,7 @@ import {
   SERVER_REGIONS,
   broadcastCannonEvent,
   broadcastChatMessage,
+  broadcastEscapeEvent,
   broadcastFriendEvent,
   broadcastKartEvent,
   broadcastPlotInvite,
@@ -86,7 +96,7 @@ import {
   connectMultiplayer,
   getMultiplayerInfo,
   updateLocalPresence,
-} from './services/multiplayer.js?v=57';
+} from './services/multiplayer.js?v=65';
 import {
   getLanguagePreference,
   setLanguagePreference,
@@ -513,6 +523,7 @@ let nearPortal = null;
 let nearSlidePortal = false;
 let nearCannonPortal = false;
 let nearGokartPortal = false;
+let nearEscapePortal = false;
 let nearNpc = null;
 let marketOpen = false;
 let gearShopOpen = false;
@@ -5175,6 +5186,15 @@ function renderPlayersList() {
         challengePlayerToKart(p.playerId, safeDisplayName);
       });
       actions.appendChild(kartBtn);
+
+      const escBtn = document.createElement('button');
+      escBtn.type = 'button';
+      escBtn.className = 'secondary-btn';
+      escBtn.textContent = '🔐 Escape';
+      escBtn.addEventListener('click', () => {
+        openEscapeSetupModal({ mode: 'coop', oppId: p.playerId, oppName: safeDisplayName });
+      });
+      actions.appendChild(escBtn);
       row.appendChild(actions);
     }
 
@@ -5690,6 +5710,9 @@ async function startMultiplayerConnection() {
     },
     onKartEvent: (ev) => {
       handleKartNetworkEvent(ev);
+    },
+    onEscapeEvent: (ev) => {
+      handleEscapeNetworkEvent(ev);
     },
     onProposalEvent: (proposal) => {
       applyIncomingProposal(proposal);
@@ -6541,6 +6564,8 @@ function updateHudLoop() {
   const nextCannonPortal = Boolean(snapshot.nearCannonPortal);
   const prevGokartPortal = nearGokartPortal;
   const nextGokartPortal = Boolean(snapshot.nearGokartPortal);
+  const prevEscapePortal = nearEscapePortal;
+  const nextEscapePortal = Boolean(snapshot.nearEscapePortal);
   const prevNpcId = nearNpc ? nearNpc.id : null;
   const nextNpcId = snapshot.nearNpc ? snapshot.nearNpc.id : null;
   isOnProperty = snapshot.isOnProperty;
@@ -6558,6 +6583,7 @@ function updateHudLoop() {
   nearSlidePortal = nextSlidePortal;
   nearCannonPortal = nextCannonPortal;
   nearGokartPortal = nextGokartPortal;
+  nearEscapePortal = nextEscapePortal;
   nearNpc = snapshot.nearNpc;
 
   if (!nearFishing && fishing.getState() !== 'idle') {
@@ -6615,6 +6641,8 @@ function updateHudLoop() {
     zoneNameEl.textContent = '💣 Kanon 3D';
   } else if (activeRealm === 'gokart') {
     zoneNameEl.textContent = '🏎️ Gokart 3D';
+  } else if (activeRealm === 'escape') {
+    zoneNameEl.textContent = '🔐 Escape Room';
   } else if (activeRealm) {
     zoneNameEl.textContent = t('slideName');
   } else {
@@ -6634,6 +6662,8 @@ function updateHudLoop() {
                   ? CANNON_PORTAL.name
                   : snapshot.nearGokartPortal
                     ? GOKART_PORTAL.name
+                    : snapshot.nearEscapePortal
+                      ? ESCAPE_PORTAL.name
                   : snapshot.nearMarket
                   ? t('marketName')
                   : snapshot.nearGearShop
@@ -6672,6 +6702,8 @@ function updateHudLoop() {
       setStatus('💣 Kanon-portalen! Trykk Enter eller Space for å starte Kanon 3D-duell!');
     } else if (nextGokartPortal && !prevGokartPortal && !confirmSlideOpen && !roundActive) {
       setStatus('🏎️ Gokart-portalen! Trykk Enter eller Space for å kjøre Gokart 3D!');
+    } else if (nextEscapePortal && !prevEscapePortal && !confirmSlideOpen && !roundActive) {
+      setStatus('🔐 Escape Room-portalen! Trykk Enter eller Space for å løse adaptive gåter!');
     } else if (marketChanged && nearMarket && !marketOpen && !roundActive) {
       setStatus(t('msgMarketNear'));
     } else if (gearChanged && nearGearShop && !gearShopOpen && !roundActive) {
@@ -6692,7 +6724,7 @@ function updateHudLoop() {
     }
   }
 
-  if (propertyChanged || prevPortalId !== nextPortalId || prevSlidePortal !== nextSlidePortal || prevCannonPortal !== nextCannonPortal || prevGokartPortal !== nextGokartPortal) {
+  if (propertyChanged || prevPortalId !== nextPortalId || prevSlidePortal !== nextSlidePortal || prevCannonPortal !== nextCannonPortal || prevGokartPortal !== nextGokartPortal || prevEscapePortal !== nextEscapePortal) {
     render();
   }
 
@@ -6726,7 +6758,7 @@ function updateHudLoop() {
     } else if (nearMainlandFerry || nearIslandFerry) {
       label = 'Ferje';
       ready = true;
-    } else if (nearPortal || nearSlidePortal || nearCannonPortal || nearGokartPortal) {
+    } else if (nearPortal || nearSlidePortal || nearCannonPortal || nearGokartPortal || nearEscapePortal) {
       label = 'Gå inn';
       ready = true;
     } else if (nearMarket || nearGearShop || nearCasino || nearArcade || nearTownHall) {
@@ -6793,6 +6825,8 @@ function getActiveModalEl() {
   if (cannonInviteOpen) return cannonInviteModalEl;
   if (kartBetOpen) return kartBetModalEl;
   if (kartInviteOpen) return kartInviteModalEl;
+  if (escapeSetupOpen) return escapeSetupModalEl;
+  if (escapeInviteOpen) return escapeInviteModalEl;
   if (authOpen) return authModalEl;
   if (arcadeOpen) return arcadeModalEl;
   if (slideSummaryOpen) return slideSummaryModalEl;
@@ -6917,6 +6951,11 @@ function tryInteractNearby() {
     return true;
   }
 
+  if (!roundActive && nearEscapePortal) {
+    openEscapeSetupModal({ mode: 'solo' });
+    return true;
+  }
+
   // Sjekk om du står på bryggen i Byparken for å fiske
   if (!roundActive && nearFishing) {
     audio.unlock();
@@ -6997,6 +7036,20 @@ window.addEventListener('keydown', (event) => {
   if (event.code === 'Escape' && kartBetOpen) {
     event.preventDefault();
     closeKartBetModal();
+    return;
+  }
+
+  if (event.code === 'Escape' && escapeSetupOpen) {
+    event.preventDefault();
+    closeEscapeSetupModal();
+    return;
+  }
+
+  if (event.code === 'Escape' && escapeInviteOpen) {
+    event.preventDefault();
+    escapeInviteOpen = false;
+    pendingEscapeInvite = null;
+    if (escapeInviteModalEl) escapeInviteModalEl.hidden = true;
     return;
   }
 
@@ -7636,6 +7689,15 @@ worldContainer.addEventListener('pointerdown', (event) => {
       openKartBetModal({ mode: 'bot' });
     } else {
       setStatus('Gå bort til 🏎️ Gokart-portalen (merket med 🏎️ på kartet) for å kjøre Gokart 3D!');
+    }
+    return;
+  }
+
+  if (result.escapePortal) {
+    if (nearEscapePortal) {
+      openEscapeSetupModal({ mode: 'solo' });
+    } else {
+      setStatus('Gå bort til 🔐 Escape Room-portalen (merket med 🔐 på kartet) for å spille!');
     }
     return;
   }
@@ -9162,6 +9224,19 @@ function getPlaceInfoForSnapshot(snapshot) {
     };
   }
 
+  if (snapshot.nearEscapePortal) {
+    return {
+      key: 'portal:escape',
+      kind: 'portal',
+      icon: '🔐',
+      title: ESCAPE_PORTAL.name,
+      tag: 'Portal',
+      text: 'Nye adaptive gåter hver gang! Spill alene eller co-op med venner!',
+      actionLabel: 'Åpne',
+      onAction: () => openEscapeSetupModal({ mode: 'solo' }),
+    };
+  }
+
   if (snapshot.nearMainlandFerry) {
     const unlocked = hasIslandPass();
     return {
@@ -9967,6 +10042,764 @@ function bindKartHoldBtn(btn, keyCode) {
 }
 bindKartHoldBtn(kartLeftBtn, 'ArrowLeft');
 bindKartHoldBtn(kartRightBtn, 'ArrowRight');
+
+// --- Escape Room (uendelig gjenspillbare, adaptive gåter for 1 eller flere spillere!) ---
+const escapeSetupModalEl = document.getElementById('escape-setup-modal');
+const escapeSetupCloseBtn = document.getElementById('escape-setup-close-btn');
+const escapeSkillSubtitleEl = document.getElementById('escape-skill-subtitle');
+const escapeModeSoloBtn = document.getElementById('escape-mode-solo-btn');
+const escapeModeCoopBtn = document.getElementById('escape-mode-coop-btn');
+const escapeCoopPickerEl = document.getElementById('escape-coop-picker');
+const escapeCoopListEl = document.getElementById('escape-coop-list');
+const escapeRoomCardsEl = document.getElementById('escape-room-cards');
+const escapeDiffBtns = Array.from(document.querySelectorAll('#escape-diff-btns button'));
+const escapeSetupNoteEl = document.getElementById('escape-setup-note');
+const escapeStartBtn = document.getElementById('escape-start-btn');
+
+const escapeInviteModalEl = document.getElementById('escape-invite-modal');
+const escapeInviteTitleEl = document.getElementById('escape-invite-title');
+const escapeInviteTextEl = document.getElementById('escape-invite-text');
+const escapeInviteDeclineBtn = document.getElementById('escape-invite-decline-btn');
+const escapeInviteAcceptBtn = document.getElementById('escape-invite-accept-btn');
+
+const escapeOverlayEl = document.getElementById('escape-overlay');
+const escapeChamberEl = document.getElementById('escape-chamber');
+const escapeRoomNameEl = document.getElementById('escape-room-name');
+const escapeTierBadgeEl = document.getElementById('escape-tier-badge');
+const escapeCoopBadgeEl = document.getElementById('escape-coop-badge');
+const escapeStagePillEl = document.getElementById('escape-stage-pill');
+const escapeTimerPillEl = document.getElementById('escape-timer-pill');
+const escapeHintBtn = document.getElementById('escape-hint-btn');
+const escapeExitBtn = document.getElementById('escape-exit-btn');
+const escapeProgressBarEl = document.getElementById('escape-progress-bar');
+const escapeStageTitleEl = document.getElementById('escape-stage-title');
+const escapeStagePromptEl = document.getElementById('escape-stage-prompt');
+const escapeStageBodyEl = document.getElementById('escape-stage-body');
+const escapeHintBoxEl = document.getElementById('escape-hint-box');
+const escapeFeedbackEl = document.getElementById('escape-feedback');
+
+let escapeSetupOpen = false;
+let escapeInviteOpen = false;
+let pendingEscapeInvite = null;
+let escapeSetupState = { mode: 'solo', roomId: 'pharaoh', tierChoice: 'auto', oppId: null, oppName: '' };
+let activeEscapeRun = null;
+let escapeStageIdx = 0;
+let escapeTimeLeft = 0;
+let escapeTimerId = null;
+let escapeMistakes = 0;
+let escapeHintsUsed = 0;
+let escapeCoopPartnerId = null;
+let escapeCoopPartnerName = '';
+let escapeRunId = null;
+
+function setEscapeFeedback(msg, kind = '') {
+  if (!escapeFeedbackEl) return;
+  escapeFeedbackEl.textContent = msg || '';
+  escapeFeedbackEl.className = `escape-feedback${kind ? ` is-${kind}` : ''}`;
+}
+
+function renderEscapeSetupUI() {
+  const skill = loadEscapeSkill();
+  const adaptiveTier = computeAdaptiveTier(escapeSetupState.roomId, skill);
+  const effectiveTier = escapeSetupState.tierChoice === 'auto' ? adaptiveTier : Number(escapeSetupState.tierChoice);
+  const effMeta = getTierMeta(effectiveTier);
+  const room = getRoomById(escapeSetupState.roomId);
+
+  if (escapeSkillSubtitleEl) {
+    escapeSkillSubtitleEl.textContent = `Ferdighet: ${skill.rating}/100 · Løst: ${skill.roomsCleared} rom · Seiersrekke: ${skill.streak} 🔥`;
+  }
+  if (escapeModeSoloBtn) escapeModeSoloBtn.classList.toggle('is-active', escapeSetupState.mode === 'solo');
+  if (escapeModeCoopBtn) escapeModeCoopBtn.classList.toggle('is-active', escapeSetupState.mode === 'coop');
+  if (escapeCoopPickerEl) escapeCoopPickerEl.hidden = escapeSetupState.mode !== 'coop';
+
+  if (escapeCoopListEl && escapeSetupState.mode === 'coop') {
+    escapeCoopListEl.innerHTML = '';
+    const players = Array.isArray(remotePlayersList) ? remotePlayersList : [];
+    if (players.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'cannon-picker-empty';
+      empty.textContent = 'Ingen andre online akkurat nå – spill alene eller vent på en venn!';
+      escapeCoopListEl.appendChild(empty);
+    } else {
+      for (const p of players) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'choice-btn';
+        const nm = sanitizeDisplayName(p.displayName, 'Spiller');
+        b.classList.toggle('is-active', escapeSetupState.oppId === p.playerId);
+        b.textContent = `🟢 ${nm}`;
+        b.addEventListener('click', () => {
+          escapeSetupState.oppId = p.playerId;
+          escapeSetupState.oppName = nm;
+          renderEscapeSetupUI();
+        });
+        escapeCoopListEl.appendChild(b);
+      }
+    }
+  }
+
+  if (escapeRoomCardsEl) {
+    escapeRoomCardsEl.innerHTML = '';
+    for (const r of ESCAPE_ROOMS) {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = `escape-room-card${r.id === escapeSetupState.roomId ? ' is-selected' : ''}`;
+      const best = skill.bestTimes[r.id];
+      const rTier = getTierMeta(computeAdaptiveTier(r.id, skill));
+      card.innerHTML =
+        `<span class="room-icon">${r.icon}</span>` +
+        `<span class="room-name">${r.name}</span>` +
+        `<span class="room-desc">${r.description}</span>` +
+        `<span class="room-meta">Adaptiv: ${rTier.icon} ${rTier.label}${best ? ` · Beste: ${best}s` : ''}</span>`;
+      card.addEventListener('click', () => {
+        escapeSetupState.roomId = r.id;
+        audio.playSfx('click');
+        renderEscapeSetupUI();
+      });
+      escapeRoomCardsEl.appendChild(card);
+    }
+  }
+
+  escapeDiffBtns.forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.tier === String(escapeSetupState.tierChoice));
+  });
+
+  const rewardCoins = Math.round(room.baseCoins * effMeta.rewardMult);
+  const rewardXp = Math.round(room.baseXp * effMeta.rewardMult);
+  if (escapeSetupNoteEl) {
+    escapeSetupNoteEl.hidden = false;
+    escapeSetupNoteEl.textContent =
+      `${effMeta.icon} ${effMeta.label}: ${effMeta.stages} nye gåter · ${effMeta.timeSec} sek · Belønning: +${rewardCoins} 🪙 & +${rewardXp} XP!`;
+  }
+  if (escapeStartBtn) {
+    const missingPartner = escapeSetupState.mode === 'coop' && !escapeSetupState.oppId;
+    escapeStartBtn.disabled = missingPartner;
+    escapeStartBtn.textContent =
+      escapeSetupState.mode === 'coop'
+        ? `📨 Inviter til ${room.icon} ${room.name}!`
+        : `🔐 Start ${room.icon} ${room.name}!`;
+  }
+}
+
+function openEscapeSetupModal({ mode = 'solo', oppId = null, oppName = '' } = {}) {
+  if (playersModalOpen) closePlayersModal();
+  if (friendsModalOpen) closeFriendsModal();
+  if (menuOpen) closeMenuModal();
+  if (chatOpen) closeChat();
+  fishing.cancel();
+
+  escapeSetupState = {
+    mode,
+    roomId: escapeSetupState.roomId || 'pharaoh',
+    tierChoice: 'auto',
+    oppId: mode === 'coop' ? oppId : null,
+    oppName: mode === 'coop' ? oppName : '',
+  };
+  renderEscapeSetupUI();
+  escapeSetupOpen = true;
+  if (escapeSetupModalEl) {
+    escapeSetupModalEl.hidden = false;
+    focusFirstInModal(escapeSetupModalEl, escapeStartBtn);
+  }
+  audio.playSfx('click');
+}
+
+function closeEscapeSetupModal() {
+  escapeSetupOpen = false;
+  if (escapeSetupModalEl) escapeSetupModalEl.hidden = true;
+}
+
+function stopEscapeTimer() {
+  if (escapeTimerId) {
+    clearInterval(escapeTimerId);
+    escapeTimerId = null;
+  }
+}
+
+function renderEscapeProgress() {
+  if (!activeEscapeRun || !escapeProgressBarEl) return;
+  escapeProgressBarEl.innerHTML = '';
+  for (let i = 0; i < activeEscapeRun.stages.length; i += 1) {
+    const dot = document.createElement('div');
+    dot.className = 'escape-dot';
+    if (i < escapeStageIdx) dot.classList.add('is-done');
+    else if (i === escapeStageIdx) dot.classList.add('is-current');
+    escapeProgressBarEl.appendChild(dot);
+  }
+  if (escapeStagePillEl) {
+    escapeStagePillEl.textContent = `Lås ${Math.min(escapeStageIdx + 1, activeEscapeRun.stages.length)}/${activeEscapeRun.stages.length}`;
+  }
+}
+
+function advanceEscapeStage(broadcast = true) {
+  if (!activeEscapeRun) return;
+  audio.playSfx('coin');
+  setEscapeFeedback('🔓 Lås åpnet! Bra jobba!', 'ok');
+  escapeStageIdx += 1;
+  if (broadcast && escapeCoopPartnerId) {
+    broadcastEscapeEvent({
+      kind: 'stage',
+      targetPlayerId: escapeCoopPartnerId,
+      runId: escapeRunId,
+      stageIdx: escapeStageIdx,
+    });
+  }
+  if (escapeStageIdx >= activeEscapeRun.stages.length) {
+    finishEscapeRun(true);
+    return;
+  }
+  setTimeout(() => {
+    if (activeEscapeRun) renderCurrentEscapeStage();
+  }, 420);
+}
+
+async function finishEscapeRun(won) {
+  if (!activeEscapeRun) return;
+  const run = activeEscapeRun;
+  const timeUsed = Math.max(1, run.timeLimitSec - escapeTimeLeft);
+  stopEscapeTimer();
+  activeEscapeRun = null;
+  escapeCoopPartnerId = null;
+  escapeRunId = null;
+  if (escapeOverlayEl) escapeOverlayEl.hidden = true;
+  if (activeRealm === 'escape') activeRealm = null;
+  roundActive = false;
+  lastZoneText = '';
+
+  const res = updateEscapeSkillAfterRun({
+    roomId: run.room.id,
+    won,
+    timeUsedSec: timeUsed,
+    timeLimitSec: run.timeLimitSec,
+    mistakes: escapeMistakes,
+    hintsUsed: escapeHintsUsed,
+  });
+  const nextMeta = getTierMeta(res.nextTier);
+  const adaptedNote =
+    res.nextTier > res.prevTier
+      ? `📈 Vanskelighetsgrad økte til ${nextMeta.icon} ${nextMeta.label}!`
+      : res.nextTier < res.prevTier
+        ? `📉 Vanskelighetsgrad tilpasset til ${nextMeta.icon} ${nextMeta.label}.`
+        : `Neste nivå: ${nextMeta.icon} ${nextMeta.label}`;
+
+  if (won) {
+    state.player.coins = (state.player.coins ?? 0) + run.rewardCoins;
+    grantXp(run.rewardXp, true);
+    render();
+    await savePlayer(state.player);
+    launchConfetti();
+    audio.playSfx('upgrade');
+    openQuestNotice({
+      icon: '🎉',
+      title: `Rømte fra ${run.room.name}!`,
+      text: `Du åpnet alle ${run.stages.length} låsene på ${timeUsed} sek (${escapeMistakes} feil, ${escapeHintsUsed} hint).\n${adaptedNote}`,
+      reward: `+${run.rewardCoins} mynter & +${run.rewardXp} XP!`,
+      isComplete: true,
+    });
+  } else {
+    audio.playSfx('miss');
+    openQuestNotice({
+      icon: '⏱️',
+      title: 'Tiden rant ut!',
+      text: `Nye gåter er klare når du vil prøve igjen!\n${adaptedNote}`,
+      reward: 'Prøv en ny runde!',
+      isComplete: false,
+    });
+  }
+}
+
+function closeEscapeRun(notifyPartner = true) {
+  if (notifyPartner && escapeCoopPartnerId) {
+    broadcastEscapeEvent({
+      kind: 'quit',
+      targetPlayerId: escapeCoopPartnerId,
+      runId: escapeRunId,
+    });
+  }
+  stopEscapeTimer();
+  activeEscapeRun = null;
+  escapeCoopPartnerId = null;
+  escapeRunId = null;
+  if (escapeOverlayEl) escapeOverlayEl.hidden = true;
+  if (activeRealm === 'escape') activeRealm = null;
+  roundActive = false;
+  lastZoneText = '';
+  setStatus('Tilbake i byen!');
+}
+
+function renderCurrentEscapeStage() {
+  if (!activeEscapeRun || !escapeStageBodyEl) return;
+  const stage = activeEscapeRun.stages[escapeStageIdx];
+  if (!stage) return;
+
+  renderEscapeProgress();
+  if (escapeStageTitleEl) escapeStageTitleEl.textContent = stage.title;
+  if (escapeStagePromptEl) escapeStagePromptEl.textContent = stage.prompt;
+  if (escapeHintBoxEl) {
+    escapeHintBoxEl.hidden = true;
+    escapeHintBoxEl.textContent = '';
+  }
+  setEscapeFeedback('');
+  escapeStageBodyEl.innerHTML = '';
+
+  if (stage.type === 'cipher') {
+    const clues = document.createElement('div');
+    clues.className = 'escape-clues';
+    for (const c of stage.clues) {
+      const chip = document.createElement('div');
+      chip.className = 'escape-clue-chip';
+      chip.textContent = c;
+      clues.appendChild(chip);
+    }
+    const row = document.createElement('div');
+    row.className = 'escape-code-row';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.inputMode = 'numeric';
+    input.maxLength = stage.digits;
+    input.placeholder = '?'.repeat(stage.digits);
+    input.className = 'escape-code-input';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = '🔓 Lås opp';
+    const check = () => {
+      const val = String(input.value || '').trim();
+      if (val === stage.answer) {
+        advanceEscapeStage(true);
+      } else {
+        escapeMistakes += 1;
+        audio.playSfx('miss');
+        setEscapeFeedback('Feil kode – sjekk ledetrådene igjen!', 'error');
+        input.value = '';
+        input.focus();
+      }
+    };
+    btn.addEventListener('click', check);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        check();
+      }
+    });
+    row.append(input, btn);
+    escapeStageBodyEl.append(clues, row);
+    setTimeout(() => input.focus(), 60);
+    return;
+  }
+
+  if (stage.type === 'word') {
+    const scr = document.createElement('div');
+    scr.className = 'escape-scrambled';
+    scr.textContent = stage.scrambled;
+    const row = document.createElement('div');
+    row.className = 'escape-code-row';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.maxLength = stage.answer.length;
+    input.placeholder = 'Skriv ordet...';
+    input.className = 'escape-code-input';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = '🔓 Sjekk ord';
+    const check = () => {
+      const val = String(input.value || '').trim().toUpperCase();
+      if (val === stage.answer.toUpperCase()) {
+        advanceEscapeStage(true);
+      } else {
+        escapeMistakes += 1;
+        audio.playSfx('miss');
+        setEscapeFeedback('Ikke helt riktig ord – prøv igjen!', 'error');
+        input.focus();
+      }
+    };
+    btn.addEventListener('click', check);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        check();
+      }
+    });
+    row.append(input, btn);
+    escapeStageBodyEl.append(scr, row);
+    setTimeout(() => input.focus(), 60);
+    return;
+  }
+
+  if (stage.type === 'sequence') {
+    const grid = document.createElement('div');
+    grid.className = 'escape-seq-grid';
+    let playing = false;
+    let playerIdx = 0;
+    const padBtns = stage.pads.map((pad, idx) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'escape-seq-pad';
+      b.style.background = pad.hex;
+      b.textContent = pad.icon;
+      b.addEventListener('click', () => {
+        if (playing) return;
+        b.classList.add('is-lit');
+        setTimeout(() => b.classList.remove('is-lit'), 180);
+        if (idx === stage.sequence[playerIdx]) {
+          audio.playSfx('click');
+          playerIdx += 1;
+          setEscapeFeedback(`Riktig! (${playerIdx}/${stage.sequence.length})`, 'ok');
+          if (playerIdx >= stage.sequence.length) {
+            advanceEscapeStage(true);
+          }
+        } else {
+          escapeMistakes += 1;
+          audio.playSfx('miss');
+          playerIdx = 0;
+          setEscapeFeedback('Feil rekkefølge – se sekvensen på nytt!', 'error');
+          setTimeout(playSeq, 650);
+        }
+      });
+      grid.appendChild(b);
+      return b;
+    });
+    const replayBtn = document.createElement('button');
+    replayBtn.type = 'button';
+    replayBtn.className = 'secondary-btn';
+    replayBtn.textContent = '▶️ Vis sekvens igjen';
+    const playSeq = () => {
+      if (playing || !activeEscapeRun) return;
+      playing = true;
+      playerIdx = 0;
+      setEscapeFeedback('Følg med på lysene...');
+      stage.sequence.forEach((padIndex, step) => {
+        setTimeout(() => {
+          const b = padBtns[padIndex];
+          if (!b) return;
+          b.classList.add('is-lit');
+          audio.playSfx('click');
+          setTimeout(() => b.classList.remove('is-lit'), 320);
+          if (step === stage.sequence.length - 1) {
+            setTimeout(() => {
+              playing = false;
+              setEscapeFeedback('Din tur! Trykk i samme rekkefølge.');
+            }, 380);
+          }
+        }, step * 540 + 250);
+      });
+    };
+    replayBtn.addEventListener('click', playSeq);
+    escapeStageBodyEl.append(grid, replayBtn);
+    setTimeout(playSeq, 280);
+    return;
+  }
+
+  if (stage.type === 'switches') {
+    const size = stage.size;
+    const gridState = [...stage.initialGrid];
+    const grid = document.createElement('div');
+    grid.className = 'escape-switches-grid';
+    grid.style.gridTemplateColumns = `repeat(${size}, 1fr)`;
+    const btns = [];
+    const syncGrid = () => {
+      gridState.forEach((on, i) => {
+        btns[i].classList.toggle('is-on', on);
+        btns[i].textContent = on ? '☀️' : '🌙';
+      });
+    };
+    for (let i = 0; i < gridState.length; i += 1) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'escape-switch-btn';
+      b.addEventListener('click', () => {
+        const r = Math.floor(i / size);
+        const c = i % size;
+        const coords = [[r, c], [r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]];
+        for (const [nr, nc] of coords) {
+          if (nr >= 0 && nr < size && nc >= 0 && nc < size) {
+            gridState[nr * size + nc] = !gridState[nr * size + nc];
+          }
+        }
+        audio.playSfx('click');
+        syncGrid();
+        if (gridState.every(Boolean)) {
+          advanceEscapeStage(true);
+        }
+      });
+      btns.push(b);
+      grid.appendChild(b);
+    }
+    syncGrid();
+    escapeStageBodyEl.appendChild(grid);
+    return;
+  }
+
+  if (stage.type === 'pairs') {
+    const grid = document.createElement('div');
+    grid.className = 'escape-pairs-grid';
+    if (stage.pairCount === 3) {
+      grid.style.gridTemplateColumns = 'repeat(3, minmax(64px, 1fr))';
+    }
+    const matched = Array(stage.deck.length).fill(false);
+    let flipped = [];
+    let locked = false;
+    const cards = stage.deck.map((sym, idx) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'escape-pair-card';
+      b.textContent = '?';
+      b.addEventListener('click', () => {
+        if (locked || matched[idx] || flipped.includes(idx)) return;
+        b.classList.add('is-open');
+        b.textContent = sym;
+        audio.playSfx('click');
+        flipped.push(idx);
+        if (flipped.length === 2) {
+          const [a, c] = flipped;
+          if (stage.deck[a] === stage.deck[c]) {
+            matched[a] = true;
+            matched[c] = true;
+            cards[a].classList.add('is-matched');
+            cards[c].classList.add('is-matched');
+            flipped = [];
+            audio.playSfx('coin');
+            if (matched.every(Boolean)) advanceEscapeStage(true);
+          } else {
+            escapeMistakes += 1;
+            locked = true;
+            setTimeout(() => {
+              cards[a].classList.remove('is-open');
+              cards[c].classList.remove('is-open');
+              cards[a].textContent = '?';
+              cards[c].textContent = '?';
+              flipped = [];
+              locked = false;
+            }, 560);
+          }
+        }
+      });
+      grid.appendChild(b);
+      return b;
+    });
+    escapeStageBodyEl.appendChild(grid);
+  }
+}
+
+function startEscapeRun({ roomId = 'pharaoh', tier = 1, seed = Date.now(), coopPartnerId = null, coopPartnerName = '', runId = null } = {}) {
+  closeEscapeSetupModal();
+  const run = generateEscapeRun({ roomId, tier, seed });
+  activeEscapeRun = run;
+  escapeRunId = runId || run.runId;
+  escapeStageIdx = 0;
+  escapeTimeLeft = run.timeLimitSec;
+  escapeMistakes = 0;
+  escapeHintsUsed = 0;
+  escapeCoopPartnerId = coopPartnerId;
+  escapeCoopPartnerName = coopPartnerName;
+  activeRealm = 'escape';
+  roundActive = true;
+  pressedKeys.clear();
+  updateMovement();
+
+  if (escapeChamberEl) {
+    escapeChamberEl.className = `escape-chamber ${run.room.themeClass}`;
+  }
+  if (escapeRoomNameEl) escapeRoomNameEl.textContent = `${run.room.icon} ${run.room.name}`;
+  if (escapeTierBadgeEl) escapeTierBadgeEl.textContent = `${run.tierMeta.icon} ${run.tierMeta.label}`;
+  if (escapeCoopBadgeEl) {
+    escapeCoopBadgeEl.hidden = !coopPartnerId;
+    if (coopPartnerId) escapeCoopBadgeEl.textContent = `👥 Co-op: ${coopPartnerName}`;
+  }
+  if (escapeTimerPillEl) {
+    escapeTimerPillEl.textContent = `⏱️ ${escapeTimeLeft}s`;
+    escapeTimerPillEl.classList.remove('is-low');
+  }
+  if (escapeOverlayEl) escapeOverlayEl.hidden = false;
+
+  renderCurrentEscapeStage();
+  stopEscapeTimer();
+  escapeTimerId = setInterval(() => {
+    escapeTimeLeft -= 1;
+    if (escapeTimerPillEl) {
+      escapeTimerPillEl.textContent = `⏱️ ${Math.max(0, escapeTimeLeft)}s`;
+      escapeTimerPillEl.classList.toggle('is-low', escapeTimeLeft <= 20);
+    }
+    if (escapeTimeLeft <= 0) {
+      finishEscapeRun(false);
+    }
+  }, 1000);
+}
+
+function handleEscapeNetworkEvent(ev) {
+  if (!ev || !ev.kind) return;
+  const senderName = sanitizeDisplayName(ev.fromName, 'Spiller');
+  if (ev.kind === 'invite') {
+    if (activeRealm) return;
+    pendingEscapeInvite = ev;
+    const room = getRoomById(ev.roomId);
+    const meta = getTierMeta(ev.tier);
+    if (escapeInviteTitleEl) escapeInviteTitleEl.textContent = `🔐 ${senderName} inviterer til Escape Room!`;
+    if (escapeInviteTextEl) {
+      escapeInviteTextEl.textContent = `Bli med inn i ${room.icon} ${room.name} (${meta.icon} ${meta.label})! Dere løser akkurat samme gåter sammen live!`;
+    }
+    escapeInviteOpen = true;
+    if (escapeInviteModalEl) {
+      escapeInviteModalEl.hidden = false;
+      focusFirstInModal(escapeInviteModalEl, escapeInviteAcceptBtn);
+    }
+    audio.playSfx('coin');
+    return;
+  }
+  if (ev.kind === 'accept') {
+    startEscapeRun({
+      roomId: ev.roomId,
+      tier: ev.tier,
+      seed: ev.seed,
+      coopPartnerId: ev.fromPlayerId,
+      coopPartnerName: senderName,
+      runId: ev.runId,
+    });
+    return;
+  }
+  if (ev.kind === 'decline') {
+    setStatus(`${senderName} takket nei til Escape Room-invitasjonen.`);
+    return;
+  }
+  if (!activeEscapeRun || (ev.runId && ev.runId !== escapeRunId)) return;
+  if (ev.kind === 'stage') {
+    if (Number(ev.stageIdx) > escapeStageIdx) {
+      escapeStageIdx = Number(ev.stageIdx);
+      audio.playSfx('coin');
+      if (escapeStageIdx >= activeEscapeRun.stages.length) {
+        finishEscapeRun(true);
+      } else {
+        setEscapeFeedback(`🔓 ${senderName} åpnet låsen!`, 'ok');
+        setTimeout(() => {
+          if (activeEscapeRun) renderCurrentEscapeStage();
+        }, 380);
+      }
+    }
+  } else if (ev.kind === 'quit') {
+    escapeCoopPartnerId = null;
+    if (escapeCoopBadgeEl) escapeCoopBadgeEl.hidden = true;
+    setEscapeFeedback(`${senderName} forlot rommet – du kan fullføre alene!`, 'error');
+  }
+}
+
+if (escapeSetupCloseBtn) escapeSetupCloseBtn.addEventListener('click', closeEscapeSetupModal);
+if (escapeSetupModalEl) {
+  escapeSetupModalEl.addEventListener('click', (e) => {
+    if (e.target === escapeSetupModalEl) closeEscapeSetupModal();
+  });
+}
+if (escapeModeSoloBtn) {
+  escapeModeSoloBtn.addEventListener('click', () => {
+    escapeSetupState.mode = 'solo';
+    escapeSetupState.oppId = null;
+    renderEscapeSetupUI();
+  });
+}
+if (escapeModeCoopBtn) {
+  escapeModeCoopBtn.addEventListener('click', () => {
+    escapeSetupState.mode = 'coop';
+    const players = Array.isArray(remotePlayersList) ? remotePlayersList : [];
+    if (players.length > 0 && !escapeSetupState.oppId) {
+      escapeSetupState.oppId = players[0].playerId;
+      escapeSetupState.oppName = sanitizeDisplayName(players[0].displayName, 'Spiller');
+    }
+    renderEscapeSetupUI();
+  });
+}
+escapeDiffBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    escapeSetupState.tierChoice = btn.dataset.tier || 'auto';
+    audio.playSfx('click');
+    renderEscapeSetupUI();
+  });
+});
+if (escapeStartBtn) {
+  escapeStartBtn.addEventListener('click', () => {
+    const skill = loadEscapeSkill();
+    const tier = escapeSetupState.tierChoice === 'auto'
+      ? computeAdaptiveTier(escapeSetupState.roomId, skill)
+      : Number(escapeSetupState.tierChoice);
+    const seed = Date.now() ^ Math.floor(Math.random() * 0xffffff);
+    const runId = `esc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    if (escapeSetupState.mode === 'coop') {
+      if (!escapeSetupState.oppId) return;
+      broadcastEscapeEvent({
+        kind: 'invite',
+        targetPlayerId: escapeSetupState.oppId,
+        roomId: escapeSetupState.roomId,
+        tier,
+        seed,
+        runId,
+        fromName: sanitizeDisplayName(state.player.displayName, 'Spiller'),
+      });
+      closeEscapeSetupModal();
+      setStatus(`📨 Sendte Co-op Escape Room-invitasjon til ${escapeSetupState.oppName}!`);
+      return;
+    }
+    startEscapeRun({ roomId: escapeSetupState.roomId, tier, seed, runId });
+  });
+}
+if (escapeInviteDeclineBtn) {
+  escapeInviteDeclineBtn.addEventListener('click', () => {
+    const inv = pendingEscapeInvite;
+    escapeInviteOpen = false;
+    pendingEscapeInvite = null;
+    if (escapeInviteModalEl) escapeInviteModalEl.hidden = true;
+    if (inv) {
+      broadcastEscapeEvent({
+        kind: 'decline',
+        targetPlayerId: inv.fromPlayerId,
+        runId: inv.runId,
+        fromName: sanitizeDisplayName(state.player.displayName, 'Spiller'),
+      });
+    }
+  });
+}
+if (escapeInviteAcceptBtn) {
+  escapeInviteAcceptBtn.addEventListener('click', () => {
+    const inv = pendingEscapeInvite;
+    escapeInviteOpen = false;
+    pendingEscapeInvite = null;
+    if (escapeInviteModalEl) escapeInviteModalEl.hidden = true;
+    if (!inv) return;
+    broadcastEscapeEvent({
+      kind: 'accept',
+      targetPlayerId: inv.fromPlayerId,
+      roomId: inv.roomId,
+      tier: inv.tier,
+      seed: inv.seed,
+      runId: inv.runId,
+      fromName: sanitizeDisplayName(state.player.displayName, 'Spiller'),
+    });
+    startEscapeRun({
+      roomId: inv.roomId,
+      tier: inv.tier,
+      seed: inv.seed,
+      coopPartnerId: inv.fromPlayerId,
+      coopPartnerName: sanitizeDisplayName(inv.fromName, 'Spiller'),
+      runId: inv.runId,
+    });
+  });
+}
+if (escapeHintBtn) {
+  escapeHintBtn.addEventListener('click', () => {
+    if (!activeEscapeRun || !escapeHintBoxEl) return;
+    const stage = activeEscapeRun.stages[escapeStageIdx];
+    if (!stage) return;
+    escapeHintsUsed += 1;
+    if (activeEscapeRun.tierMeta.tier >= 3) {
+      escapeTimeLeft = Math.max(5, escapeTimeLeft - 8);
+    }
+    escapeHintBoxEl.hidden = false;
+    escapeHintBoxEl.textContent = `💡 ${stage.hint}`;
+    audio.playSfx('click');
+  });
+}
+if (escapeExitBtn) {
+  escapeExitBtn.addEventListener('click', () => {
+    escapeExitBtn.blur();
+    closeEscapeRun(true);
+  });
+}
 
 // Starter spillet, 3D-loopen og minikartet
 world.startLoop();
