@@ -15,7 +15,7 @@ import {
 } from './game/escape.js?v=65';
 import { createEscapeWorld3D } from './game/escape3d.js?v=74';
 import { createJungleGame3D } from './game/jungle3d.js?v=74';
-import { createBombermanGame3D } from './game/bomberman3d.js?v=109';
+import { createBombermanGame3D } from './game/bomberman2d.js?v=114';
 import { CASINO_BETS, SLOT_SYMBOLS, flipCasinoCoin, spinSlotMachine } from './game/casino.js';
 import { createFishingController } from './game/fishing.js?v=20';
 import { DECOR_ITEMS, DEFAULT_DECOR, DEFAULT_DECOR_POSITIONS, LT_PRESTIGE_PREVIEW } from './game/decorConfig.js?v=47';
@@ -6591,7 +6591,7 @@ function updateHudLoop() {
         equipped: getEquipped(),
       });
     }
-    requestAnimationFrame(updateHudLoop);
+    setTimeout(updateHudLoop, 400);
     return;
   }
   const snapshot = world.getWorldSnapshot();
