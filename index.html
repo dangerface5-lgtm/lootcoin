@@ -9,7 +9,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./assets/images/icon.svg" type="image/svg+xml" />
     <title>LootCoin</title>
-    <link rel="stylesheet" href="./src/styles.css?v=50" />
+    <link rel="stylesheet" href="./src/styles.css?v=51" />
   </head>
   <body>
     <div class="game-shell">
@@ -84,6 +84,17 @@
           <span id="holiday-banner-sub">Takk for i år!</span>
         </div>
         <button id="holiday-banner-close" type="button" class="holiday-banner-close" aria-label="Lukk hilsen">×</button>
+      </div>
+
+      <!-- Nyttige tips-bobler som dukker opp i spillet og forsvinner automatisk -->
+      <div id="tip-bubble" class="tip-bubble" role="status" hidden>
+        <span id="tip-bubble-icon" class="tip-bubble-icon" aria-hidden="true">💡</span>
+        <div class="tip-bubble-body">
+          <strong id="tip-bubble-title">Tips</strong>
+          <span id="tip-bubble-text"></span>
+        </div>
+        <button id="tip-bubble-action" type="button" class="tip-bubble-action" hidden>Lag konto</button>
+        <button id="tip-bubble-close" type="button" class="tip-bubble-close" aria-label="Lukk tips">×</button>
       </div>
 
       <!-- Minikart i nedre høyre hjørne -->
@@ -956,6 +967,6 @@
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=50"></script>
+    <script type="module" src="./src/main.js?v=51"></script>
   </body>
 </html>

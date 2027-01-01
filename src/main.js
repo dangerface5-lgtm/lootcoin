@@ -312,6 +312,12 @@ const holidayBannerIconEl = document.getElementById('holiday-banner-icon');
 const holidayBannerTitleEl = document.getElementById('holiday-banner-title');
 const holidayBannerSubEl = document.getElementById('holiday-banner-sub');
 const holidayBannerCloseBtn = document.getElementById('holiday-banner-close');
+const tipBubbleEl = document.getElementById('tip-bubble');
+const tipBubbleIconEl = document.getElementById('tip-bubble-icon');
+const tipBubbleTitleEl = document.getElementById('tip-bubble-title');
+const tipBubbleTextEl = document.getElementById('tip-bubble-text');
+const tipBubbleActionBtn = document.getElementById('tip-bubble-action');
+const tipBubbleCloseBtn = document.getElementById('tip-bubble-close');
 const languageSelectEl = document.getElementById('language-select');
 const serverSelectEl = document.getElementById('server-select');
 const playerNameInputEl = document.getElementById('player-name-input');
@@ -8641,8 +8647,171 @@ if (animalNameFormEl) {
   });
 }
 
+if (tipBubbleCloseBtn) {
+  tipBubbleCloseBtn.addEventListener('click', () => hideTipBubble());
+}
+if (tipBubbleActionBtn) {
+  tipBubbleActionBtn.addEventListener('click', () => {
+    const action = tipBubbleActionBtn.dataset.action;
+    hideTipBubble();
+    if (action === 'signup') openAuthModal('signup');
+    else if (action === 'townhall') openTownHall();
+    else if (action === 'decor') openDecorModal();
+  });
+}
+
+// --- Nyttige tips-bobler som dukker opp og forsvinner automatisk ---
+let tipHideTimer = null;
+let tipFadeTimer = null;
+let tipIntervalTimer = null;
+let tipIndex = 0;
+
+const GAME_TIPS = [
+  {
+    id: 'account',
+    icon: '☁️',
+    title: 'Ta vare på fremgangen din!',
+    text: 'Lag gratis konto via «Logg inn» for å lagre lvl, mynter, hus og dyr på både PC og mobil.',
+    actionLabel: 'Lag konto',
+    action: 'signup',
+    guestOnly: true,
+  },
+  {
+    id: 'townhall',
+    icon: '🏛️',
+    title: 'Rådhuset',
+    text: 'På lvl 5 kan du legge inn 1 forslag i uken i Rådhuset – og alle spillere kan stemme!',
+  },
+  {
+    id: 'cannon',
+    icon: '💣',
+    title: 'Kanon 3D-portalen',
+    text: 'Stå i Kanon-portalen i Sentrum! Sats mynter i potten mot Robot-kaptein eller ekte spillere.',
+  },
+  {
+    id: 'fishing',
+    icon: '🎣',
+    title: 'Fiskeplassen',
+    text: 'Trykk Space så fort det napper i Byparken! 1 av 50 kast gir en sjelden jackpot-bonus.',
+  },
+  {
+    id: 'pets',
+    icon: '🐾',
+    title: 'Kjæledyr looter selv!',
+    text: 'Katt (lvl 10) og Hund (lvl 20) henter loot for deg i loot-banene. Hold dem mette over 25 %!',
+  },
+  {
+    id: 'horse',
+    icon: '🐴',
+    title: 'Ridehest på lvl 30',
+    text: 'På lvl 30 kan du bytte ut rulleskøyter & skateboard med en rask 3D-hest (+32 % fart) i Sport & Fritid!',
+  },
+  {
+    id: 'plot',
+    icon: '🏠',
+    title: 'Din egen tomt',
+    text: 'Åpne «Tomt» for å flytte blomsterbed og møbler fritt – og inviter venner til privat tomt-chat!',
+  },
+  {
+    id: 'chat',
+    icon: '💬',
+    title: 'Chat-modi',
+    text: 'Trykk Enter for å chatte! Bytt mellom 🌍 Alle, 👥 Venner og 🏠 Privat tomt-chat.',
+  },
+  {
+    id: 'island',
+    icon: '🏝️',
+    title: 'Gulløya',
+    text: 'Spar til Ferje-pass (350 mynter) på lvl 8 for å seile til solfylte Gulløya med store skatter!',
+  },
+  {
+    id: 'slide',
+    icon: '🌊',
+    title: '3D Vannsklie',
+    text: 'Ta Vannsklie-portalen i Sentrum og samle alt før mållinjen for ekstra bonus!',
+  },
+  {
+    id: 'mall',
+    icon: '🛍️',
+    title: 'Kjøpesenteret',
+    text: 'Gå inn i Kjøpesenteret i Sentrum for å rusle mellom alle 5 butikkene i 3D.',
+  },
+  {
+    id: 'quests',
+    icon: '📋',
+    title: 'Oppdrag & NPC-er',
+    text: 'Sjekk «Oppdrag» og snakk med Mia, Tor og Nora i byen for ekstra XP og mynter!',
+  },
+];
+
+function hideTipBubble() {
+  if (!tipBubbleEl) return;
+  if (tipHideTimer) { clearTimeout(tipHideTimer); tipHideTimer = null; }
+  if (tipFadeTimer) { clearTimeout(tipFadeTimer); tipFadeTimer = null; }
+  tipBubbleEl.hidden = true;
+  tipBubbleEl.classList.remove('is-fading', 'is-account');
+}
+
+function showTipBubble(tip, durationMs = 9500) {
+  if (!tipBubbleEl || !tip) return;
+  // Ikke forstyrr aktive minispill, åpne vinduer eller høytidshilsenen!
+  if (activeRealm || getActiveModalEl() || (holidayBannerEl && !holidayBannerEl.hidden)) return;
+  hideTipBubble();
+  if (tipBubbleIconEl) tipBubbleIconEl.textContent = tip.icon || '💡';
+  if (tipBubbleTitleEl) tipBubbleTitleEl.textContent = tip.title || 'Tips';
+  if (tipBubbleTextEl) tipBubbleTextEl.textContent = tip.text || '';
+  if (tipBubbleActionBtn) {
+    if (tip.actionLabel && tip.action) {
+      tipBubbleActionBtn.textContent = tip.actionLabel;
+      tipBubbleActionBtn.dataset.action = tip.action;
+      tipBubbleActionBtn.hidden = false;
+    } else {
+      tipBubbleActionBtn.hidden = true;
+      delete tipBubbleActionBtn.dataset.action;
+    }
+  }
+  tipBubbleEl.classList.toggle('is-account', tip.id === 'account');
+  tipBubbleEl.hidden = false;
+
+  tipFadeTimer = setTimeout(() => {
+    tipBubbleEl.classList.add('is-fading');
+  }, Math.max(2000, durationMs - 700));
+  tipHideTimer = setTimeout(() => {
+    hideTipBubble();
+  }, durationMs);
+}
+
+function showNextTipBubble() {
+  if (activeRealm || getActiveModalEl() || (holidayBannerEl && !holidayBannerEl.hidden)) return;
+  const isGuest = !getAuthUser();
+  const pool = isGuest ? GAME_TIPS : GAME_TIPS.filter((tip) => !tip.guestOnly);
+  if (pool.length === 0) return;
+  // For gjester: vis kontotipset oftere (første gang + annenhver runde til de logger inn!)
+  let chosen;
+  if (isGuest && tipIndex % 4 === 0) {
+    chosen = GAME_TIPS[0];
+  } else {
+    chosen = pool[tipIndex % pool.length];
+  }
+  tipIndex += 1;
+  showTipBubble(chosen, chosen.id === 'account' ? 11500 : 9000);
+}
+
+function startTipBubbleScheduler() {
+  if (tipIntervalTimer) clearInterval(tipIntervalTimer);
+  // Første tips: vis kontotips rett etter at høytidshilsenen har fadet ut (eller etter 3,5 s)!
+  const initialDelay = holidayBannerEl && !holidayBannerEl.hidden ? 11500 : 3500;
+  setTimeout(() => {
+    showNextTipBubble();
+  }, initialDelay);
+  tipIntervalTimer = setInterval(() => {
+    showNextTipBubble();
+  }, 46000);
+}
+
 // Starter spillet, 3D-loopen og minikartet
 world.startLoop();
 loadGame();
 initTownHallProposals();
+startTipBubbleScheduler();
 updateHudLoop();
