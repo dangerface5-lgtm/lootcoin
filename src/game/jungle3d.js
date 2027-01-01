@@ -43,22 +43,28 @@ function makeMat(color, roughness = 0.78, metalness = 0.06, extra = {}) {
 }
 
 function makeLabelSprite(text, bgColor = '#065f46', scaleW = 2.6, scaleH = 0.65) {
+  const label = String(text || '').slice(0, 24);
   const canvas = document.createElement('canvas');
-  canvas.width = 280;
-  canvas.height = 70;
+  canvas.width = 320;
+  canvas.height = 72;
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = bgColor;
   ctx.beginPath();
-  ctx.roundRect(8, 8, 264, 54, 18);
+  ctx.roundRect(8, 8, 304, 56, 18);
   ctx.fill();
   ctx.strokeStyle = '#ffffff';
   ctx.lineWidth = 4;
   ctx.stroke();
+  let fontSize = 24;
+  ctx.font = `bold ${fontSize}px system-ui, sans-serif`;
+  while (ctx.measureText(label).width > 272 && fontSize > 15) {
+    fontSize -= 2;
+    ctx.font = `bold ${fontSize}px system-ui, sans-serif`;
+  }
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 24px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(String(text || '').slice(0, 18), 140, 36);
+  ctx.fillText(label, 160, 36, 276);
   const texture = new THREE.CanvasTexture(canvas);
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true }));
   sprite.scale.set(scaleW, scaleH, 1);

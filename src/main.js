@@ -13,8 +13,8 @@ import {
   loadEscapeSkill,
   updateEscapeSkillAfterRun,
 } from './game/escape.js?v=65';
-import { createEscapeWorld3D } from './game/escape3d.js?v=67';
-import { createJungleGame3D } from './game/jungle3d.js?v=69';
+import { createEscapeWorld3D } from './game/escape3d.js?v=70';
+import { createJungleGame3D } from './game/jungle3d.js?v=70';
 import { CASINO_BETS, SLOT_SYMBOLS, flipCasinoCoin, spinSlotMachine } from './game/casino.js';
 import { createFishingController } from './game/fishing.js?v=20';
 import { DECOR_ITEMS, DEFAULT_DECOR, DEFAULT_DECOR_POSITIONS, LT_PRESTIGE_PREVIEW } from './game/decorConfig.js?v=47';
@@ -66,7 +66,7 @@ import {
   getUpgradeButtonLabel,
   getUpgradeCost,
 } from './game/state.js?v=23';
-import { createWorld3D } from './game/world3d.js?v=69';
+import { createWorld3D } from './game/world3d.js?v=70';
 import { CANNON_PORTAL, ESCAPE_PORTAL, GATES, GOKART_PORTAL, ISLAND_UNLOCK, JUNGLE_PORTAL, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, TOWN_HALL_SPOT, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=69';
 import {
   MIN_PROPOSAL_LEVEL,

@@ -70,16 +70,32 @@ function createSoftMaterial(color, roughness = 0.85, metalness = 0.0) {
   });
 }
 
-// Lager et lite flytende skilt over porter (f.eks. "Nivå 2")
+// Lager et lite flytende skilt over porter/bygg — skalerer automatisk så teksten ALLTID holder seg inni rammen!
 function createLabelSprite(text, bgColor = '#d96b52') {
+  const label = String(text || '');
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 80;
+  const measureCtx = canvas.getContext('2d');
+  const height = 80;
+  const padX = 28;
+  const borderPad = 10;
+
+  let fontSize = 30;
+  measureCtx.font = `bold ${fontSize}px system-ui, sans-serif`;
+  let measuredW = measureCtx.measureText(label).width;
+  while (measuredW > 340 && fontSize > 21) {
+    fontSize -= 2;
+    measureCtx.font = `bold ${fontSize}px system-ui, sans-serif`;
+    measuredW = measureCtx.measureText(label).width;
+  }
+
+  const width = Math.max(256, Math.min(440, Math.ceil(measuredW + (padX + borderPad) * 2)));
+  canvas.width = width;
+  canvas.height = height;
   const ctx = canvas.getContext('2d');
 
   ctx.fillStyle = bgColor;
   ctx.beginPath();
-  ctx.roundRect(10, 10, 236, 60, 24);
+  ctx.roundRect(borderPad, borderPad, width - borderPad * 2, height - borderPad * 2, 24);
   ctx.fill();
 
   ctx.strokeStyle = '#ffffff';
@@ -87,14 +103,16 @@ function createLabelSprite(text, bgColor = '#d96b52') {
   ctx.stroke();
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 30px system-ui, sans-serif';
+  ctx.font = `bold ${fontSize}px system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, 128, 42);
+  const maxTextW = width - (borderPad + padX) * 2;
+  ctx.fillText(label, width / 2, height / 2 + 2, maxTextW);
 
   const texture = new THREE.CanvasTexture(canvas);
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture }));
-  sprite.scale.set(3.2, 1.0, 1);
+  const scaleX = (width / 256) * 3.1;
+  sprite.scale.set(scaleX, 1.0, 1);
   return sprite;
 }
 
@@ -2661,7 +2679,7 @@ export function createWorld3D(container) {
     root.add(groundRing);
 
     const sign = createLabelSprite(`${pDef.icon} ${pDef.shortName}`, pDef.mapColor);
-    sign.scale.set(2.9, 0.82, 1);
+    sign.scale.set(Math.max(2.9, sign.scale.x * 0.94), 0.82, 1);
     sign.position.y = 3.65;
     root.add(sign);
 
