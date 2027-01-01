@@ -9,7 +9,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./assets/images/icon.svg" type="image/svg+xml" />
     <title>LootCoin</title>
-    <link rel="stylesheet" href="./src/styles.css?v=43" />
+    <link rel="stylesheet" href="./src/styles.css?v=44" />
   </head>
   <body>
     <div class="game-shell">
@@ -482,6 +482,40 @@
         </div>
       </div>
 
+      <!-- Rådhuset: spillerforslag, stemmer og godkjenning -->
+      <div id="townhall-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="townhall-title" hidden>
+        <div class="market-dialog townhall-dialog">
+          <div class="market-header">
+            <div>
+              <h2 id="townhall-title">🏛️ Rådhuset – Spillerforslag</h2>
+              <p class="market-subtitle">Foreslå forbedringer (Nivå 5+, 1/uke) og stem på favorittene dine!</p>
+            </div>
+            <button id="close-townhall-btn" type="button" class="close-btn" data-i18n="close">Lukk</button>
+          </div>
+
+          <div id="townhall-submit-card" class="townhall-submit-card">
+            <div id="townhall-lock-msg" class="townhall-lock-msg" hidden></div>
+            <form id="townhall-form" class="townhall-form">
+              <input id="townhall-title-input" type="text" maxlength="60" placeholder="Kort tittel på forslaget (f.eks. Nytt kjæledyr)" required />
+              <textarea id="townhall-desc-input" rows="2" maxlength="240" placeholder="Fortell litt om hva som bør legges til eller forbedres..." required></textarea>
+              <div class="townhall-form-row">
+                <span class="trade-detail">1 forslag per uke · barnevennlig filter</span>
+                <button id="townhall-submit-btn" type="submit">📮 Send inn forslag</button>
+              </div>
+            </form>
+            <p id="townhall-feedback" class="auth-feedback" role="status" hidden></p>
+          </div>
+
+          <div class="casino-tabs townhall-tabs">
+            <button id="townhall-tab-open" type="button" class="choice-btn is-active">⏳ Åpne (<span id="th-count-open">0</span>)</button>
+            <button id="townhall-tab-approved" type="button" class="choice-btn">✅ Godkjent (<span id="th-count-approved">0</span>)</button>
+            <button id="townhall-tab-rejected" type="button" class="choice-btn">❌ Avslått (<span id="th-count-rejected">0</span>)</button>
+          </div>
+
+          <div id="townhall-list" class="townhall-list"></div>
+        </div>
+      </div>
+
       <!-- Administrator-panel (Issue #6: spilleroversikt, logg og sikkerhetsinfo) -->
       <div id="admin-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="admin-title" hidden>
         <div class="market-dialog admin-dialog">
@@ -510,6 +544,12 @@
           </p>
 
           <div id="admin-table-wrap" class="admin-table-wrap"></div>
+
+          <div class="admin-proposals-section">
+            <h3 class="admin-proposals-heading">🏛️ Rådhus-forslag (godkjenn / avslå)</h3>
+            <p class="trade-detail" style="margin: 0 0 8px;">Spillere som stemte på eller sendte inn forslaget får melding med en gang det godkjennes!</p>
+            <div id="admin-proposals-list" class="townhall-list"></div>
+          </div>
         </div>
       </div>
 
@@ -879,6 +919,6 @@
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=43"></script>
+    <script type="module" src="./src/main.js?v=44"></script>
   </body>
 </html>

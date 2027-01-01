@@ -22,7 +22,7 @@ import {
   VILLAGE_HOUSES,
   ZONES,
   isZoneUnlocked,
-} from './worldConfig.js?v=42';
+} from './worldConfig.js?v=44';
 
 const MAP_MIN_X = -27;
 const MAP_MAX_X = 112;

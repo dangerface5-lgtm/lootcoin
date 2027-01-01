@@ -44,7 +44,7 @@ import {
   getEquippedSpeedMultiplier,
   getPetBonus,
 } from './game/shopConfig.js';
-import { createMinimap } from './game/minimap.js?v=42';
+import { createMinimap } from './game/minimap.js?v=44';
 import { getHolidayInfo } from './game/seasons.js?v=31';
 import { createSlide3D } from './game/slide3d.js?v=23';
 import {
@@ -54,8 +54,22 @@ import {
   getUpgradeButtonLabel,
   getUpgradeCost,
 } from './game/state.js?v=23';
-import { createWorld3D } from './game/world3d.js?v=42';
-import { CANNON_PORTAL, GATES, ISLAND_UNLOCK, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=42';
+import { createWorld3D } from './game/world3d.js?v=44';
+import { CANNON_PORTAL, GATES, ISLAND_UNLOCK, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, TOWN_HALL_SPOT, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=44';
+import {
+  MIN_PROPOSAL_LEVEL,
+  applyIncomingProposal,
+  decideProposal,
+  formatProposalCooldown,
+  getLocalProposals,
+  getPendingProposalNotifications,
+  getWeeklyCooldownMs,
+  loadProposals,
+  markProposalNotified,
+  submitProposal,
+  subscribeProposals,
+  toggleProposalVote,
+} from './services/proposals.js?v=44';
 import { clearAdminLog, getAdminLog, recordAdminPlayerSeen } from './services/adminLog.js?v=24';
 import { createAudioEngine } from './services/audio.js?v=20';
 import { sendChatMessage, subscribeToChat } from './services/chat.js?v=39';
@@ -65,10 +79,11 @@ import {
   broadcastCannonEvent,
   broadcastChatMessage,
   broadcastPlotInvite,
+  broadcastProposalEvent,
   connectMultiplayer,
   getMultiplayerInfo,
   updateLocalPresence,
-} from './services/multiplayer.js?v=40';
+} from './services/multiplayer.js?v=44';
 import {
   getLanguagePreference,
   setLanguagePreference,
@@ -256,6 +271,22 @@ const adminSearchEl = document.getElementById('admin-search');
 const adminExportBtn = document.getElementById('admin-export-btn');
 const adminClearBtn = document.getElementById('admin-clear-btn');
 const adminTableWrapEl = document.getElementById('admin-table-wrap');
+const adminProposalsListEl = document.getElementById('admin-proposals-list');
+const townhallModalEl = document.getElementById('townhall-modal');
+const closeTownhallBtn = document.getElementById('close-townhall-btn');
+const townhallLockMsgEl = document.getElementById('townhall-lock-msg');
+const townhallFormEl = document.getElementById('townhall-form');
+const townhallTitleInputEl = document.getElementById('townhall-title-input');
+const townhallDescInputEl = document.getElementById('townhall-desc-input');
+const townhallSubmitBtn = document.getElementById('townhall-submit-btn');
+const townhallFeedbackEl = document.getElementById('townhall-feedback');
+const townhallTabOpenBtn = document.getElementById('townhall-tab-open');
+const townhallTabApprovedBtn = document.getElementById('townhall-tab-approved');
+const townhallTabRejectedBtn = document.getElementById('townhall-tab-rejected');
+const thCountOpenEl = document.getElementById('th-count-open');
+const thCountApprovedEl = document.getElementById('th-count-approved');
+const thCountRejectedEl = document.getElementById('th-count-rejected');
+const townhallListEl = document.getElementById('townhall-list');
 const musicToggleEl = document.getElementById('music-toggle');
 const seasonSelectEl = document.getElementById('season-select');
 const holidayBannerEl = document.getElementById('holiday-banner');
@@ -429,6 +460,10 @@ let nearMarket = false;
 let nearGearShop = false;
 let nearCasino = false;
 let nearArcade = false;
+let nearTownHall = false;
+let townhallOpen = false;
+let townhallTab = 'open';
+let proposalsCache = [];
 let nearFishing = false;
 let nearMainlandFerry = false;
 let nearIslandFerry = false;
@@ -3649,8 +3684,301 @@ function openAdminPanel() {
   updateMovement();
   adminModalEl.hidden = false;
   renderAdminPanel();
+  renderAdminProposals();
   audio.playSfx('click');
   focusFirstInModal(adminModalEl, closeAdminBtn);
+}
+
+// --- Rådhuset: Spillerforslag & avstemning ---
+function getProposalPlayerId() {
+  const user = getAuthUser();
+  return user?.id || sessionPlayerId;
+}
+
+function checkProposalNotifications(list) {
+  const pid = getProposalPlayerId();
+  const pending = getPendingProposalNotifications(list, pid);
+  if (pending.length === 0) return;
+  const first = pending[0];
+  const p = first.proposal;
+  markProposalNotified(p.id, p.status);
+  if (p.status === 'approved') {
+    launchConfetti();
+    audio.playSfx('upgrade');
+    setTimeout(() => audio.playSfx('chest'), 180);
+    openQuestNotice({
+      icon: '🏛️',
+      title: 'Forslag godkjent! 🎉',
+      text: first.isAuthor
+        ? `Forslaget ditt «${p.title}» ble godkjent av administrator!${p.adminNote ? `\nKommentar: ${p.adminNote}` : ''}`
+        : `Forslaget «${p.title}» som du stemte på ble godkjent av administrator!${p.adminNote ? `\nKommentar: ${p.adminNote}` : ''}`,
+      reward: `✅ Godkjent · ${p.votes.length} stemmer`,
+      isComplete: true,
+    });
+  } else if (p.status === 'rejected' && first.isAuthor) {
+    openQuestNotice({
+      icon: '🏛️',
+      title: 'Svar på forslaget ditt',
+      text: `Forslaget «${p.title}» ble avslått denne gangen.${p.adminNote ? `\nGrunn: ${p.adminNote}` : ''}`,
+      reward: 'Takk for at du deler ideer!',
+      isComplete: false,
+    });
+  }
+}
+
+function formatShortDate(ts) {
+  if (!ts) return '';
+  try {
+    return new Date(ts).toLocaleDateString('nb-NO', { day: '2-digit', month: '2-digit' });
+  } catch {
+    return '';
+  }
+}
+
+function renderTownHallProposals() {
+  if (!townhallListEl) return;
+  const list = proposalsCache.length ? proposalsCache : getLocalProposals();
+  proposalsCache = list;
+  const pid = getProposalPlayerId();
+
+  // Oppdater innsendingsskjema ut fra Nivå 5+ og 1 forslag/uke
+  const level = Number(state.player.level ?? 1);
+  const cooldownMs = getWeeklyCooldownMs(list, pid);
+  if (townhallLockMsgEl && townhallFormEl) {
+    if (level < MIN_PROPOSAL_LEVEL) {
+      townhallLockMsgEl.hidden = false;
+      townhallLockMsgEl.textContent = `🔒 Du må være Nivå ${MIN_PROPOSAL_LEVEL} eller høyere for å legge inn forslag (du er Nivå ${level}). Du kan fortsatt stemme på alle forslagene under!`;
+      townhallFormEl.hidden = true;
+    } else if (cooldownMs > 0) {
+      townhallLockMsgEl.hidden = false;
+      townhallLockMsgEl.textContent = `⏳ Du har allerede sendt inn 1 forslag denne uken. Neste forslag kan sendes om ${formatProposalCooldown(cooldownMs)}!`;
+      townhallFormEl.hidden = true;
+    } else {
+      townhallLockMsgEl.hidden = true;
+      townhallFormEl.hidden = false;
+    }
+  }
+
+  const openCount = list.filter((p) => p.status === 'open').length;
+  const approvedCount = list.filter((p) => p.status === 'approved').length;
+  const rejectedCount = list.filter((p) => p.status === 'rejected').length;
+  if (thCountOpenEl) thCountOpenEl.textContent = String(openCount);
+  if (thCountApprovedEl) thCountApprovedEl.textContent = String(approvedCount);
+  if (thCountRejectedEl) thCountRejectedEl.textContent = String(rejectedCount);
+
+  if (townhallTabOpenBtn) townhallTabOpenBtn.classList.toggle('is-active', townhallTab === 'open');
+  if (townhallTabApprovedBtn) townhallTabApprovedBtn.classList.toggle('is-active', townhallTab === 'approved');
+  if (townhallTabRejectedBtn) townhallTabRejectedBtn.classList.toggle('is-active', townhallTab === 'rejected');
+
+  const filtered = list.filter((p) => p.status === townhallTab);
+  townhallListEl.innerHTML = '';
+  if (filtered.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'trade-detail';
+    empty.textContent =
+      townhallTab === 'open'
+        ? 'Ingen åpne forslag ennå – bli den første til å sende inn!'
+        : townhallTab === 'approved'
+          ? 'Ingen godkjente forslag ennå.'
+          : 'Ingen avslåtte forslag.';
+    townhallListEl.appendChild(empty);
+    return;
+  }
+
+  for (const p of filtered) {
+    const card = document.createElement('div');
+    card.className = `townhall-item is-${p.status}`;
+
+    const top = document.createElement('div');
+    top.className = 'townhall-item-top';
+    const titleEl = document.createElement('div');
+    titleEl.className = 'townhall-item-title';
+    titleEl.textContent = p.title;
+
+    const pill = document.createElement('span');
+    pill.className = `townhall-status-pill is-${p.status}`;
+    pill.textContent =
+      p.status === 'approved' ? '✅ Godkjent' : p.status === 'rejected' ? '❌ Avslått' : '⏳ Åpen';
+    top.append(titleEl, pill);
+
+    const descEl = document.createElement('p');
+    descEl.className = 'townhall-item-desc';
+    descEl.textContent = p.description;
+
+    card.append(top, descEl);
+
+    if (p.adminNote) {
+      const noteEl = document.createElement('div');
+      noteEl.className = 'townhall-admin-note';
+      noteEl.textContent = `🛡️ Admin: ${p.adminNote}`;
+      card.appendChild(noteEl);
+    }
+
+    const footer = document.createElement('div');
+    footer.className = 'townhall-item-footer';
+    const meta = document.createElement('span');
+    meta.className = 'townhall-item-meta';
+    meta.textContent = `Av ${p.authorName} · ${formatShortDate(p.createdAt)}`;
+
+    const voted = p.votes.includes(String(pid));
+    const voteBtn = document.createElement('button');
+    voteBtn.type = 'button';
+    voteBtn.className = voted ? 'townhall-vote-btn is-voted' : 'townhall-vote-btn';
+    voteBtn.disabled = p.status !== 'open';
+    voteBtn.textContent = `${voted ? '✓' : '👍'} ${p.votes.length}`;
+    voteBtn.title = p.status === 'open' ? (voted ? 'Fjern stemme' : 'Stem på forslaget') : 'Avstemning avsluttet';
+    voteBtn.addEventListener('click', async () => {
+      const res = await toggleProposalVote(p.id, pid);
+      if (res) {
+        proposalsCache = res.list;
+        broadcastProposalEvent(res.proposal);
+        audio.playSfx('click');
+        renderTownHallProposals();
+        if (adminOpen) renderAdminProposals();
+      }
+    });
+
+    footer.append(meta, voteBtn);
+    card.appendChild(footer);
+    townhallListEl.appendChild(card);
+  }
+}
+
+function renderAdminProposals() {
+  if (!adminProposalsListEl) return;
+  const list = proposalsCache.length ? proposalsCache : getLocalProposals();
+  proposalsCache = list;
+  adminProposalsListEl.innerHTML = '';
+
+  if (list.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'trade-detail';
+    empty.textContent = 'Ingen forslag i Rådhuset ennå.';
+    adminProposalsListEl.appendChild(empty);
+    return;
+  }
+
+  for (const p of list) {
+    const card = document.createElement('div');
+    card.className = `townhall-item is-${p.status}`;
+
+    const top = document.createElement('div');
+    top.className = 'townhall-item-top';
+    const titleEl = document.createElement('div');
+    titleEl.className = 'townhall-item-title';
+    titleEl.textContent = `${p.title} (👍 ${p.votes.length})`;
+    const pill = document.createElement('span');
+    pill.className = `townhall-status-pill is-${p.status}`;
+    pill.textContent = p.status === 'approved' ? '✅ Godkjent' : p.status === 'rejected' ? '❌ Avslått' : '⏳ Åpen';
+    top.append(titleEl, pill);
+
+    const descEl = document.createElement('p');
+    descEl.className = 'townhall-item-desc';
+    descEl.textContent = p.description;
+
+    const meta = document.createElement('div');
+    meta.className = 'townhall-item-meta';
+    meta.textContent = `Innsendt av ${p.authorName} · ${formatShortDate(p.createdAt)}`;
+
+    card.append(top, descEl, meta);
+
+    if (p.status === 'open') {
+      const actions = document.createElement('div');
+      actions.className = 'townhall-admin-actions';
+      const noteInput = document.createElement('input');
+      noteInput.type = 'text';
+      noteInput.maxLength = 120;
+      noteInput.placeholder = 'Valgfri kommentar til spillerne...';
+
+      const approveBtn = document.createElement('button');
+      approveBtn.type = 'button';
+      approveBtn.className = 'townhall-approve-btn';
+      approveBtn.textContent = '✅ Godkjenn';
+      approveBtn.addEventListener('click', async () => {
+        const res = await decideProposal(p.id, 'approved', noteInput.value);
+        if (res) {
+          proposalsCache = res.list;
+          broadcastProposalEvent(res.proposal);
+          renderAdminProposals();
+          if (townhallOpen) renderTownHallProposals();
+          checkProposalNotifications(res.list);
+        }
+      });
+
+      const rejectBtn = document.createElement('button');
+      rejectBtn.type = 'button';
+      rejectBtn.className = 'townhall-reject-btn';
+      rejectBtn.textContent = '❌ Avslå';
+      rejectBtn.addEventListener('click', async () => {
+        const res = await decideProposal(p.id, 'rejected', noteInput.value);
+        if (res) {
+          proposalsCache = res.list;
+          broadcastProposalEvent(res.proposal);
+          renderAdminProposals();
+          if (townhallOpen) renderTownHallProposals();
+          checkProposalNotifications(res.list);
+        }
+      });
+
+      actions.append(noteInput, approveBtn, rejectBtn);
+      card.appendChild(actions);
+    } else if (p.adminNote) {
+      const noteEl = document.createElement('div');
+      noteEl.className = 'townhall-admin-note';
+      noteEl.textContent = `Kommentar: ${p.adminNote}`;
+      card.appendChild(noteEl);
+    }
+
+    adminProposalsListEl.appendChild(card);
+  }
+}
+
+async function openTownHall() {
+  if (activeRealm) return;
+  if (menuOpen) closeMenuModal();
+  if (questsOpen) closeQuestsModal();
+  if (characterOpen) closeCharacterModal();
+  if (decorOpen) closeDecorModal();
+  if (marketOpen) closeMarket();
+  if (gearShopOpen) closeGearShop();
+  if (casinoOpen) closeCasino();
+  if (arcadeOpen) closeArcade();
+  if (adminOpen) closeAdminPanel();
+  if (playersModalOpen) closePlayersModal();
+  if (npcOpen) closeNpcModal();
+  if (chatOpen) closeChat();
+
+  townhallOpen = true;
+  pressedKeys.clear();
+  updateMovement();
+  if (townhallFeedbackEl) townhallFeedbackEl.hidden = true;
+  townhallModalEl.hidden = false;
+  proposalsCache = getLocalProposals();
+  renderTownHallProposals();
+  audio.playSfx('click');
+  focusFirstInModal(townhallModalEl, closeTownhallBtn);
+
+  const synced = await loadProposals();
+  proposalsCache = synced;
+  renderTownHallProposals();
+  checkProposalNotifications(synced);
+}
+
+function closeTownHall() {
+  townhallOpen = false;
+  if (townhallModalEl) townhallModalEl.hidden = true;
+}
+
+async function initTownHallProposals() {
+  subscribeProposals((list) => {
+    proposalsCache = list;
+    if (townhallOpen) renderTownHallProposals();
+    if (adminOpen) renderAdminProposals();
+    checkProposalNotifications(list);
+  });
+  const list = await loadProposals();
+  proposalsCache = list;
+  checkProposalNotifications(list);
 }
 
 function closeAdminPanel() {
@@ -4294,7 +4622,7 @@ function openChat() {
     setStatus('Chatten er bare åpen i byen og under looting.');
     return;
   }
-  if (marketOpen || gearShopOpen || casinoOpen || arcadeOpen || adminOpen || authOpen || playersModalOpen || npcOpen || characterOpen || decorOpen || menuOpen || confirmSlideOpen || questsOpen || petModalOpen || ferryOpen || ferryActive || lootSummaryOpen || slideSummaryOpen || fishModalOpen || questNoticeOpen) return;
+  if (marketOpen || gearShopOpen || casinoOpen || arcadeOpen || adminOpen || townhallOpen || authOpen || playersModalOpen || npcOpen || characterOpen || decorOpen || menuOpen || confirmSlideOpen || questsOpen || petModalOpen || ferryOpen || ferryActive || lootSummaryOpen || slideSummaryOpen || fishModalOpen || questNoticeOpen) return;
 
   chatOpen = true;
   pressedKeys.clear();
@@ -4856,6 +5184,9 @@ async function startMultiplayerConnection() {
     },
     onCannonEvent: (ev) => {
       handleCannonNetworkEvent(ev);
+    },
+    onProposalEvent: (proposal) => {
+      applyIncomingProposal(proposal);
     },
     onStatusChange: (info) => {
       updateMultiplayerStatusUI(info);
@@ -5675,6 +6006,7 @@ function updateHudLoop() {
   const gearChanged = snapshot.nearGearShop !== nearGearShop;
   const casinoChanged = snapshot.nearCasino !== nearCasino;
   const arcadeChanged = snapshot.nearArcade !== nearArcade;
+  const townHallChanged = Boolean(snapshot.nearTownHall) !== nearTownHall;
   const fishingChanged = snapshot.nearFishing !== nearFishing;
   const mainlandFerryChanged = Boolean(snapshot.nearMainlandFerry) !== nearMainlandFerry;
   const islandFerryChanged = Boolean(snapshot.nearIslandFerry) !== nearIslandFerry;
@@ -5691,6 +6023,7 @@ function updateHudLoop() {
   nearGearShop = snapshot.nearGearShop;
   nearCasino = snapshot.nearCasino;
   nearArcade = snapshot.nearArcade;
+  nearTownHall = Boolean(snapshot.nearTownHall);
   nearFishing = snapshot.nearFishing;
   nearMainlandFerry = Boolean(snapshot.nearMainlandFerry);
   nearIslandFerry = Boolean(snapshot.nearIslandFerry);
@@ -5775,7 +6108,9 @@ function updateHudLoop() {
                       ? 'Gullkasinoet'
                       : snapshot.nearArcade
                         ? 'Spillhallen'
-                        : snapshot.nearFishing
+                        : snapshot.nearTownHall
+                          ? TOWN_HALL_SPOT.name
+                          : snapshot.nearFishing
                           ? t('fishingSpot')
                           : snapshot.isOnProperty
                             ? t('myProperty')
@@ -5809,6 +6144,8 @@ function updateHudLoop() {
       setStatus(t('casinoNearMsg'));
     } else if (arcadeChanged && nearArcade && !arcadeOpen && !roundActive) {
       setStatus('🎮 Spillhallen! Trykk Enter eller Space for enkle minispill!');
+    } else if (townHallChanged && nearTownHall && !townhallOpen && !roundActive) {
+      setStatus('🏛️ Rådhuset! Trykk Enter eller Space for å foreslå ideer & stemme!');
     } else if (fishingChanged && nearFishing && !roundActive && fishing.getState() === 'idle') {
       setStatus(t('msgFishingNear'));
     } else if (snapshot.zone.id !== lastZoneId) {
@@ -5854,7 +6191,7 @@ function updateHudLoop() {
     } else if (nearPortal || nearSlidePortal || nearCannonPortal) {
       label = 'Gå inn';
       ready = true;
-    } else if (nearMarket || nearGearShop || nearCasino || nearArcade) {
+    } else if (nearMarket || nearGearShop || nearCasino || nearArcade || nearTownHall) {
       label = 'Åpne';
       ready = true;
     } else if (nearFishing) {
@@ -5910,6 +6247,7 @@ function closeExitLootConfirm() {
 function getActiveModalEl() {
   if (confirmExitLootOpen) return confirmExitLootModalEl;
   if (adminOpen) return adminModalEl;
+  if (townhallOpen) return townhallModalEl;
   if (inviteModalOpen) return inviteModalEl;
   if (cannonBetOpen) return cannonBetModalEl;
   if (cannonInviteOpen) return cannonInviteModalEl;
@@ -5999,6 +6337,11 @@ function tryInteractNearby() {
 
   if (!roundActive && nearArcade) {
     openArcade();
+    return true;
+  }
+
+  if (!roundActive && nearTownHall) {
+    openTownHall();
     return true;
   }
 
@@ -6113,6 +6456,12 @@ window.addEventListener('keydown', (event) => {
   if (event.code === 'Escape' && adminOpen) {
     event.preventDefault();
     closeAdminPanel();
+    return;
+  }
+
+  if (event.code === 'Escape' && townhallOpen) {
+    event.preventDefault();
+    closeTownHall();
     return;
   }
 
@@ -6549,7 +6898,7 @@ slideDuckBtn.addEventListener('pointerdown', (event) => {
 
 // Klikk eller trykk direkte på 3D-ressurser, skattekister eller Byttemarkedet
 worldContainer.addEventListener('pointerdown', (event) => {
-  if (marketOpen || gearShopOpen || casinoOpen || arcadeOpen || adminOpen || authOpen || playersModalOpen || npcOpen || characterOpen || decorOpen || menuOpen || confirmSlideOpen || questsOpen || petModalOpen || ferryOpen || ferryActive || lootSummaryOpen || slideSummaryOpen || fishModalOpen || questNoticeOpen) return;
+  if (marketOpen || gearShopOpen || casinoOpen || arcadeOpen || adminOpen || townhallOpen || authOpen || playersModalOpen || npcOpen || characterOpen || decorOpen || menuOpen || confirmSlideOpen || questsOpen || petModalOpen || ferryOpen || ferryActive || lootSummaryOpen || slideSummaryOpen || fishModalOpen || questNoticeOpen) return;
   const result = world.handlePointerClick(event.clientX, event.clientY);
   if (!result) return;
 
@@ -6612,6 +6961,15 @@ worldContainer.addEventListener('pointerdown', (event) => {
       openArcade();
     } else {
       setStatus('Gå bort til Spillhallen (merket med G på kartet) for å spille!');
+    }
+    return;
+  }
+
+  if (result.townHall) {
+    if (nearTownHall) {
+      openTownHall();
+    } else {
+      setStatus('Gå bort til 🏛️ Rådhuset (merket med R på kartet) for å foreslå & stemme!');
     }
     return;
   }
@@ -7741,7 +8099,52 @@ if (mobileActionBtn) {
   mobileActionBtn.addEventListener('click', triggerMobileAction);
 }
 
+if (closeTownhallBtn) {
+  closeTownhallBtn.addEventListener('click', () => {
+    closeTownhallBtn.blur();
+    closeTownHall();
+  });
+}
+if (townhallModalEl) {
+  townhallModalEl.addEventListener('click', (event) => {
+    if (event.target === townhallModalEl) closeTownHall();
+  });
+}
+if (townhallTabOpenBtn) townhallTabOpenBtn.addEventListener('click', () => { townhallTab = 'open'; renderTownHallProposals(); });
+if (townhallTabApprovedBtn) townhallTabApprovedBtn.addEventListener('click', () => { townhallTab = 'approved'; renderTownHallProposals(); });
+if (townhallTabRejectedBtn) townhallTabRejectedBtn.addEventListener('click', () => { townhallTab = 'rejected'; renderTownHallProposals(); });
+if (townhallFormEl) {
+  townhallFormEl.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!townhallFeedbackEl) return;
+    townhallFeedbackEl.hidden = false;
+    const res = await submitProposal({
+      playerId: getProposalPlayerId(),
+      authorName: sanitizeDisplayName(state.player.displayName, 'Spiller'),
+      level: state.player.level ?? 1,
+      title: townhallTitleInputEl?.value || '',
+      description: townhallDescInputEl?.value || '',
+    });
+    if (!res.ok) {
+      townhallFeedbackEl.textContent = res.error;
+      townhallFeedbackEl.className = 'auth-feedback is-error';
+      return;
+    }
+    proposalsCache = res.list;
+    broadcastProposalEvent(res.proposal);
+    if (townhallTitleInputEl) townhallTitleInputEl.value = '';
+    if (townhallDescInputEl) townhallDescInputEl.value = '';
+    townhallFeedbackEl.textContent = '🎉 Forslaget ditt er sendt inn til Rådhuset!';
+    townhallFeedbackEl.className = 'auth-feedback is-ok';
+    townhallTab = 'open';
+    audio.playSfx('coin');
+    renderTownHallProposals();
+    if (adminOpen) renderAdminProposals();
+  });
+}
+
 // Starter spillet, 3D-loopen og minikartet
 world.startLoop();
 loadGame();
+initTownHallProposals();
 updateHudLoop();

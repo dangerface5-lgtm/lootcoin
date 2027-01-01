@@ -1382,6 +1382,225 @@ button:disabled {
 }
 
 /* Byttemarked-vindu */
+#townhall-modal {
+  z-index: 48;
+}
+
+.market-dialog.townhall-dialog {
+  max-width: 560px;
+}
+
+.townhall-submit-card {
+  background: #f1f5f9;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 14px;
+  padding: 12px;
+  margin-bottom: 12px;
+}
+
+.townhall-lock-msg {
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: #fef3c7;
+  border: 1px solid #f59e0b;
+  color: #78350f;
+  font-size: 0.86rem;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+.townhall-lock-msg[hidden] {
+  display: none;
+}
+
+.townhall-form {
+  display: grid;
+  gap: 8px;
+}
+
+.townhall-form[hidden] {
+  display: none;
+}
+
+.townhall-form input,
+.townhall-form textarea {
+  font: inherit;
+  font-size: 0.9rem;
+  padding: 8px 11px;
+  border-radius: 10px;
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
+  color: #1e293b;
+  resize: vertical;
+}
+
+.townhall-form input:focus,
+.townhall-form textarea:focus {
+  outline: 2px solid #2563eb;
+  border-color: #2563eb;
+}
+
+.townhall-form-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.townhall-tabs {
+  margin-bottom: 10px;
+}
+
+.townhall-list {
+  display: grid;
+  gap: 9px;
+}
+
+.townhall-item {
+  background: #f8fafc;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 11px 13px;
+  display: grid;
+  gap: 6px;
+}
+
+.townhall-item.is-approved {
+  background: #ecfdf5;
+  border-color: #34d399;
+}
+
+.townhall-item.is-rejected {
+  background: #fef2f2;
+  border-color: #fca5a5;
+}
+
+.townhall-item-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.townhall-item-title {
+  font-weight: 800;
+  font-size: 0.96rem;
+  color: #0f172a;
+}
+
+.townhall-item-desc {
+  margin: 0;
+  font-size: 0.86rem;
+  color: #334155;
+  line-height: 1.38;
+}
+
+.townhall-item-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.townhall-item-meta {
+  font-size: 0.76rem;
+  color: #64748b;
+}
+
+.townhall-vote-btn {
+  padding: 6px 12px;
+  font-size: 0.84rem;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #1e293b;
+  font-weight: 700;
+}
+
+.townhall-vote-btn:hover:not(:disabled) {
+  background: #cbd5e1;
+}
+
+.townhall-vote-btn.is-voted {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.townhall-status-pill {
+  font-size: 0.73rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.townhall-status-pill.is-open {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.townhall-status-pill.is-approved {
+  background: #bbf7d0;
+  color: #14532d;
+}
+
+.townhall-status-pill.is-rejected {
+  background: #fecaca;
+  color: #7f1d1d;
+}
+
+.townhall-admin-note {
+  padding: 6px 9px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.75);
+  border: 1px dashed #94a3b8;
+  font-size: 0.8rem;
+  color: #334155;
+}
+
+.townhall-admin-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.townhall-admin-actions input {
+  flex: 1;
+  min-width: 140px;
+  font: inherit;
+  font-size: 0.8rem;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+}
+
+.townhall-reject-btn {
+  background: #dc2626 !important;
+  padding: 6px 11px !important;
+  font-size: 0.8rem !important;
+}
+
+.townhall-approve-btn {
+  background: #16a34a !important;
+  padding: 6px 11px !important;
+  font-size: 0.8rem !important;
+}
+
+.admin-proposals-section {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 2px solid #e2e8f0;
+}
+
+.admin-proposals-heading {
+  margin: 0 0 4px;
+  font-size: 1rem;
+  color: #0f172a;
+}
+
 .market-modal {
   position: absolute;
   inset: 0;

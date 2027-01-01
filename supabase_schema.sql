@@ -118,6 +118,46 @@ CREATE TABLE IF NOT EXISTS player_saves (
 
 ALTER TABLE player_saves ENABLE ROW LEVEL SECURITY;
 
+-- =====================================================================
+-- RÅDHUSET: SPILLERFORSLAG & AVSTEMNING (VALGFRITT – KJØR I SQL EDITOR!)
+-- =====================================================================
+-- Lar alle spillere se forslag, stemme og synkronisere på tvers av enheter.
+-- (Appen fungerer også umiddelbart lokalt + via Realtime uten denne tabellen!)
+
+CREATE TABLE IF NOT EXISTS townhall_proposals (
+  id text PRIMARY KEY,
+  title text NOT NULL,
+  description text NOT NULL,
+  author_id text NOT NULL,
+  author_name text NOT NULL DEFAULT 'Spiller',
+  votes jsonb NOT NULL DEFAULT '[]'::jsonb,
+  status text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'approved', 'rejected')),
+  admin_note text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  decided_at timestamptz
+);
+
+ALTER TABLE townhall_proposals ENABLE ROW LEVEL SECURITY;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies WHERE tablename = 'townhall_proposals' AND policyname = 'Public read townhall_proposals'
+  ) THEN
+    CREATE POLICY "Public read townhall_proposals" ON townhall_proposals FOR SELECT USING (true);
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies WHERE tablename = 'townhall_proposals' AND policyname = 'Public insert townhall_proposals'
+  ) THEN
+    CREATE POLICY "Public insert townhall_proposals" ON townhall_proposals FOR INSERT WITH CHECK (true);
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies WHERE tablename = 'townhall_proposals' AND policyname = 'Public update townhall_proposals'
+  ) THEN
+    CREATE POLICY "Public update townhall_proposals" ON townhall_proposals FOR UPDATE USING (true);
+  END IF;
+END $$;
+
 DROP POLICY IF EXISTS "Spiller leser egen lagring" ON player_saves;
 CREATE POLICY "Spiller leser egen lagring"
   ON player_saves FOR SELECT

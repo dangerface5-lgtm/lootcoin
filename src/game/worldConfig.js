@@ -256,6 +256,19 @@ export const TOWN_HALL = {
   z: -18.0,
 };
 
+// Interaktiv sone foran inngangen til Rådhuset (spillerforslag & avstemning!)
+export const TOWN_HALL_SPOT = {
+  id: 'town-hall',
+  name: 'Rådhuset',
+  x: 28.5,
+  z: -13.4,
+  radius: 3.1,
+};
+
+export function isNearTownHall(x, z) {
+  return Math.hypot(x - TOWN_HALL_SPOT.x, z - TOWN_HALL_SPOT.z) <= TOWN_HALL_SPOT.radius;
+}
+
 export const FOUNTAIN_POS = {
   x: 28.5,
   z: 2.0,

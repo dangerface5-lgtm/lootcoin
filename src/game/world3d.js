@@ -29,6 +29,7 @@ import {
   ROADS,
   SLIDE_PORTAL,
   TOWN_HALL,
+  TOWN_HALL_SPOT,
   TOWN_SIGNS,
   VILLAGE_HOUSES,
   WORLD_BOUNDS,
@@ -46,8 +47,9 @@ import {
   isNearMainlandFerry,
   isNearMarket,
   isNearSlidePortal,
+  isNearTownHall,
   isZoneUnlocked,
-} from './worldConfig.js?v=42';
+} from './worldConfig.js?v=44';
 
 const PLAYER_SPEED = 7.2;
 const COLLECT_DISTANCE = 2.2;
@@ -2011,11 +2013,25 @@ export function createWorld3D(container) {
     overworldGroup.add(house);
   }
 
-  // Rådhus med klokketårn øverst på Rådhusgata
+  // Rådhus med klokketårn øverst på Rådhusgata + glødende inngangsring for spillerforslag!
   const townHall = createTownHall();
   townHall.scale.setScalar(1.22);
   townHall.position.set(TOWN_HALL.x, 0, TOWN_HALL.z);
   overworldGroup.add(townHall);
+
+  const townHallRing = new THREE.Mesh(
+    new THREE.RingGeometry(1.85, 2.24, 32),
+    new THREE.MeshBasicMaterial({
+      color: 0x3b82f6,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+    })
+  );
+  townHallRing.rotation.x = -Math.PI / 2;
+  townHallRing.position.set(TOWN_HALL_SPOT.x, 0.11, TOWN_HALL_SPOT.z);
+  overworldGroup.add(townHallRing);
 
   // Hovedmarkedet på torget (klikkbart og kan åpnes med Space!)
   const mainMarketStall = createMarketStall(0x2f7d4d, 0);
@@ -3816,6 +3832,11 @@ export function createWorld3D(container) {
         return { arcade: true };
       }
 
+      const thHits = raycaster.intersectObject(townHall, true);
+      if (thHits.length > 0) {
+        return { townHall: true };
+      }
+
       for (const npc of npcs) {
         const npcHits = raycaster.intersectObject(npc.root, true);
         if (npcHits.length > 0) {
@@ -3872,6 +3893,7 @@ export function createWorld3D(container) {
       nearGearShop: !activeRealm && isZoneUnlocked('village', currentCabinLevel) && isNearGearShop(x, z),
       nearCasino: !activeRealm && isZoneUnlocked('village', currentCabinLevel) && isNearCasino(x, z),
       nearArcade: !activeRealm && isZoneUnlocked('village', currentCabinLevel) && isNearArcade(x, z),
+      nearTownHall: !activeRealm && !onIsland && isZoneUnlocked('village', currentCabinLevel) && isNearTownHall(x, z),
       nearFishing: !activeRealm && !onIsland && isZoneUnlocked('village', currentCabinLevel) && isNearFishing(x, z),
       nearMainlandFerry: !activeRealm && !onIsland && !ferryTrip && isZoneUnlocked('village', currentCabinLevel) && isNearMainlandFerry(x, z),
       nearIslandFerry: !activeRealm && onIsland && !ferryTrip && isNearIslandFerry(x, z),

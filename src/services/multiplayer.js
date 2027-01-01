@@ -39,6 +39,7 @@ let listeners = {
   onChatMessage: null,
   onPlotInvite: null,
   onCannonEvent: null,
+  onProposalEvent: null,
   onStatusChange: null,
 };
 
@@ -230,6 +231,8 @@ function startLocalChannel(roomId) {
       if (ev && (!ev.targetPlayerId || ev.targetPlayerId === localPlayerId)) {
         listeners.onCannonEvent(ev);
       }
+    } else if (data.type === 'proposal' && listeners.onProposalEvent) {
+      if (data.proposal) listeners.onProposalEvent(data.proposal);
     }
   };
 
@@ -298,6 +301,11 @@ async function startSupabaseChannel(roomId) {
       if (listeners.onCannonEvent) listeners.onCannonEvent(payload);
     });
 
+    channel.on('broadcast', { event: 'proposal' }, ({ payload }) => {
+      if (!payload || payload.fromPlayerId === localPlayerId) return;
+      if (payload.proposal && listeners.onProposalEvent) listeners.onProposalEvent(payload.proposal);
+    });
+
     channel.on('presence', { event: 'leave' }, ({ key }) => {
       if (key) removeRemote(key);
     });
@@ -357,12 +365,13 @@ export async function connectMultiplayer({
   onChatMessage,
   onPlotInvite,
   onCannonEvent,
+  onProposalEvent,
   onStatusChange,
 }) {
   teardown();
   localPlayerId = playerId;
   currentRoom = SERVER_REGIONS.some((r) => r.id === serverRoom) ? serverRoom : 'no-1';
-  listeners = { onPlayersChange, onChatMessage, onPlotInvite, onCannonEvent, onStatusChange };
+  listeners = { onPlayersChange, onChatMessage, onPlotInvite, onCannonEvent, onProposalEvent, onStatusChange };
 
   if (isSupabaseConfigured()) {
     await startSupabaseChannel(currentRoom);
@@ -440,6 +449,24 @@ export function broadcastCannonEvent(eventPayload) {
     channel.send({
       type: 'broadcast',
       event: 'cannon',
+      payload,
+    });
+  }
+}
+
+export function broadcastProposalEvent(proposal) {
+  if (!proposal || !localPlayerId) return;
+  const payload = { proposal, fromPlayerId: localPlayerId, sentAt: Date.now() };
+  if (mode === 'local' && broadcastChannel) {
+    broadcastChannel.postMessage({
+      type: 'proposal',
+      playerId: localPlayerId,
+      proposal,
+    });
+  } else if (mode === 'supabase' && channel && channelSubscribed) {
+    channel.send({
+      type: 'broadcast',
+      event: 'proposal',
       payload,
     });
   }
