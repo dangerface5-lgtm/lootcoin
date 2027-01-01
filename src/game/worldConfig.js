@@ -177,6 +177,26 @@ export function isNearSlidePortal(x, z, cabinLevel = 1) {
   return Math.hypot(x - SLIDE_PORTAL.x, z - SLIDE_PORTAL.z) <= SLIDE_PORTAL.radius;
 }
 
+// Fysisk portal til Kanon 3D-duell (åpen plass i vestkant av Sentrum, speilvendt mot Vannsklie-portalen!)
+export const CANNON_PORTAL = {
+  id: 'portal-cannon',
+  kind: 'cannon',
+  zoneId: 'village',
+  name: 'Kanon-portalen',
+  shortName: 'Kanon 3D',
+  icon: '💣',
+  x: 23.2,
+  z: 7.4,
+  radius: 2.8,
+  color: 0xea580c,
+  mapColor: '#ea580c',
+};
+
+export function isNearCannonPortal(x, z, cabinLevel = 1) {
+  if (!isZoneUnlocked(CANNON_PORTAL.zoneId, cabinLevel)) return false;
+  return Math.hypot(x - CANNON_PORTAL.x, z - CANNON_PORTAL.z) <= CANNON_PORTAL.radius;
+}
+
 export function getPortalByDistrict(districtId) {
   return LOOT_PORTALS.find((p) => p.districtId === districtId) || LOOT_PORTALS[0];
 }

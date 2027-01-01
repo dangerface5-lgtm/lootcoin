@@ -4,6 +4,7 @@
 import { TOWN_NPCS } from './npcConfig.js';
 import {
   ARCADE_SPOT,
+  CANNON_PORTAL,
   CASINO_SPOT,
   FERRY_ISLAND,
   FERRY_MAINLAND,
@@ -21,7 +22,7 @@ import {
   VILLAGE_HOUSES,
   ZONES,
   isZoneUnlocked,
-} from './worldConfig.js';
+} from './worldConfig.js?v=42';
 
 const MAP_MIN_X = -27;
 const MAP_MAX_X = 112;
@@ -263,6 +264,26 @@ export function createMinimap(canvas) {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('S', sx, sy + 0.5);
+    }
+
+    // Fysisk portal til Kanon 3D (oransje-rød sirkel med 💣)
+    {
+      const unlockedC = isZoneUnlocked(CANNON_PORTAL.zoneId, snapshot.cabinLevel);
+      const cx = toX(CANNON_PORTAL.x);
+      const cy = toY(CANNON_PORTAL.z);
+      ctx.fillStyle = unlockedC ? CANNON_PORTAL.mapColor : '#7a8380';
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 7.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 9.5px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('💣', cx, cy + 0.5);
     }
 
     // Hus, rådhus (R), parkdam, fontene og Byttemarked (M) i Landsbyen

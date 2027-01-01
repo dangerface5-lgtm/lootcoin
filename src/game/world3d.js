@@ -13,6 +13,7 @@ import {
 import { TOWN_NPCS } from './npcConfig.js';
 import {
   ARCADE_SPOT,
+  CANNON_PORTAL,
   CASINO_SPOT,
   FERRY_ISLAND,
   FERRY_MAINLAND,
@@ -37,6 +38,7 @@ import {
   isHiddenBehindBuilding,
   isInsideProperty,
   isNearArcade,
+  isNearCannonPortal,
   isNearCasino,
   isNearFishing,
   isNearGearShop,
@@ -45,7 +47,7 @@ import {
   isNearMarket,
   isNearSlidePortal,
   isZoneUnlocked,
-} from './worldConfig.js';
+} from './worldConfig.js?v=42';
 
 const PLAYER_SPEED = 7.2;
 const COLLECT_DISTANCE = 2.2;
@@ -2313,9 +2315,9 @@ export function createWorld3D(container) {
     }
   }
 
-  // Fysiske 3D loot-portaler + vannsklie-portalen!
+  // Fysiske 3D loot-portaler + vannsklie-portalen + kanon-portalen!
   const lootPortals = [];
-  for (const pDef of [...LOOT_PORTALS, SLIDE_PORTAL]) {
+  for (const pDef of [...LOOT_PORTALS, SLIDE_PORTAL, CANNON_PORTAL]) {
     if (isHiddenBehindBuilding(pDef.x, pDef.z)) {
       console.warn(`Portal "${pDef.name}" står gjemt bak et hus (${pDef.x}, ${pDef.z})`);
     }
@@ -3841,6 +3843,7 @@ export function createWorld3D(container) {
         const pHits = raycaster.intersectObject(portal.root, true);
         if (pHits.length > 0) {
           if (portal.def.kind === 'slide') return { slidePortal: portal.def };
+          if (portal.def.kind === 'cannon') return { cannonPortal: portal.def };
           return { portal: portal.def };
         }
       }
@@ -3884,6 +3887,7 @@ export function createWorld3D(container) {
             })()
           : null,
       nearSlidePortal: !activeRealm && !onIsland && !ferryTrip ? isNearSlidePortal(x, z, currentCabinLevel) : false,
+      nearCannonPortal: !activeRealm && !onIsland && !ferryTrip ? isNearCannonPortal(x, z, currentCabinLevel) : false,
       nearNpc: !activeRealm && isZoneUnlocked('village', currentCabinLevel) ? findNearestNpc(x, z) : null,
       realm: activeRealm,
       cabinLevel: currentCabinLevel,

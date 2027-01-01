@@ -44,7 +44,7 @@ import {
   getEquippedSpeedMultiplier,
   getPetBonus,
 } from './game/shopConfig.js';
-import { createMinimap } from './game/minimap.js?v=38';
+import { createMinimap } from './game/minimap.js?v=42';
 import { getHolidayInfo } from './game/seasons.js?v=31';
 import { createSlide3D } from './game/slide3d.js?v=23';
 import {
@@ -54,8 +54,8 @@ import {
   getUpgradeButtonLabel,
   getUpgradeCost,
 } from './game/state.js?v=23';
-import { createWorld3D } from './game/world3d.js?v=38';
-import { GATES, ISLAND_UNLOCK, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=38';
+import { createWorld3D } from './game/world3d.js?v=42';
+import { CANNON_PORTAL, GATES, ISLAND_UNLOCK, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=42';
 import { clearAdminLog, getAdminLog, recordAdminPlayerSeen } from './services/adminLog.js?v=24';
 import { createAudioEngine } from './services/audio.js?v=20';
 import { sendChatMessage, subscribeToChat } from './services/chat.js?v=39';
@@ -421,6 +421,7 @@ let ferryOpen = false;
 let ferrySide = 'mainland';
 let nearPortal = null;
 let nearSlidePortal = false;
+let nearCannonPortal = false;
 let nearNpc = null;
 let marketOpen = false;
 let gearShopOpen = false;
@@ -2852,7 +2853,15 @@ function closeCannonDuel(notifyOpponent = true) {
   if (activeRealm === 'cannon') activeRealm = null;
   roundActive = false;
   cannonOpponentId = null;
+  lastZoneText = '';
   audio.setMusicMode('adventure');
+  if (notifyOpponent) {
+    setStatus(
+      nearCannonPortal
+        ? '💣 Kanon-portalen! Trykk Enter eller Space for å starte Kanon 3D-duell!'
+        : 'Tilbake i byen!'
+    );
+  }
 }
 
 function challengePlayerToCannon(targetId, targetName) {
@@ -5410,6 +5419,8 @@ function updateHudLoop() {
   const nextPortalId = snapshot.nearPortal ? snapshot.nearPortal.id : null;
   const prevSlidePortal = nearSlidePortal;
   const nextSlidePortal = Boolean(snapshot.nearSlidePortal);
+  const prevCannonPortal = nearCannonPortal;
+  const nextCannonPortal = Boolean(snapshot.nearCannonPortal);
   const prevNpcId = nearNpc ? nearNpc.id : null;
   const nextNpcId = snapshot.nearNpc ? snapshot.nearNpc.id : null;
   isOnProperty = snapshot.isOnProperty;
@@ -5424,6 +5435,7 @@ function updateHudLoop() {
   ferryActive = Boolean(snapshot.ferryActive);
   nearPortal = snapshot.nearPortal;
   nearSlidePortal = nextSlidePortal;
+  nearCannonPortal = nextCannonPortal;
   nearNpc = snapshot.nearNpc;
 
   if (!nearFishing && fishing.getState() !== 'idle') {
@@ -5473,6 +5485,8 @@ function updateHudLoop() {
       }
     }
     drawLootMap();
+  } else if (activeRealm === 'cannon') {
+    zoneNameEl.textContent = '💣 Kanon 3D';
   } else if (activeRealm) {
     zoneNameEl.textContent = t('slideName');
   } else {
@@ -5488,7 +5502,9 @@ function updateHudLoop() {
               ? snapshot.nearPortal.name
               : snapshot.nearSlidePortal
                 ? SLIDE_PORTAL.name
-                : snapshot.nearMarket
+                : snapshot.nearCannonPortal
+                  ? CANNON_PORTAL.name
+                  : snapshot.nearMarket
                   ? t('marketName')
                   : snapshot.nearGearShop
                     ? t('gearShopTitle')
@@ -5520,6 +5536,8 @@ function updateHudLoop() {
       setStatus(t('portalNearMsg', { icon: nearPortal.icon, name: nearPortal.name }));
     } else if (nextSlidePortal && !prevSlidePortal && !confirmSlideOpen && !roundActive) {
       setStatus('🌊 Vannsklie-portalen! Trykk Enter eller Space for å kjøre til mållinjen!');
+    } else if (nextCannonPortal && !prevCannonPortal && !confirmSlideOpen && !roundActive) {
+      setStatus('💣 Kanon-portalen! Trykk Enter eller Space for å starte Kanon 3D-duell!');
     } else if (marketChanged && nearMarket && !marketOpen && !roundActive) {
       setStatus(t('msgMarketNear'));
     } else if (gearChanged && nearGearShop && !gearShopOpen && !roundActive) {
@@ -5538,7 +5556,7 @@ function updateHudLoop() {
     }
   }
 
-  if (propertyChanged || prevPortalId !== nextPortalId || prevSlidePortal !== nextSlidePortal) {
+  if (propertyChanged || prevPortalId !== nextPortalId || prevSlidePortal !== nextSlidePortal || prevCannonPortal !== nextCannonPortal) {
     render();
   }
 
@@ -5570,7 +5588,7 @@ function updateHudLoop() {
     } else if (nearMainlandFerry || nearIslandFerry) {
       label = 'Ferje';
       ready = true;
-    } else if (nearPortal || nearSlidePortal) {
+    } else if (nearPortal || nearSlidePortal || nearCannonPortal) {
       label = 'Gå inn';
       ready = true;
     } else if (nearMarket || nearGearShop || nearCasino || nearArcade) {
@@ -5737,6 +5755,11 @@ function tryInteractNearby() {
 
   if (!roundActive && nearSlidePortal) {
     openActivityConfirm('slide');
+    return true;
+  }
+
+  if (!roundActive && nearCannonPortal) {
+    startCannonDuel({ mode: 'bot' });
     return true;
   }
 
@@ -6328,6 +6351,15 @@ worldContainer.addEventListener('pointerdown', (event) => {
       openActivityConfirm('slide');
     } else {
       setStatus('Gå bort til 🌊 Vannsklie-portalen (merket med S på kartet) for å kjøre!');
+    }
+    return;
+  }
+
+  if (result.cannonPortal) {
+    if (nearCannonPortal) {
+      startCannonDuel({ mode: 'bot' });
+    } else {
+      setStatus('Gå bort til 💣 Kanon-portalen (merket med 💣 på kartet) for å spille Kanon 3D!');
     }
     return;
   }
