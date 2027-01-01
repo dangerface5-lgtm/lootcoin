@@ -9,7 +9,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./assets/images/icon.svg" type="image/svg+xml" />
     <title>LootCoin</title>
-    <link rel="stylesheet" href="./src/styles.css?v=44" />
+    <link rel="stylesheet" href="./src/styles.css?v=45" />
   </head>
   <body>
     <div class="game-shell">
@@ -383,12 +383,24 @@
         </div>
       </div>
 
-      <!-- Kanon-duell: velg innsats & legg mynter i potten -->
+      <!-- Kanon-duell: velg motstander (Robot eller andre spillere) og innsats i potten -->
       <div id="cannon-bet-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="cannon-bet-title" hidden>
         <div class="market-dialog menu-dialog loot-summary-dialog">
-          <div class="pet-hero-icon" aria-hidden="true">💰</div>
-          <h2 id="cannon-bet-title">Sats mynter i potten!</h2>
-          <p id="cannon-bet-subtitle" class="pet-modal-text">Velg hvor mange mynter hver spiller legger i potten.</p>
+          <div class="pet-hero-icon" aria-hidden="true">💣</div>
+          <h2 id="cannon-bet-title">Kanon 3D – velg motstander &amp; pott!</h2>
+          <p id="cannon-bet-subtitle" class="pet-modal-text">Velg hvem du vil møte og hvor mange mynter dere legger i potten.</p>
+
+          <div id="cannon-mode-tabs" class="casino-tabs cannon-mode-tabs" role="tablist" aria-label="Velg motstander">
+            <button id="cannon-mode-bot-btn" type="button" class="choice-btn is-active">🤖 Robot-kaptein</button>
+            <button id="cannon-mode-players-btn" type="button" class="choice-btn">👥 Andre spillere</button>
+          </div>
+
+          <div id="cannon-opponent-picker" class="cannon-opponent-picker" hidden>
+            <div class="cannon-picker-label">Velg hvem du vil utfordre:</div>
+            <div id="cannon-opponent-list" class="cannon-opponent-list"></div>
+          </div>
+
+          <p id="cannon-bot-limit-note" class="cannon-bot-limit-note" hidden></p>
 
           <div class="cannon-bet-grid" role="group" aria-label="Velg innsats">
             <button type="button" class="choice-btn cannon-bet-preset" data-bet="0">Gratis</button>
@@ -401,19 +413,19 @@
 
           <label class="cannon-bet-custom-wrap" for="cannon-bet-input">
             <span>Egen sum (du har <strong id="cannon-bet-balance">0</strong> 🪙):</span>
-            <input id="cannon-bet-input" type="number" min="0" step="5" value="25" inputmode="numeric" />
+            <input id="cannon-bet-input" type="number" min="0" step="5" value="10" inputmode="numeric" />
           </label>
 
           <div id="cannon-bet-pot-box" class="cannon-pot-summary">
-            <div>Innsats per spiller: <strong id="cannon-bet-each">25</strong> 🪙</div>
-            <div class="cannon-pot-total">🏆 Total pott: <strong id="cannon-bet-pot">50</strong> 🪙</div>
+            <div>Innsats per spiller: <strong id="cannon-bet-each">10</strong> 🪙</div>
+            <div class="cannon-pot-total">🏆 Total pott: <strong id="cannon-bet-pot">20</strong> 🪙</div>
           </div>
 
           <p id="cannon-bet-error" class="cannon-bet-error" role="status" hidden></p>
 
           <div class="menu-actions pet-modal-actions">
             <button id="cannon-bet-cancel-btn" type="button" class="close-btn">Avbryt</button>
-            <button id="cannon-bet-confirm-btn" type="button">📨 Send utfordring</button>
+            <button id="cannon-bet-confirm-btn" type="button">⚔️ Spill!</button>
           </div>
         </div>
       </div>
@@ -919,6 +931,6 @@
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=44"></script>
+    <script type="module" src="./src/main.js?v=45"></script>
   </body>
 </html>

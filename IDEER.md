@@ -13,7 +13,7 @@ Endringer her lagres i skyen uten at du trenger PC.
 - [x] Boligoppgradering: `Telt` → `Hytte` → `Hus` → `Herregård` → `Slott` + egen tomtepynt
 - [x] **3D Loot-ekspedisjoner** med tilfeldige løkker, 3 fysiske portaler (`P` på kartet) og fangst-feiring
 - [x] **NPC-oppdrag** hos **Bakeren Mia**, **Smeden Tor** og **Gartneren Nora** med tydelige kartpiler
-- [x] **Byttehandler (`⇄`)**, **Kjøpesenteret (`🛍`)** *(eget innendørs 3D-rom der du går mellom **Jernvare**, **Klesbutikk**, **Dyrebutikk**, **Sport & Fritid** og **Gull & LT-galleri**!)*, **Gullkasinoet (`K`)**, **Spillhallen (`G`)** (4 minispill: Huskepar, Reaksjon, Treff stjernen & **💣 Kanon 3D** — egen portal, 10 baner & pott!) og **🏛️ Rådhuset (`R`)** *(spillerforslag Nivå 5+, 1/uke, stemmer, admin godkjenn/avslå + varsel!)*
+- [x] **Byttehandler (`⇄`)**, **Kjøpesenteret (`🛍`)** *(eget innendørs 3D-rom der du går mellom **Jernvare**, **Klesbutikk**, **Dyrebutikk**, **Sport & Fritid** og **Gull & LT-galleri**!)*, **Gullkasinoet (`K`)**, **Spillhallen (`G`)** (4 minispill: Huskepar, Reaksjon, Treff stjernen & **💣 Kanon 3D** — egen portal, smooth 3D-glidning, motstandervalg, balansert robot-grense & pott!) og **🏛️ Rådhuset (`R`)** *(spillerforslag Nivå 5+, 1/uke, stemmer, admin godkjenn/avslå + varsel!)*
 - [x] **Administrator-panel** (Meny → Admin: online spillere, historikk, klokkeslett, søk, JSON-eksport + `admin_player_logs` skisse for server/IP senere)
 - [x] **Fiskeplass (`F`)** med hoppende 3D-fisk, vannringer og sjelden **1-av-50 bonus**
 - [x] **Kjæledyr**: 🐈 **Katt** (nivå 10, 200 mynter) og 🐕 **Hund** (nivå 20, 450 mynter) med kjøp-feiring og mat

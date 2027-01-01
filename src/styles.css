@@ -2448,6 +2448,56 @@ body.is-mobile .controls-hint {
   margin: 12px 0;
 }
 
+.cannon-mode-tabs {
+  margin: 10px 0 8px;
+}
+
+.cannon-opponent-picker {
+  text-align: left;
+  background: #f1f5f9;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 12px;
+  padding: 9px 10px;
+  margin: 6px 0 10px;
+}
+
+.cannon-opponent-picker[hidden] {
+  display: none;
+}
+
+.cannon-picker-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #475569;
+  margin-bottom: 6px;
+}
+
+.cannon-opponent-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cannon-bot-limit-note {
+  margin: 4px 0 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: #eff6ff;
+  border: 1px solid #93c5fd;
+  color: #1e3a8a;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.cannon-bot-limit-note[hidden] {
+  display: none;
+}
+
+.cannon-bet-preset:disabled {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
 .cannon-bet-custom-wrap {
   display: grid;
   gap: 6px;

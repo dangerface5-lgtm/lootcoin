@@ -2,7 +2,7 @@
 // skjulte overraskelser, spillregler og db.js.
 
 import { createMemoryDeck, getMemoryReward, getReactionReward, getStarCatchReward } from './game/arcade.js?v=23';
-import { createCannonGame } from './game/cannon.js?v=41';
+import { createCannonGame, getBotMaxBet, getNextBotBetTier } from './game/cannon.js?v=45';
 import { CASINO_BETS, SLOT_SYMBOLS, flipCasinoCoin, spinSlotMachine } from './game/casino.js';
 import { createFishingController } from './game/fishing.js?v=20';
 import { DECOR_ITEMS, DEFAULT_DECOR, LT_PRESTIGE_PREVIEW } from './game/decorConfig.js?v=20';
@@ -251,6 +251,12 @@ const cannonBetPotEl = document.getElementById('cannon-bet-pot');
 const cannonBetErrorEl = document.getElementById('cannon-bet-error');
 const cannonBetCancelBtn = document.getElementById('cannon-bet-cancel-btn');
 const cannonBetConfirmBtn = document.getElementById('cannon-bet-confirm-btn');
+const cannonModeTabsEl = document.getElementById('cannon-mode-tabs');
+const cannonModeBotBtn = document.getElementById('cannon-mode-bot-btn');
+const cannonModePlayersBtn = document.getElementById('cannon-mode-players-btn');
+const cannonOpponentPickerEl = document.getElementById('cannon-opponent-picker');
+const cannonOpponentListEl = document.getElementById('cannon-opponent-list');
+const cannonBotLimitNoteEl = document.getElementById('cannon-bot-limit-note');
 const cannonBetPresetBtns = Array.from(document.querySelectorAll('.cannon-bet-preset'));
 const memoryMovesEl = document.getElementById('memory-moves');
 const memoryPairsEl = document.getElementById('memory-pairs');
@@ -2802,22 +2808,24 @@ const cannonGame = createCannonGame(cannonStageEl, {
     if (cannonOppHpEl) cannonOppHpEl.textContent = formatHearts(st.oppHp);
     if (cannonMyHpEl) cannonMyHpEl.textContent = formatHearts(st.myHp);
   },
-  onMove: (lane) => {
+  onMove: (payload) => {
     if (cannonMode === 'multiplayer' && cannonOpponentId) {
       broadcastCannonEvent({
         kind: 'move',
         targetPlayerId: cannonOpponentId,
-        lane,
+        x: typeof payload === 'object' ? payload.x : undefined,
+        lane: typeof payload === 'object' ? payload.lane : payload,
       });
     }
   },
-  onFire: (lane) => {
+  onFire: (payload) => {
     audio.playSfx('splash');
     if (cannonMode === 'multiplayer' && cannonOpponentId) {
       broadcastCannonEvent({
         kind: 'fire',
         targetPlayerId: cannonOpponentId,
-        lane,
+        x: typeof payload === 'object' ? payload.x : undefined,
+        lane: typeof payload === 'object' ? payload.lane : payload,
       });
     }
   },
@@ -2887,9 +2895,62 @@ function sanitizeCannonBet(rawVal) {
   return n;
 }
 
+function renderCannonOpponentPicker() {
+  if (!cannonOpponentListEl || !cannonBetContext) return;
+  cannonOpponentListEl.innerHTML = '';
+  const players = Array.isArray(remotePlayersList) ? remotePlayersList : [];
+  if (players.length === 0) {
+    const empty = document.createElement('span');
+    empty.className = 'trade-detail';
+    empty.textContent = 'Ingen andre spillere online akkurat nå – velg Robot-kaptein eller få en venn til å logge inn!';
+    cannonOpponentListEl.appendChild(empty);
+    return;
+  }
+  for (const rp of players) {
+    const name = sanitizeDisplayName(rp.displayName, 'Spiller');
+    const isSelected = cannonBetContext.oppId === rp.playerId;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = isSelected ? 'choice-btn is-active' : 'choice-btn';
+    btn.textContent = `🟢 ${name} (Nv ${rp.level || 1})`;
+    btn.addEventListener('click', () => {
+      if (!cannonBetContext) return;
+      cannonBetContext.oppId = rp.playerId;
+      cannonBetContext.oppName = name;
+      renderCannonOpponentPicker();
+      updateCannonBetModalUI();
+    });
+    cannonOpponentListEl.appendChild(btn);
+  }
+}
+
 function updateCannonBetModalUI() {
-  if (!cannonBetInputEl) return;
+  if (!cannonBetInputEl || !cannonBetContext) return;
+  const isBot = cannonBetContext.mode === 'bot';
+  const isCounter = Boolean(cannonBetContext.isCounterOffer);
+  const level = Number(state.player.level ?? 1);
   const balance = Math.max(0, Math.floor(Number(state.player.coins ?? 0)));
+  const botMax = getBotMaxBet(level);
+  const nextTier = getNextBotBetTier(level);
+  const maxAllowed = isBot ? Math.min(balance, botMax) : balance;
+
+  if (cannonModeTabsEl) cannonModeTabsEl.hidden = isCounter;
+  if (cannonModeBotBtn) cannonModeBotBtn.classList.toggle('is-active', isBot);
+  if (cannonModePlayersBtn) cannonModePlayersBtn.classList.toggle('is-active', !isBot);
+  if (cannonOpponentPickerEl) cannonOpponentPickerEl.hidden = isBot || isCounter;
+
+  if (cannonBotLimitNoteEl) {
+    if (isBot) {
+      cannonBotLimitNoteEl.hidden = false;
+      cannonBotLimitNoteEl.textContent = nextTier
+        ? `⚖️ Robot-kapteinen godtar maks ${botMax} 🪙 på Nivå ${level} (øker til ${nextTier.maxBet} på Nivå ${nextTier.level}). Ingen grense mot ekte spillere!`
+        : `⚖️ Robot-kapteinen godtar maks ${botMax} 🪙 per duell (enklere enn ekte spillere!).`;
+    } else {
+      cannonBotLimitNoteEl.hidden = true;
+    }
+  }
+
+  cannonBetInputEl.max = String(maxAllowed);
   const bet = sanitizeCannonBet(cannonBetInputEl.value);
   const pot = bet * 2;
   if (cannonBetBalanceEl) cannonBetBalanceEl.textContent = String(balance);
@@ -2897,22 +2958,48 @@ function updateCannonBetModalUI() {
   if (cannonBetPotEl) cannonBetPotEl.textContent = String(pot);
 
   cannonBetPresetBtns.forEach((btn) => {
-    btn.classList.toggle('is-active', Number(btn.dataset.bet) === bet);
+    const val = Number(btn.dataset.bet);
+    btn.classList.toggle('is-active', val === bet);
+    btn.disabled = isBot && val > botMax;
   });
 
-  const tooHigh = bet > balance;
+  if (cannonBetTitleEl) {
+    cannonBetTitleEl.textContent = isBot
+      ? '💣 Kanon 3D mot Robot-kaptein'
+      : isCounter
+        ? `⇄ Foreslå ny innsats til ${cannonBetContext.oppName}`
+        : cannonBetContext.oppName
+          ? `💣 Utfordre ${cannonBetContext.oppName}!`
+          : '💣 Kanon 3D – velg spiller!';
+  }
+  if (cannonBetSubtitleEl) {
+    cannonBetSubtitleEl.textContent = isBot
+      ? 'Roboten matcher innsatsen din i potten. Vinneren tar hele potten!'
+      : 'Motstanderen må godkjenne myntene i potten før duellen starter!';
+  }
+
+  const missingOpponent = !isBot && !cannonBetContext.oppId;
+  const tooHighBalance = bet > balance;
+  const tooHighBotCap = isBot && bet > botMax;
   if (cannonBetErrorEl) {
-    cannonBetErrorEl.hidden = !tooHigh;
-    if (tooHigh) {
+    if (tooHighBalance) {
+      cannonBetErrorEl.hidden = false;
       cannonBetErrorEl.textContent = `Du har bare ${balance} mynter – velg en lavere innsats.`;
+    } else if (tooHighBotCap) {
+      cannonBetErrorEl.hidden = false;
+      cannonBetErrorEl.textContent = `Maks ${botMax} mynter mot Robot-kapteinen på Nivå ${level}! Velg 👥 Andre spillere for å satse høyere.`;
+    } else if (missingOpponent) {
+      cannonBetErrorEl.hidden = false;
+      cannonBetErrorEl.textContent = 'Velg en spiller over for å sende utfordring (eller bytt til Robot-kaptein).';
+    } else {
+      cannonBetErrorEl.hidden = true;
     }
   }
   if (cannonBetConfirmBtn) {
-    cannonBetConfirmBtn.disabled = tooHigh;
-    const isBot = cannonBetContext && cannonBetContext.mode === 'bot';
+    cannonBetConfirmBtn.disabled = tooHighBalance || tooHighBotCap || missingOpponent;
     if (isBot) {
       cannonBetConfirmBtn.textContent = bet > 0 ? `⚔️ Legg ${bet} 🪙 & spill!` : '🤖 Spill gratis!';
-    } else if (cannonBetContext && cannonBetContext.isCounterOffer) {
+    } else if (isCounter) {
       cannonBetConfirmBtn.textContent = bet > 0 ? `⇄ Foreslå ${bet} 🪙 hver` : '⇄ Foreslå gratis duell';
     } else {
       cannonBetConfirmBtn.textContent = bet > 0 ? `📨 Utfordre (${bet} 🪙 hver)` : '📨 Utfordre (Gratis)';
@@ -2920,7 +3007,7 @@ function updateCannonBetModalUI() {
   }
 }
 
-function openCannonBetModal({ mode = 'bot', oppId = null, oppName = 'Robot-kaptein', defaultBet = 25, isCounterOffer = false } = {}) {
+function openCannonBetModal({ mode = 'bot', oppId = null, oppName = 'Robot-kaptein', defaultBet = 10, isCounterOffer = false } = {}) {
   if (arcadeOpen) closeArcade();
   if (playersModalOpen) closePlayersModal();
   if (friendsModalOpen) closeFriendsModal();
@@ -2931,26 +3018,19 @@ function openCannonBetModal({ mode = 'bot', oppId = null, oppName = 'Robot-kapte
   fishing.cancel();
 
   const balance = Math.max(0, Math.floor(Number(state.player.coins ?? 0)));
-  const startBet = Math.min(balance, Math.max(0, Math.floor(defaultBet)));
-  cannonBetContext = { mode, oppId, oppName, isCounterOffer };
-  if (cannonBetTitleEl) {
-    cannonBetTitleEl.textContent =
-      mode === 'bot'
-        ? '💣 Kanon 3D – sats i potten!'
-        : isCounterOffer
-          ? `⇄ Foreslå ny innsats til ${oppName}`
-          : `💣 Utfordre ${oppName}!`;
-  }
-  if (cannonBetSubtitleEl) {
-    cannonBetSubtitleEl.textContent =
-      mode === 'bot'
-        ? 'Robot-kapteinen matcher innsatsen din. Vinneren tar hele potten!'
-        : `${oppName} må godkjenne myntene i potten før duellen starter.`;
-  }
+  const botMax = getBotMaxBet(state.player.level ?? 1);
+  const startCap = mode === 'bot' ? Math.min(balance, botMax) : balance;
+  const startBet = Math.min(startCap, Math.max(0, Math.floor(defaultBet)));
+  cannonBetContext = {
+    mode,
+    oppId: mode === 'bot' ? null : oppId,
+    oppName: mode === 'bot' ? 'Robot-kaptein' : oppName,
+    isCounterOffer,
+  };
   if (cannonBetInputEl) {
-    cannonBetInputEl.max = String(balance);
     cannonBetInputEl.value = String(startBet);
   }
+  renderCannonOpponentPicker();
   updateCannonBetModalUI();
   cannonBetOpen = true;
   if (cannonBetModalEl) {
@@ -3178,10 +3258,13 @@ async function handleCannonNetworkEvent(ev) {
   }
   if (activeRealm !== 'cannon' || cannonMode !== 'multiplayer') return;
   if (ev.fromPlayerId !== cannonOpponentId) return;
-  if (ev.kind === 'move') cannonGame.setOpponentLane(ev.lane);
-  else if (ev.kind === 'fire') {
+  if (ev.kind === 'move') {
+    if (Number.isFinite(Number(ev.x))) cannonGame.setOpponentX(ev.x);
+    else cannonGame.setOpponentLane(ev.lane);
+  } else if (ev.kind === 'fire') {
     audio.playSfx('splash');
-    cannonGame.fireOpponent(ev.lane);
+    if (Number.isFinite(Number(ev.x))) cannonGame.fireOpponentAtX(ev.x);
+    else cannonGame.fireOpponent(ev.lane);
   } else if (ev.kind === 'hit') cannonGame.applyRemoteHitOnOpponent(ev.hp);
   else if (ev.kind === 'obs') cannonGame.applyRemoteObstacleState(ev.obsId, ev.hp);
   else if (ev.kind === 'quit') {
@@ -6661,12 +6744,10 @@ window.addEventListener('keydown', (event) => {
 
 
   if (activeRealm === 'cannon') {
-    if (event.code === 'ArrowLeft' || event.code === 'KeyA') {
+    if (event.code === 'ArrowLeft' || event.code === 'KeyA' || event.code === 'ArrowRight' || event.code === 'KeyD') {
       event.preventDefault();
-      cannonGame.moveLeft();
-    } else if (event.code === 'ArrowRight' || event.code === 'KeyD') {
-      event.preventDefault();
-      cannonGame.moveRight();
+      pressedKeys.add(event.code);
+      syncCannonMoveDir();
     } else if ((event.code === 'Space' || event.code === 'ArrowUp' || isEnterKey(event)) && !event.repeat) {
       event.preventDefault();
       cannonGame.fire();
@@ -6868,14 +6949,24 @@ window.addEventListener('keyup', (event) => {
       if (pressedKeys.has('ArrowUp') || pressedKeys.has('KeyW')) dz -= 1;
       if (pressedKeys.has('ArrowDown') || pressedKeys.has('KeyS')) dz += 1;
       mallWorld.setMovement(dx, dz);
+    } else if (activeRealm === 'cannon') {
+      syncCannonMoveDir();
     }
   }
 });
+
+function syncCannonMoveDir() {
+  let dir = 0;
+  if (pressedKeys.has('ArrowLeft') || pressedKeys.has('KeyA')) dir -= 1;
+  if (pressedKeys.has('ArrowRight') || pressedKeys.has('KeyD')) dir += 1;
+  cannonGame.setMoveDir(dir);
+}
 
 window.addEventListener('blur', () => {
   pressedKeys.clear();
   updateMovement();
   lootWorld.setMovement(0, 0);
+  cannonGame.setMoveDir(0);
 });
 
 // Touch- og museknapper for 2D-vannsklien
@@ -7245,13 +7336,78 @@ arcadeTabStarsBtn.addEventListener('click', () => switchArcadeTab('stars'));
 if (arcadeTabCannonBtn) arcadeTabCannonBtn.addEventListener('click', () => switchArcadeTab('cannon'));
 if (cannonPlayBotBtn) cannonPlayBotBtn.addEventListener('click', () => openCannonBetModal({ mode: 'bot' }));
 if (exitCannonBtn) exitCannonBtn.addEventListener('click', () => closeCannonDuel(true));
-if (cannonLeftBtn) cannonLeftBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); cannonGame.moveLeft(); });
-if (cannonRightBtn) cannonRightBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); cannonGame.moveRight(); });
+if (cannonLeftBtn) {
+  const stopMove = () => cannonGame.setMoveDir(0);
+  cannonLeftBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); cannonGame.setMoveDir(-1); });
+  cannonLeftBtn.addEventListener('pointerup', stopMove);
+  cannonLeftBtn.addEventListener('pointerleave', stopMove);
+  cannonLeftBtn.addEventListener('pointercancel', stopMove);
+}
+if (cannonRightBtn) {
+  const stopMove = () => cannonGame.setMoveDir(0);
+  cannonRightBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); cannonGame.setMoveDir(1); });
+  cannonRightBtn.addEventListener('pointerup', stopMove);
+  cannonRightBtn.addEventListener('pointerleave', stopMove);
+  cannonRightBtn.addEventListener('pointercancel', stopMove);
+}
 if (cannonFireBtn) cannonFireBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); cannonGame.fire(); });
+
+// Jevn touch/muse-draing rett på 3D-kanonbanen (deilig på mobil!)
+if (cannonStageEl) {
+  let cannonDragging = false;
+  const updateDragPos = (clientX) => {
+    const rect = cannonStageEl.getBoundingClientRect();
+    if (!rect.width) return;
+    const norm = ((clientX - rect.left) / rect.width) * 2 - 1;
+    cannonGame.setTargetNorm(Math.max(-1, Math.min(1, norm * 1.35)));
+  };
+  cannonStageEl.addEventListener('pointerdown', (e) => {
+    if (activeRealm !== 'cannon') return;
+    cannonDragging = true;
+    updateDragPos(e.clientX);
+  });
+  cannonStageEl.addEventListener('pointermove', (e) => {
+    if (!cannonDragging || activeRealm !== 'cannon') return;
+    updateDragPos(e.clientX);
+  });
+  const endDrag = () => { cannonDragging = false; };
+  cannonStageEl.addEventListener('pointerup', endDrag);
+  cannonStageEl.addEventListener('pointercancel', endDrag);
+}
+
+if (cannonModeBotBtn) {
+  cannonModeBotBtn.addEventListener('click', () => {
+    if (!cannonBetContext) return;
+    cannonBetContext.mode = 'bot';
+    cannonBetContext.oppId = null;
+    cannonBetContext.oppName = 'Robot-kaptein';
+    const botMax = getBotMaxBet(state.player.level ?? 1);
+    if (cannonBetInputEl && sanitizeCannonBet(cannonBetInputEl.value) > botMax) {
+      cannonBetInputEl.value = String(botMax);
+    }
+    updateCannonBetModalUI();
+  });
+}
+if (cannonModePlayersBtn) {
+  cannonModePlayersBtn.addEventListener('click', () => {
+    if (!cannonBetContext) return;
+    cannonBetContext.mode = 'multiplayer';
+    const players = Array.isArray(remotePlayersList) ? remotePlayersList : [];
+    if (players.length > 0 && !cannonBetContext.oppId) {
+      cannonBetContext.oppId = players[0].playerId;
+      cannonBetContext.oppName = sanitizeDisplayName(players[0].displayName, 'Spiller');
+    } else if (players.length === 0) {
+      cannonBetContext.oppId = null;
+      cannonBetContext.oppName = '';
+    }
+    renderCannonOpponentPicker();
+    updateCannonBetModalUI();
+  });
+}
 
 cannonBetPresetBtns.forEach((btn) => {
   btn.addEventListener('click', () => {
-    if (!cannonBetInputEl) return;
+    if (!cannonBetInputEl || btn.disabled) return;
     cannonBetInputEl.value = btn.dataset.bet || '0';
     updateCannonBetModalUI();
   });
@@ -7272,7 +7428,9 @@ if (cannonBetConfirmBtn) {
     const ctx = cannonBetContext;
     if (!ctx) return;
     const bet = sanitizeCannonBet(cannonBetInputEl ? cannonBetInputEl.value : 0);
-    if (bet > (state.player.coins ?? 0)) {
+    const balance = state.player.coins ?? 0;
+    const botMax = getBotMaxBet(state.player.level ?? 1);
+    if (bet > balance || (ctx.mode === 'bot' && bet > botMax) || (ctx.mode !== 'bot' && !ctx.oppId)) {
       updateCannonBetModalUI();
       return;
     }

@@ -18,13 +18,42 @@ const ARENA_WIDTH = CANNON_LANES * LANE_WIDTH; // 15.0
 const ARENA_DEPTH = 22.0;
 const MY_Z = 9.0;
 const OPP_Z = -9.0;
-const OBSTACLE_Z = 0.0;
 const FIRE_COOLDOWN_SEC = 0.65;
 const MAX_HP = 3;
 const BALL_SPEED = 20.5; // 3D-enheter per sekund (ca. 0,88 sek fra ende til ende)
+const MOVE_ACCEL = 72.0;
+const MOVE_MAX_SPEED = 11.8;
+const MOVE_FRICTION = 16.0;
+const MIN_X = (0 - (CANNON_LANES - 1) / 2) * LANE_WIDTH; // -6.75
+const MAX_X = ((CANNON_LANES - 1) - (CANNON_LANES - 1) / 2) * LANE_WIDTH; // +6.75
+
+// Balansert maks-innsats mot Robot-kapteinen (enklere enn ekte spillere!)
+export function getBotMaxBet(level = 1) {
+  const lvl = Math.max(1, Number(level || 1));
+  if (lvl >= 12) return 60;
+  if (lvl >= 8) return 40;
+  if (lvl >= 5) return 25;
+  return 15;
+}
+
+export function getNextBotBetTier(level = 1) {
+  const lvl = Math.max(1, Number(level || 1));
+  if (lvl < 5) return { level: 5, maxBet: 25 };
+  if (lvl < 8) return { level: 8, maxBet: 40 };
+  if (lvl < 12) return { level: 12, maxBet: 60 };
+  return null;
+}
 
 function laneToX(laneFloat) {
   return (laneFloat - (CANNON_LANES - 1) / 2) * LANE_WIDTH;
+}
+
+function clampX(x) {
+  return Math.max(MIN_X, Math.min(MAX_X, Number(x) || 0));
+}
+
+function xToNearestLane(x) {
+  return Math.max(0, Math.min(CANNON_LANES - 1, Math.round(x / LANE_WIDTH + (CANNON_LANES - 1) / 2)));
 }
 
 function createInitialObstacles() {
@@ -468,9 +497,16 @@ export function createCannonGame(container, callbacks = {}) {
   let oppName = 'Robot-kaptein';
 
   let myLane = 4;
-  let myVisualLane = 4;
   let oppLane = 5;
-  let oppVisualLane = 5;
+  let myX = laneToX(4);
+  let myVx = 0;
+  let moveDir = 0; // -1 | 0 | 1 (kontinuerlig jevn glidning!)
+  let dragTargetX = null; // valgfri touch-drag på mobil
+  let oppX = laneToX(5);
+  let oppTargetX = laneToX(5);
+  let oppVx = 0;
+  let lastSentX = myX;
+  let lastMoveSentAt = 0;
 
   let myHp = MAX_HP;
   let oppHp = MAX_HP;
@@ -486,7 +522,7 @@ export function createCannonGame(container, callbacks = {}) {
   let balls = []; // { id, from, lane, z, speed, mesh, glow }
   let particles = []; // { mesh, vx, vy, vz, life, maxLife, gravity }
   let botDecisionTimer = 0.6;
-  let botTargetLane = 5;
+  let botTargetX = laneToX(5);
   let matchEnded = false;
   let currentAppearance = null;
 
@@ -711,11 +747,11 @@ export function createCannonGame(container, callbacks = {}) {
 
     // Opprett begge kanoner
     myUnit = createCannonUnit(0x2563eb, -1, currentAppearance);
-    myUnit.root.position.set(laneToX(myLane), 0, MY_Z);
+    myUnit.root.position.set(myX, 0, MY_Z);
     scene.add(myUnit.root);
 
     oppUnit = createCannonUnit(0xdc2626, 1, null);
-    oppUnit.root.position.set(laneToX(oppLane), 0, OPP_Z);
+    oppUnit.root.position.set(oppX, 0, OPP_Z);
     scene.add(oppUnit.root);
 
     window.addEventListener('resize', resize);
@@ -726,7 +762,7 @@ export function createCannonGame(container, callbacks = {}) {
     if (!scene) return;
     if (myUnit) scene.remove(myUnit.root);
     myUnit = createCannonUnit(0x2563eb, -1, currentAppearance);
-    myUnit.root.position.set(laneToX(myVisualLane), 0, MY_Z);
+    myUnit.root.position.set(myX, 0, MY_Z);
     scene.add(myUnit.root);
   }
 
@@ -786,7 +822,8 @@ export function createCannonGame(container, callbacks = {}) {
     }
   }
 
-  function spawnBall3D(from, lane) {
+  function spawnBall3D(from, xPos) {
+    const bx = clampX(xPos);
     const group = new THREE.Group();
     const ballMat = new THREE.MeshStandardMaterial({
       color: from === 'me' ? 0x0f172a : 0x5c1a06,
@@ -812,13 +849,13 @@ export function createCannonGame(container, callbacks = {}) {
     group.add(ring);
 
     const startZ = from === 'me' ? MY_Z - 1.35 : OPP_Z + 1.35;
-    group.position.set(laneToX(lane), 1.05, startZ);
+    group.position.set(bx, 1.05, startZ);
     scene.add(group);
 
     return {
       id: `${from}-${Date.now()}-${Math.random()}`,
       from,
-      lane,
+      x: bx,
       z: startZ,
       speed: from === 'me' ? -BALL_SPEED : BALL_SPEED,
       mesh: group,
@@ -873,75 +910,102 @@ export function createCannonGame(container, callbacks = {}) {
     }
   }
 
+  function setMoveDir(dir) {
+    moveDir = Math.max(-1, Math.min(1, Number(dir) || 0));
+    if (moveDir !== 0) dragTargetX = null;
+  }
+
+  function setTargetX(xVal) {
+    dragTargetX = clampX(xVal);
+    moveDir = 0;
+  }
+
+  function setTargetNorm(normX) {
+    // normX i [-1..1] fra touch-drag på mobilskjermen
+    const clamped = Math.max(-1, Math.min(1, Number(normX) || 0));
+    dragTargetX = clamped * MAX_X;
+    moveDir = 0;
+  }
+
   function moveLeft() {
     if (!running || matchEnded) return;
-    if (myLane > 0) {
-      myLane -= 1;
-      updateLaneIndicators();
-      if (typeof onMove === 'function') onMove(myLane);
-      emitStatus();
-    }
+    dragTargetX = clampX(myX - LANE_WIDTH);
+    myVx = Math.min(myVx, -6.5);
   }
 
   function moveRight() {
     if (!running || matchEnded) return;
-    if (myLane < CANNON_LANES - 1) {
-      myLane += 1;
-      updateLaneIndicators();
-      if (typeof onMove === 'function') onMove(myLane);
-      emitStatus();
-    }
+    dragTargetX = clampX(myX + LANE_WIDTH);
+    myVx = Math.max(myVx, 6.5);
   }
 
   function fire() {
     if (!running || matchEnded || myCooldown > 0) return false;
     myCooldown = FIRE_COOLDOWN_SEC;
     myRecoil = 1.0;
-    const b = spawnBall3D('me', myLane);
+    const b = spawnBall3D('me', myX);
     balls.push(b);
-    const mx = laneToX(myLane);
-    spawnBurst3D(mx, 1.05, MY_Z - 1.55, 0xfde047, 8, 5.2, false);
-    spawnBurst3D(mx, 1.15, MY_Z - 1.65, 0xe2e8f0, 6, 3.2, true);
+    spawnBurst3D(myX, 1.05, MY_Z - 1.55, 0xfde047, 8, 5.2, false);
+    spawnBurst3D(myX, 1.15, MY_Z - 1.65, 0xe2e8f0, 6, 3.2, true);
     if (muzzleLight) {
-      muzzleLight.position.set(mx, 1.4, MY_Z - 1.6);
+      muzzleLight.position.set(myX, 1.4, MY_Z - 1.6);
       muzzleLight.color.setHex(0xfde047);
       muzzleLight.intensity = 6;
       muzzleLightTimer = 0.1;
     }
-    if (typeof onFire === 'function') onFire(myLane);
+    if (typeof onFire === 'function') onFire({ x: myX, lane: myLane });
     emitStatus();
     return true;
   }
 
-  function fireOpponent(oppOwnLane) {
+  function fireOpponentAtX(oppOwnX) {
     if (!running || matchEnded) return;
-    const viewLane = Math.max(0, Math.min(CANNON_LANES - 1, CANNON_LANES - 1 - oppOwnLane));
-    oppLane = viewLane;
+    // Speilet bane så motstanderens venstre er vår høyre (ekte ansikt-til-ansikt 3D-duell!)
+    const viewX = clampX(-Number(oppOwnX));
+    oppX = viewX;
+    oppTargetX = viewX;
+    oppLane = xToNearestLane(viewX);
     oppRecoil = 1.0;
     oppCooldown = FIRE_COOLDOWN_SEC;
-    const b = spawnBall3D('opp', viewLane);
+    const b = spawnBall3D('opp', viewX);
     balls.push(b);
-    const ox = laneToX(viewLane);
-    spawnBurst3D(ox, 1.05, OPP_Z + 1.55, 0xfb923c, 8, 5.2, false);
-    spawnBurst3D(ox, 1.15, OPP_Z + 1.65, 0xfed7aa, 6, 3.2, true);
+    spawnBurst3D(viewX, 1.05, OPP_Z + 1.55, 0xfb923c, 8, 5.2, false);
+    spawnBurst3D(viewX, 1.15, OPP_Z + 1.65, 0xfed7aa, 6, 3.2, true);
     if (muzzleLight) {
-      muzzleLight.position.set(ox, 1.4, OPP_Z + 1.6);
+      muzzleLight.position.set(viewX, 1.4, OPP_Z + 1.6);
       muzzleLight.color.setHex(0xfb923c);
       muzzleLight.intensity = 5.5;
       muzzleLightTimer = 0.1;
     }
   }
 
+  function fireOpponent(oppOwnLaneOrPayload) {
+    if (oppOwnLaneOrPayload && typeof oppOwnLaneOrPayload === 'object' && Number.isFinite(oppOwnLaneOrPayload.x)) {
+      fireOpponentAtX(oppOwnLaneOrPayload.x);
+      return;
+    }
+    const laneIdx = Math.max(0, Math.min(CANNON_LANES - 1, Number(oppOwnLaneOrPayload || 0)));
+    fireOpponentAtX(laneToX(laneIdx));
+  }
+
+  function setOpponentX(oppOwnX) {
+    if (!Number.isFinite(Number(oppOwnX))) return;
+    oppTargetX = clampX(-Number(oppOwnX));
+    oppLane = xToNearestLane(oppTargetX);
+  }
+
   function setOpponentLane(oppOwnLane) {
-    oppLane = Math.max(0, Math.min(CANNON_LANES - 1, CANNON_LANES - 1 - oppOwnLane));
+    const viewLane = Math.max(0, Math.min(CANNON_LANES - 1, CANNON_LANES - 1 - oppOwnLane));
+    oppTargetX = laneToX(viewLane);
+    oppLane = viewLane;
   }
 
   function applyRemoteHitOnOpponent(newOppHp) {
     oppHp = Math.max(0, Number(newOppHp));
     oppHitFlash = 1.0;
     shakeTimer = 0.22;
-    spawnBurst3D(laneToX(oppLane), 1.2, OPP_Z, 0xef4444, 18, 7.5, false);
-    spawnBurst3D(laneToX(oppLane), 1.3, OPP_Z, 0xfde047, 10, 6.2, false);
+    spawnBurst3D(oppX, 1.2, OPP_Z, 0xef4444, 18, 7.5, false);
+    spawnBurst3D(oppX, 1.3, OPP_Z, 0xfde047, 10, 6.2, false);
     emitStatus();
     if (oppHp <= 0) {
       finishMatch(true, 'Du traff alle 3 skuddene!');
@@ -965,36 +1029,43 @@ export function createCannonGame(container, callbacks = {}) {
     oppCooldown = Math.max(0, oppCooldown - dt);
     botDecisionTimer -= dt;
 
-    // Smart Robot-kaptein: prøv å hoppe unna skudd i åpen bane!
+    // Smart Robot-kaptein: glir jevnt unna innkommende kuler i åpen sone!
     const threat = balls.find(
-      (b) => b.from === 'me' && b.z < 2.2 && b.z > OPP_Z + 1.0 && b.lane === oppLane
+      (b) => b.from === 'me' && b.z < 3.5 && b.z > OPP_Z + 1.0 && Math.abs(b.x - oppX) < 1.15
     );
     if (threat) {
-      const blocked = obstacles.some(
-        (o) => o.hp > 0 && threat.lane >= o.lane && threat.lane < o.lane + o.widthLanes
-      );
+      const blocked = obstacles.some((o) => {
+        if (o.hp <= 0) return false;
+        const cx = laneToX(o.lane + (o.widthLanes - 1) / 2);
+        const halfW = (o.widthLanes * LANE_WIDTH) / 2;
+        return Math.abs(threat.x - cx) < halfW + 0.1;
+      });
       if (!blocked) {
-        botTargetLane = oppLane > 4 ? oppLane - 2 : oppLane + 2;
-        botTargetLane = Math.max(0, Math.min(CANNON_LANES - 1, botTargetLane));
+        botTargetX = clampX(oppX > 0 ? threat.x - 2.6 : threat.x + 2.6);
       }
     }
 
     if (botDecisionTimer <= 0) {
-      botDecisionTimer = 0.34 + Math.random() * 0.36;
-      if (oppLane < botTargetLane) oppLane += 1;
-      else if (oppLane > botTargetLane) oppLane -= 1;
-      else if (Math.random() < 0.65) {
-        const offset = Math.floor(Math.random() * 3) - 1;
-        botTargetLane = Math.max(0, Math.min(CANNON_LANES - 1, myLane + offset));
-      } else {
-        botTargetLane = Math.floor(Math.random() * CANNON_LANES);
+      botDecisionTimer = 0.42 + Math.random() * 0.45;
+      if (!threat) {
+        if (Math.random() < 0.72) {
+          botTargetX = clampX(myX + (Math.random() - 0.5) * 3.0);
+        } else {
+          botTargetX = clampX((Math.random() * 2 - 1) * MAX_X);
+        }
       }
 
-      if (oppCooldown <= 0 && Math.abs(oppLane - myLane) <= 2 && Math.random() < 0.68) {
-        const oppOwnLane = CANNON_LANES - 1 - oppLane;
-        fireOpponent(oppOwnLane);
+      if (oppCooldown <= 0 && Math.abs(oppX - myX) <= 2.4 && Math.random() < 0.62) {
+        fireOpponentAtX(-oppX);
       }
     }
+
+    // Jevn glidning for Robot-kapteinen også!
+    const diff = botTargetX - oppX;
+    const desiredVx = Math.max(-7.8, Math.min(7.8, diff * 4.5));
+    oppVx += (desiredVx - oppVx) * (1 - Math.exp(-10 * dt));
+    oppX = clampX(oppX + oppVx * dt);
+    oppLane = xToNearestLane(oppX);
   }
 
   function step(dt) {
@@ -1011,21 +1082,63 @@ export function createCannonGame(container, callbacks = {}) {
       if (muzzleLight) muzzleLight.intensity = Math.max(0, muzzleLightTimer * 55);
     }
 
-    const smooth = 1 - Math.exp(-20 * dt);
-    myVisualLane += (myLane - myVisualLane) * smooth;
-    oppVisualLane += (oppLane - oppVisualLane) * smooth;
+    // Silkejevn kontinuerlig bevegelse med akselerasjon og friksjon!
+    if (moveDir !== 0) {
+      myVx += moveDir * MOVE_ACCEL * dt;
+      myVx = Math.max(-MOVE_MAX_SPEED, Math.min(MOVE_MAX_SPEED, myVx));
+    } else if (dragTargetX !== null) {
+      const diff = dragTargetX - myX;
+      if (Math.abs(diff) < 0.05) {
+        myX = dragTargetX;
+        myVx = 0;
+        dragTargetX = null;
+      } else {
+        const desiredVx = Math.max(-MOVE_MAX_SPEED, Math.min(MOVE_MAX_SPEED, diff * 12));
+        myVx += (desiredVx - myVx) * (1 - Math.exp(-18 * dt));
+      }
+    } else {
+      const decay = Math.exp(-MOVE_FRICTION * dt);
+      myVx *= decay;
+      if (Math.abs(myVx) < 0.04) myVx = 0;
+    }
+
+    myX = clampX(myX + myVx * dt);
+    if ((myX === MIN_X && myVx < 0) || (myX === MAX_X && myVx > 0)) {
+      myVx = 0;
+    }
+
+    const newLane = xToNearestLane(myX);
+    if (newLane !== myLane) {
+      myLane = newLane;
+      updateLaneIndicators();
+    }
+
+    // Send smooth X-posisjon til motstanderen (~16–20 Hz bare når du faktisk flytter deg)
+    if (mode === 'multiplayer' && typeof onMove === 'function') {
+      const nowMs = performance.now();
+      if (Math.abs(myX - lastSentX) > 0.04 && nowMs - lastMoveSentAt >= 55) {
+        lastSentX = myX;
+        lastMoveSentAt = nowMs;
+        onMove({ x: myX, lane: myLane });
+      }
+    }
 
     if (mode === 'bot') {
       updateBot(dt);
+    } else {
+      const prevOppX = oppX;
+      const smoothOpp = 1 - Math.exp(-18 * dt);
+      oppX += (oppTargetX - oppX) * smoothOpp;
+      oppVx = dt > 0 ? (oppX - prevOppX) / dt : 0;
+      oppLane = xToNearestLane(oppX);
     }
 
-    // Beveg og oppdater 3D-kanonene
-    const myX = laneToX(myVisualLane);
-    const oppX = laneToX(oppVisualLane);
+    // Beveg og oppdater 3D-kanonene + lett krenging ved fart!
     if (myUnit) {
       myUnit.root.position.x = myX;
       myUnit.carriage.position.z = myRecoil * 0.62;
       myUnit.carriage.rotation.x = myRecoil * 0.14;
+      myUnit.carriage.rotation.z = -myVx * 0.022;
       myUnit.flash.visible = myRecoil > 0.72;
       myUnit.flash.scale.setScalar(0.8 + myRecoil * 0.6);
       myUnit.barrelMat.color.setHex(myHitFlash > 0.25 ? 0xef4444 : 0x1e293b);
@@ -1035,6 +1148,7 @@ export function createCannonGame(container, callbacks = {}) {
       oppUnit.root.position.x = oppX;
       oppUnit.carriage.position.z = -oppRecoil * 0.62;
       oppUnit.carriage.rotation.x = -oppRecoil * 0.14;
+      oppUnit.carriage.rotation.z = -oppVx * 0.022;
       oppUnit.flash.visible = oppRecoil > 0.72;
       oppUnit.flash.scale.setScalar(0.8 + oppRecoil * 0.6);
       oppUnit.barrelMat.color.setHex(oppHitFlash > 0.25 ? 0xef4444 : 0x1e293b);
@@ -1071,11 +1185,11 @@ export function createCannonGame(container, callbacks = {}) {
       if (c.position.x > 30) c.position.x = -30;
     });
 
-    // Oppdater kanonkuler + kollisjoner
+    // Oppdater kanonkuler + eksakte 3D X-kollisjoner!
     for (let i = balls.length - 1; i >= 0; i -= 1) {
       const b = balls[i];
       b.z += b.speed * dt;
-      const bx = laneToX(b.lane);
+      const bx = b.x;
       // Lett 3D-bue over banen!
       const prog = Math.max(0, Math.min(1, (MY_Z - b.z) / (MY_Z - OPP_Z)));
       const arcY = 1.05 + Math.sin(prog * Math.PI) * 1.15;
@@ -1090,7 +1204,9 @@ export function createCannonGame(container, callbacks = {}) {
       let hitObs = null;
       for (const o of obstacles) {
         if (o.hp <= 0) continue;
-        if (b.lane >= o.lane && b.lane < o.lane + o.widthLanes && Math.abs(b.z - o.z) < 0.95) {
+        const obsCx = laneToX(o.lane + (o.widthLanes - 1) / 2);
+        const obsHalfW = (o.widthLanes * LANE_WIDTH) / 2;
+        if (Math.abs(bx - obsCx) < obsHalfW + 0.28 && Math.abs(b.z - o.z) < 0.95) {
           hitObs = o;
           break;
         }
@@ -1118,8 +1234,8 @@ export function createCannonGame(container, callbacks = {}) {
       }
 
       // Treff på motstander (-Z)
-      if (b.from === 'me' && b.z <= OPP_Z + 0.7) {
-        if (b.lane === oppLane) {
+      if (b.from === 'me' && b.z <= OPP_Z + 0.75) {
+        if (Math.abs(bx - oppX) < 1.02) {
           spawnBurst3D(bx, 1.2, OPP_Z, 0xef4444, 18, 7.8, false);
           spawnBurst3D(bx, 1.3, OPP_Z, 0xfde047, 12, 6.2, false);
           oppHitFlash = 1.0;
@@ -1141,8 +1257,8 @@ export function createCannonGame(container, callbacks = {}) {
       }
 
       // Treff på MEG (+Z)
-      if (b.from === 'opp' && b.z >= MY_Z - 0.7) {
-        if (b.lane === myLane) {
+      if (b.from === 'opp' && b.z >= MY_Z - 0.75) {
+        if (Math.abs(bx - myX) < 1.02) {
           myHp = Math.max(0, myHp - 1);
           myHitFlash = 1.0;
           shakeTimer = 0.28;
@@ -1221,9 +1337,16 @@ export function createCannonGame(container, callbacks = {}) {
     rebuildPlayerUnit();
 
     myLane = 4;
-    myVisualLane = 4;
     oppLane = 5;
-    oppVisualLane = 5;
+    myX = laneToX(4);
+    myVx = 0;
+    moveDir = 0;
+    dragTargetX = null;
+    oppX = laneToX(5);
+    oppTargetX = laneToX(5);
+    oppVx = 0;
+    lastSentX = myX;
+    lastMoveSentAt = 0;
     myHp = MAX_HP;
     oppHp = MAX_HP;
     myCooldown = 0;
@@ -1238,7 +1361,7 @@ export function createCannonGame(container, callbacks = {}) {
     updateLaneIndicators();
 
     botDecisionTimer = 0.55;
-    botTargetLane = 4;
+    botTargetX = laneToX(4);
     matchEnded = false;
     running = true;
     lastTs = 0;
@@ -1251,6 +1374,8 @@ export function createCannonGame(container, callbacks = {}) {
   function stop() {
     running = false;
     matchEnded = true;
+    moveDir = 0;
+    dragTargetX = null;
     if (rafId) {
       cancelAnimationFrame(rafId);
       rafId = null;
@@ -1261,10 +1386,15 @@ export function createCannonGame(container, callbacks = {}) {
   return {
     start,
     stop,
+    setMoveDir,
+    setTargetX,
+    setTargetNorm,
     moveLeft,
     moveRight,
     fire,
     fireOpponent,
+    fireOpponentAtX,
+    setOpponentX,
     setOpponentLane,
     applyRemoteHitOnOpponent,
     applyRemoteObstacleState,
