@@ -129,7 +129,7 @@ export function createMinimap(canvas) {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(
-          zone.id === 'island' ? 'Gulløya · Nv 8' : `Låst · Nv ${zone.requiredCabinLevel}`,
+          zone.id === 'island' ? 'Gulløya · lvl 8' : `Låst · lvl ${zone.requiredCabinLevel}`,
           cx,
           cy
         );

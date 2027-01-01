@@ -167,7 +167,7 @@ export const TRANSLATIONS = {
     ownedTag: 'Eier',
     priceTag: 'Pris: {price} mynter',
     petFoodTitle: 'Kjæledyrmat · {pet} ({hunger} % mett)',
-    petFoodLocked: 'Kjæledyrmat (låses opp med Katt Nv 10 / Hund Nv 20)',
+    petFoodLocked: 'Kjæledyrmat (låses opp med Katt lvl 10 / Hund lvl 20)',
     feedBtn: 'Gi mat ({price})',
     petsLabel: 'Kjæledyr',
     hungerHappy: '{icon} Metthet: {hunger} % (glad – gir bonus!)',

@@ -44,7 +44,7 @@ import {
   getEquippedSpeedMultiplier,
   getPetBonus,
 } from './game/shopConfig.js?v=48';
-import { createMinimap } from './game/minimap.js?v=47';
+import { createMinimap } from './game/minimap.js?v=49';
 import { getHolidayInfo } from './game/seasons.js?v=31';
 import { createSlide3D } from './game/slide3d.js?v=23';
 import {
@@ -88,7 +88,7 @@ import {
   getLanguagePreference,
   setLanguagePreference,
   t,
-} from './services/i18n.js?v=28';
+} from './services/i18n.js?v=49';
 import {
   getAuthUser,
   getBuildings,
@@ -2266,7 +2266,7 @@ function syncGearAndPet() {
 async function buyPetFood(food) {
   const pet = getCurrentActivePet();
   if (!pet) {
-    setStatus('Du må låse opp og velge et kjæledyr først (Katt Nv 10 / Hund Nv 20).');
+    setStatus('Du må låse opp og velge et kjæledyr først (Katt lvl 10 / Hund lvl 20).');
     return;
   }
   const coins = state.player.coins ?? 0;
@@ -2339,7 +2339,7 @@ const MALL_STORES = [
     icon: '🐾',
     titleNo: 'Dyrebutikk',
     titleEn: 'Pet Shop',
-    descNo: 'Katt (Nv 10), Hund (Nv 20) & god kjæledyrmat',
+    descNo: 'Katt (lvl 10), Hund (lvl 20) & god kjæledyrmat',
     descEn: 'Cat (Lv 10), Dog (Lv 20) & tasty pet food',
   },
   {
@@ -2405,7 +2405,7 @@ function appendGearItemRow(item, coins, playerLevel, equipped) {
   detail.textContent = owned
     ? `${t('ownedTag')} · ${item.description || ''}`
     : levelLocked
-      ? `🔒 Nv ${reqLevel} · ${t('priceTag', { price: item.priceCoins })}${item.speedMultiplier > 1 ? ` · +${Math.round((item.speedMultiplier - 1) * 100)} % fart` : ''}`
+      ? `🔒 lvl ${reqLevel} · ${t('priceTag', { price: item.priceCoins })}${item.speedMultiplier > 1 ? ` · +${Math.round((item.speedMultiplier - 1) * 100)} % fart` : ''}`
       : `${t('priceTag', { price: item.priceCoins })}${item.speedMultiplier > 1 ? ` · +${Math.round((item.speedMultiplier - 1) * 100)} % fart` : ''}`;
 
   info.append(title, detail);
@@ -2440,7 +2440,7 @@ function appendGearItemRow(item, coins, playerLevel, equipped) {
     btn.className = isEquipped ? 'close-btn' : '';
     btn.addEventListener('click', () => toggleEquipGear(item));
   } else if (levelLocked) {
-    btn.textContent = `🔒 Nv ${reqLevel}`;
+    btn.textContent = `🔒 lvl ${reqLevel}`;
     btn.disabled = true;
   } else {
     btn.textContent = t('buyBtn', { price: item.priceCoins });
@@ -2559,7 +2559,7 @@ function renderGearShop() {
       detail.textContent = owned
         ? t('ownedTag')
         : levelLocked
-          ? `🔒 Nv ${reqLevel} · ${t('priceTag', { price: dItem.priceCoins })}`
+          ? `🔒 lvl ${reqLevel} · ${t('priceTag', { price: dItem.priceCoins })}`
           : t('priceTag', { price: dItem.priceCoins });
       info.append(title, detail);
       row.appendChild(info);
@@ -2571,7 +2571,7 @@ function renderGearShop() {
         btn.className = placed ? 'close-btn' : '';
         btn.addEventListener('click', () => toggleDecorItem(dItem));
       } else if (levelLocked) {
-        btn.textContent = `🔒 Nv ${reqLevel}`;
+        btn.textContent = `🔒 lvl ${reqLevel}`;
         btn.disabled = true;
       } else {
         btn.textContent = t('buyBtn', { price: dItem.priceCoins });
@@ -2646,7 +2646,7 @@ function renderGearShop() {
         ? `${t('ownedTag')} · ${pet.bonusSummary}`
         : unlocked
           ? `${t('priceTag', { price: pet.priceCoins })} · ${pet.bonusSummary}`
-          : `🔒 Nv ${pet.requiredLevel} · ${t('priceTag', { price: pet.priceCoins })} · ${pet.bonusSummary}`;
+          : `🔒 lvl ${pet.requiredLevel} · ${t('priceTag', { price: pet.priceCoins })} · ${pet.bonusSummary}`;
       info.append(title, detail);
       row.appendChild(info);
 
@@ -2684,7 +2684,7 @@ function renderGearShop() {
         });
         btnWrap.append(renameBtn, btn);
       } else if (!unlocked) {
-        btn.textContent = `🔒 Nv ${pet.requiredLevel}`;
+        btn.textContent = `🔒 lvl ${pet.requiredLevel}`;
         btn.disabled = true;
         btnWrap.appendChild(btn);
       } else {
@@ -3073,7 +3073,7 @@ function renderCannonOpponentPicker() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = isSelected ? 'choice-btn is-active' : 'choice-btn';
-    btn.textContent = `🟢 ${name} (Nv ${rp.level || 1})`;
+    btn.textContent = `🟢 ${name} (lvl ${rp.level || 1})`;
     btn.addEventListener('click', () => {
       if (!cannonBetContext) return;
       cannonBetContext.oppId = rp.playerId;
@@ -3894,7 +3894,7 @@ function renderAdminPanel() {
     const nameEl = document.createElement('span');
     nameEl.textContent = `${isOnline ? '🟢' : '⚪'} ${e.displayName} · ${e.serverRoom}`;
     const lvlEl = document.createElement('span');
-    lvlEl.textContent = `Nv ${e.level ?? 1} · 🪙 ${e.coins ?? 0} · Bolig ${e.cabinLevel ?? 1}`;
+    lvlEl.textContent = `lvl ${e.level ?? 1} · 🪙 ${e.coins ?? 0} · Bolig ${e.cabinLevel ?? 1}`;
     top.append(nameEl, lvlEl);
 
     const meta1 = document.createElement('div');
@@ -4864,7 +4864,7 @@ function renderCharacterOptions() {
       });
     } else if (!unlocked) {
       btn.disabled = true;
-      btn.textContent = `🔒 ${petName} (Nv ${pet.requiredLevel})`;
+      btn.textContent = `🔒 ${petName} (lvl ${pet.requiredLevel})`;
     } else {
       const canAfford = (state.player.coins ?? 0) >= (pet.priceCoins ?? 200);
       btn.disabled = !canAfford;
