@@ -4225,6 +4225,27 @@ body.is-mobile .controls-hint {
   letter-spacing: 0.08em;
 }
 
+.bomber-lobby-members {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 8px;
+  margin-bottom: 8px;
+  border-radius: 10px;
+  background: #dcfce7;
+  border: 1px solid #4ade80;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #14532d;
+}
+
+.bomber-lobby-chip {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid #86efac;
+}
+
 .bomber-emote-row {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

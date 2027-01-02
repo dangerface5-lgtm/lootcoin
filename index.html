@@ -105,7 +105,16 @@
         ]
       }
     </script>
-    <link rel="stylesheet" href="./src/styles.css?v=119" />
+    <link rel="stylesheet" href="./src/styles.css?v=121" />
+    <script>
+      if (/lootbuds\.com$|\.vercel\.app$/i.test(location.hostname)) {
+        window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+        var s = document.createElement('script');
+        s.defer = true;
+        s.src = '/_vercel/insights/script.js';
+        document.head.appendChild(s);
+      }
+    </script>
   </head>
   <body>
     <div class="game-shell">
@@ -865,6 +874,7 @@
             <span class="bomber-room-code-label">Romkode: <strong id="bomber-setup-room-code">----</strong></span>
             <button id="bomber-copy-room-btn" type="button" class="secondary-btn">📋 Del romlenke</button>
           </div>
+          <div id="bomber-lobby-members" class="bomber-lobby-members" hidden></div>
 
           <div class="menu-actions pet-modal-actions">
             <button id="bomber-setup-close-btn" type="button" class="close-btn">Avbryt</button>
@@ -1538,6 +1548,6 @@
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=120"></script>
+    <script type="module" src="./src/main.js?v=121"></script>
   </body>
 </html>

@@ -1762,6 +1762,44 @@ export function createBombermanGame3D(container, callbacks = {}) {
     getRespawnWaitSec: () => (waitingRespawn ? Math.max(0, respawnCooldown) : 0),
     setRemoteActorPos,
     removeActor,
+    addOrSyncRemoteActor: (cfg) => {
+      if (!cfg || !cfg.id || actors.some((a) => a.id === cfg.id)) return false;
+      if (actors.length >= 8) return false;
+      const slotIdx = Number.isFinite(Number(cfg.slotIdx)) ? Number(cfg.slotIdx) : actors.length;
+      const slot = SPAWN_SLOTS[slotIdx % SPAWN_SLOTS.length];
+      clearSafePocket(slot);
+      const pos = gridToWorld(slot.col, slot.row);
+      const actor = {
+        id: cfg.id,
+        name: cfg.name || 'Spiller',
+        isLocal: false,
+        isRemote: true,
+        slotIdx,
+        x: pos.x,
+        z: pos.z,
+        targetX: pos.x,
+        targetZ: pos.z,
+        col: slot.col,
+        row: slot.row,
+        alive: true,
+        maxBombs: 1,
+        range: 1,
+        speedLevel: 0,
+        activeBombs: 0,
+        kills: 0,
+        invulnTimer: SPAWN_INVULN_SEC,
+        flameExposure: 0,
+        facingX: 0,
+        walkPhase: 0,
+        moving: false,
+        cornerDance: false,
+        sprite: makeAvatarSprite(cfg.appearance, cfg.equipped, cfg.name, '#0e7490'),
+      };
+      actors.push(actor);
+      matchTotalPlayers = Math.max(matchTotalPlayers, actors.length);
+      return true;
+    },
+    getCurrentSeed: () => currentSeed,
     showEmote: (actorId, text) => {
       const a = actors.find((item) => item.id === actorId);
       if (!a) return false;

@@ -15,7 +15,7 @@ import {
 } from './game/escape.js?v=65';
 import { createEscapeWorld3D } from './game/escape3d.js?v=74';
 import { createJungleGame3D } from './game/jungle3d.js?v=74';
-import { createBombermanGame3D } from './game/bomberman2d.js?v=115';
+import { createBombermanGame3D } from './game/bomberman2d.js?v=121';
 import {
   ACHIEVEMENTS,
   buildBomberRoomUrl,
@@ -12544,27 +12544,48 @@ function renderBomberSetupUI() {
   }
 }
 
-function openBomberSetupModal({ invitedIds = [] } = {}) {
+function openBomberSetupModal({ invitedIds = [], roomCode = '' } = {}) {
   if (playersModalOpen) closePlayersModal();
   if (friendsModalOpen) closeFriendsModal();
   if (menuOpen) closeMenuModal();
   if (chatOpen) closeChat();
   fishing.cancel();
   bomberSelectedInvites = new Set(invitedIds);
+  bomberRoomCode = roomCode || generateRoomCode();
+  bomberRoomMembers.clear();
+  bomberRoomMembers.set(sessionPlayerId, {
+    id: sessionPlayerId,
+    name: sanitizeDisplayName(state.player.displayName, 'Deg'),
+    appearance: state.player.appearance || {},
+    equipped: getEquipped(),
+    isHost: !roomCode,
+  });
   renderBomberSetupUI();
+  renderBomberLobbyMembers();
   bomberSetupOpen = true;
   if (bomberSetupModalEl) {
     bomberSetupModalEl.hidden = false;
     focusFirstInModal(bomberSetupModalEl, bomberStartBtn);
   }
-  bomberRoomCode = generateRoomCode();
   const roomCodeEl = document.getElementById('bomber-setup-room-code');
   if (roomCodeEl) roomCodeEl.textContent = bomberRoomCode;
+  announceBomberLobbyJoin();
   audio.playSfx('click');
 }
 
 function closeBomberSetupModal() {
+  if (bomberSetupOpen && bomberRoomCode && activeRealm !== 'bomber') {
+    broadcastBomberEvent({
+      kind: 'lobby_leave',
+      roomCode: bomberRoomCode,
+      actorId: sessionPlayerId,
+    });
+  }
   bomberSetupOpen = false;
+  if (bomberLobbyRetryTimers.length) {
+    bomberLobbyRetryTimers.forEach((t) => clearTimeout(t));
+    bomberLobbyRetryTimers = [];
+  }
   if (bomberSetupModalEl) bomberSetupModalEl.hidden = true;
 }
 
@@ -12628,6 +12649,74 @@ function closeBomberMatch(notify = true) {
 function handleBomberNetworkEvent(ev) {
   if (!ev || !ev.kind) return;
   const senderName = sanitizeDisplayName(ev.fromName, 'Spiller');
+  // Ekte synkronisert ?room=-venterom & late-join handshake!
+  if (ev.kind === 'lobby_join' && ev.roomCode && ev.roomCode === bomberRoomCode && ev.member && ev.member.id) {
+    if (ev.member.id === sessionPlayerId) return;
+    if (activeRealm === 'bomber' && bomberMatchId === `room-${ev.roomCode}`) {
+      const slotIdx = bomberRoomMembers.size % 8;
+      const newCfg = {
+        id: ev.member.id,
+        name: sanitizeDisplayName(ev.member.name, 'Spiller'),
+        slotIdx,
+        isLocal: false,
+        isRemote: true,
+        appearance: ev.member.appearance || {},
+        equipped: ev.member.equipped || {},
+      };
+      bomberRoomMembers.set(newCfg.id, newCfg);
+      bomberGame.addOrSyncRemoteActor(newCfg);
+      showBomberToast(`👥 ${newCfg.name} hoppet rett inn i rom ${ev.roomCode}!`, 2200);
+      broadcastBomberEvent({
+        kind: 'lobby_state',
+        roomCode: ev.roomCode,
+        inMatch: true,
+        matchId: bomberMatchId,
+        seed: bomberGame.getCurrentSeed ? bomberGame.getCurrentSeed() : Date.now(),
+        members: Array.from(bomberRoomMembers.values()),
+      });
+      return;
+    }
+    if (bomberSetupOpen) {
+      bomberRoomMembers.set(ev.member.id, {
+        ...ev.member,
+        name: sanitizeDisplayName(ev.member.name, 'Spiller'),
+      });
+      renderBomberLobbyMembers();
+      broadcastBomberEvent({
+        kind: 'lobby_state',
+        roomCode: ev.roomCode,
+        inMatch: false,
+        members: Array.from(bomberRoomMembers.values()),
+      });
+    }
+    return;
+  }
+  if (ev.kind === 'lobby_state' && ev.roomCode && ev.roomCode === bomberRoomCode) {
+    if (Array.isArray(ev.members)) {
+      ev.members.forEach((m) => {
+        if (m && m.id) bomberRoomMembers.set(m.id, { ...m, name: sanitizeDisplayName(m.name, 'Spiller') });
+      });
+      renderBomberLobbyMembers();
+    }
+    if (bomberSetupOpen && ev.inMatch && ev.matchId && activeRealm !== 'bomber') {
+      const slotConfigs = buildBomberSlots(Array.from(bomberRoomMembers.values()));
+      startBomberMatch({ seed: ev.seed || Date.now(), matchId: ev.matchId, slotConfigs });
+      showBomberToast(`⚡ Hoppet rett inn i live kamp i rom ${ev.roomCode}!`, 2400);
+    }
+    return;
+  }
+  if (ev.kind === 'lobby_leave' && ev.roomCode && ev.roomCode === bomberRoomCode && ev.actorId) {
+    bomberRoomMembers.delete(ev.actorId);
+    renderBomberLobbyMembers();
+    return;
+  }
+  if (ev.kind === 'lobby_start' && ev.roomCode && ev.roomCode === bomberRoomCode && bomberSetupOpen) {
+    const slotConfigs = Array.isArray(ev.slotConfigs)
+      ? ev.slotConfigs.map((s) => ({ ...s, isLocal: s.id === sessionPlayerId, isRemote: s.id !== sessionPlayerId }))
+      : buildBomberSlots(Array.from(bomberRoomMembers.values()));
+    startBomberMatch({ seed: ev.seed || Date.now(), matchId: ev.matchId || `room-${ev.roomCode}`, slotConfigs });
+    return;
+  }
   if (ev.kind === 'invite') {
     if (activeRealm) return;
     pendingBomberInvite = ev;
@@ -12674,7 +12763,54 @@ function handleBomberNetworkEvent(ev) {
 }
 
 let bomberRoomCode = '';
+const bomberRoomMembers = new Map();
+let bomberLobbyRetryTimers = [];
 let lastSyncedBricksBroken = 0;
+
+function renderBomberLobbyMembers() {
+  const el = document.getElementById('bomber-lobby-members');
+  if (!el) return;
+  const list = Array.from(bomberRoomMembers.values());
+  el.hidden = list.length === 0 || !bomberRoomCode;
+  el.innerHTML = '';
+  const title = document.createElement('span');
+  title.textContent = `I rom ${bomberRoomCode} (${list.length}/8):`;
+  el.appendChild(title);
+  list.forEach((m, idx) => {
+    const chip = document.createElement('span');
+    chip.className = 'bomber-lobby-chip';
+    chip.textContent = `${idx === 0 || m.isHost ? '👑 ' : '🟢 '}${sanitizeDisplayName(m.name, 'Spiller')}${m.id === sessionPlayerId ? ' (deg)' : ''}`;
+    el.appendChild(chip);
+  });
+  if (bomberStartBtn && bomberSetupOpen) {
+    const total = Math.max(list.length, 1 + bomberSelectedInvites.size);
+    bomberStartBtn.textContent = total <= 1 ? '💥 Spill alene!' : `💥 Start kamp (${total} spillere)!`;
+  }
+}
+
+function announceBomberLobbyJoin() {
+  if (!bomberRoomCode) return;
+  const sendJoin = () => {
+    if (!bomberSetupOpen || !bomberRoomCode) return;
+    broadcastBomberEvent({
+      kind: 'lobby_join',
+      roomCode: bomberRoomCode,
+      member: {
+        id: sessionPlayerId,
+        name: sanitizeDisplayName(state.player.displayName, 'Spiller'),
+        appearance: state.player.appearance || {},
+        equipped: getEquipped(),
+        joinedAt: Date.now(),
+      },
+    });
+  };
+  sendJoin();
+  bomberLobbyRetryTimers.forEach((t) => clearTimeout(t));
+  bomberLobbyRetryTimers = [
+    setTimeout(sendJoin, 900),
+    setTimeout(sendJoin, 2400),
+  ];
+}
 let viralModalOpen = false;
 let activeViralTab = 'daily';
 let activeViralCat = 'kills';
@@ -12962,22 +13098,36 @@ if (bomberStartBtn) {
       .map((id) => (Array.isArray(remotePlayersList) ? remotePlayersList.find((p) => p.playerId === id) : null))
       .filter(Boolean);
 
-    const humans = [
-      {
-        id: sessionPlayerId,
-        name: sanitizeDisplayName(state.player.displayName, 'Deg'),
-        appearance: state.player.appearance,
-        equipped: getEquipped(),
-      },
-      ...invitedList.map((p) => ({
+    const lobbyList = Array.from(bomberRoomMembers.values()).filter((m) => m.id !== sessionPlayerId);
+    const mergedMap = new Map();
+    mergedMap.set(sessionPlayerId, {
+      id: sessionPlayerId,
+      name: sanitizeDisplayName(state.player.displayName, 'Deg'),
+      appearance: state.player.appearance,
+      equipped: getEquipped(),
+    });
+    for (const m of lobbyList) mergedMap.set(m.id, m);
+    for (const p of invitedList) {
+      mergedMap.set(p.playerId, {
         id: p.playerId,
         name: sanitizeDisplayName(p.displayName, 'Spiller'),
         appearance: p.appearance || {},
         equipped: p.equipped || {},
-      })),
-    ];
+      });
+    }
+    const humans = Array.from(mergedMap.values());
     const slotConfigs = buildBomberSlots(humans);
     const totalCount = slotConfigs.length;
+
+    if (bomberRoomCode) {
+      broadcastBomberEvent({
+        kind: 'lobby_start',
+        roomCode: bomberRoomCode,
+        matchId,
+        seed,
+        slotConfigs,
+      });
+    }
 
     for (const p of invitedList) {
       broadcastBomberEvent({
@@ -13274,24 +13424,21 @@ Promise.resolve(loadGame()).finally(async () => {
     window.location.hash.toLowerCase() === '#bomberman' ||
     Boolean(incomingRoom);
   if (wantsBomberman && !activeRealm) {
-    const seed = incomingRoom
-      ? Array.from(incomingRoom).reduce((acc, ch) => ((acc * 31) + ch.charCodeAt(0)) >>> 0, 1337)
-      : (Date.now() ^ Math.floor(Math.random() * 0xffffff));
-    const matchId = incomingRoom
-      ? `room-${incomingRoom}`
-      : `bmb-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    if (incomingRoom) bomberRoomCode = incomingRoom;
-    const slotConfigs = buildBomberSlots([
-      {
-        id: sessionPlayerId,
-        name: sanitizeDisplayName(state.player.displayName, 'Deg'),
-        appearance: state.player.appearance,
-        equipped: getEquipped(),
-      },
-    ]);
-    startBomberMatch({ seed, matchId, slotConfigs });
     if (incomingRoom) {
-      showBomberToast(`🔑 Ble med i rom ${incomingRoom}! Del lenken så venner kommer inn!`, 3200);
+      openBomberSetupModal({ roomCode: incomingRoom });
+      setStatus(`🔑 I venterom ${incomingRoom}! Vent på venner eller trykk Start!`);
+    } else {
+      const seed = Date.now() ^ Math.floor(Math.random() * 0xffffff);
+      const matchId = `bmb-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const slotConfigs = buildBomberSlots([
+        {
+          id: sessionPlayerId,
+          name: sanitizeDisplayName(state.player.displayName, 'Deg'),
+          appearance: state.player.appearance,
+          equipped: getEquipped(),
+        },
+      ]);
+      startBomberMatch({ seed, matchId, slotConfigs });
     }
   } else if (!wantsBomberman && !activeRealm && quickstartModalEl) {
     let seen = false;
