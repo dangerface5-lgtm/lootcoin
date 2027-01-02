@@ -15,7 +15,25 @@ import {
 } from './game/escape.js?v=65';
 import { createEscapeWorld3D } from './game/escape3d.js?v=74';
 import { createJungleGame3D } from './game/jungle3d.js?v=74';
-import { createBombermanGame3D } from './game/bomberman2d.js?v=114';
+import { createBombermanGame3D } from './game/bomberman2d.js?v=115';
+import {
+  ACHIEVEMENTS,
+  buildBomberRoomUrl,
+  buildReferralUrl,
+  checkIncomingReferral,
+  claimDailyReward,
+  generateRoomCode,
+  getDailyState,
+  getIncomingRoomCode,
+  getLeaderboard,
+  getOrCreateRefCode,
+  getViralStats,
+  recordBomberKill,
+  recordBomberProgress,
+  recordLevelBadge,
+  shareOrCopyUrl,
+  shareResultCard,
+} from './services/viral.js?v=115';
 import { CASINO_BETS, SLOT_SYMBOLS, flipCasinoCoin, spinSlotMachine } from './game/casino.js';
 import { createFishingController } from './game/fishing.js?v=20';
 import { DECOR_ITEMS, DEFAULT_DECOR, DEFAULT_DECOR_POSITIONS, LT_PRESTIGE_PREVIEW } from './game/decorConfig.js?v=47';
@@ -602,8 +620,36 @@ const lootMapCtx = lootMapCanvasEl.getContext('2d');
 // Holder styr på hvilke taster som holdes inne akkurat nå
 const pressedKeys = new Set();
 
-// Starter 3D Loot-ekspedisjonen (hovedaktivitet med 5x større ruter – velg én sti!)
-const lootWorld = createLootWorld3D(lootStageEl, {
+// Lazy-laster for 3D-minispillene så siden bare oppretter 1 WebGL-kontekst ved oppstart (mye raskere på mobil!)
+function createLazyGame(factory, initMethods = ['start']) {
+  let inst = null;
+  const ensure = () => {
+    if (!inst) inst = factory();
+    return inst;
+  };
+  return new Proxy(
+    {},
+    {
+      get(_t, prop) {
+        if (initMethods.includes(String(prop))) {
+          return (...args) => ensure()[prop](...args);
+        }
+        return (...args) => {
+          if (!inst) {
+            if (prop === 'getSnapshot' || prop === 'getProximity') return {};
+            if (prop === 'getDiscoveredCluesCount') return 0;
+            return false;
+          }
+          const fn = inst[prop];
+          return typeof fn === 'function' ? fn.apply(inst, args) : fn;
+        };
+      },
+    }
+  );
+}
+
+// Starter 3D Loot-ekspedisjonen først når den åpnes!
+const lootWorld = createLazyGame(() => createLootWorld3D(lootStageEl, {
   onPathCleared: () => {
     if (activeRealm !== 'loot') return;
     endLootExpedition(true);
@@ -615,9 +661,9 @@ const lootWorld = createLootWorld3D(lootStageEl, {
     const icon = ev.petId === 'dog' ? '🐕' : '🐈';
     setStatus(`${icon} ${petLabel} hentet loot for deg!`);
   },
-});
-// Starter eget innendørs 3D-kjøpesenter der man går mellom de 5 butikkene!
-const mallWorld = createMallWorld3D(mallStageEl);
+}), ['start']);
+// Starter eget innendørs 3D-kjøpesenter først når du går inn!
+const mallWorld = createLazyGame(() => createMallWorld3D(mallStageEl), ['start']);
 let nearMallStore = null;
 let nearMallExit = false;
 const revealedLootNodes = new Set();
@@ -1400,8 +1446,8 @@ function closeLootSummaryModal() {
   maybeShowPendingPetOffer();
 }
 
-// Starter 3D-vannsklie-minigamet (morsom bonusaktivitet)
-const slideGame = createSlide3D(slideStageEl, {
+// Starter 3D-vannsklie-minigamet først når det åpnes!
+const slideGame = createLazyGame(() => createSlide3D(slideStageEl, {
   onCollect: async (type, multiplier) => {
     const gain = multiplier || 1;
     roundScore += gain;
@@ -1456,7 +1502,7 @@ const slideGame = createSlide3D(slideStageEl, {
   },
   onJump: () => audio.playSfx('jump'),
   onDuck: () => audio.playSfx('duck'),
-});
+}), ['start']);
 
 // Avslappende fisking i dammen i Byparken
 const fishing = createFishingController({
@@ -3001,7 +3047,7 @@ function formatHearts(hp) {
   return '❤️'.repeat(n) + '🖤'.repeat(3 - n);
 }
 
-const cannonGame = createCannonGame(cannonStageEl, {
+const cannonGame = createLazyGame(() => createCannonGame(cannonStageEl, {
   onStatus: (st) => {
     if (cannonOppNameEl) cannonOppNameEl.textContent = st.oppName;
     if (cannonMyNameEl) cannonMyNameEl.textContent = st.myName;
@@ -3087,7 +3133,7 @@ const cannonGame = createCannonGame(cannonStageEl, {
       isComplete: res.won,
     });
   },
-});
+}), ['start']);
 
 function sanitizeCannonBet(rawVal) {
   const n = Math.floor(Number(rawVal));
@@ -6584,6 +6630,9 @@ function updateHudLoop() {
         cabinLevel: getCabin().level,
         decor: getPropertyDecor(),
         coins: state.player.coins ?? 0,
+        bomberKills: getViralStats().totalKills || 0,
+        bomberBricks: getViralStats().totalBricks || 0,
+        bomberRound: getViralStats().bestRound || 1,
         country: detectRoughCountry(),
         ageGroup: state.player.ageGroup || 'ukjent',
         isRegistered: Boolean(getAuthUser()),
@@ -6998,6 +7047,7 @@ function getActiveModalEl() {
   if (jungleInviteOpen) return jungleInviteModalEl;
   if (bomberSetupOpen) return bomberSetupModalEl;
   if (bomberInviteOpen) return bomberInviteModalEl;
+  if (typeof viralModalOpen !== 'undefined' && viralModalOpen) return document.getElementById('viral-modal');
   if (authOpen) return authModalEl;
   if (arcadeOpen) return arcadeModalEl;
   if (slideSummaryOpen) return slideSummaryModalEl;
@@ -7185,6 +7235,12 @@ window.addEventListener('keydown', (event) => {
       bomberChatInputEl.focus();
       return;
     }
+    const emoteMap = { Digit1: '😂', Digit2: '😱', Digit3: '🔥', Digit4: 'GG' };
+    if (emoteMap[event.code] && !event.repeat) {
+      event.preventDefault();
+      sendBomberEmote(emoteMap[event.code]);
+      return;
+    }
     const isMove =
       event.code === 'ArrowUp' ||
       event.code === 'ArrowDown' ||
@@ -7321,6 +7377,11 @@ window.addEventListener('keydown', (event) => {
     bomberInviteOpen = false;
     pendingBomberInvite = null;
     if (bomberInviteModalEl) bomberInviteModalEl.hidden = true;
+    return;
+  }
+  if (event.code === 'Escape' && typeof viralModalOpen !== 'undefined' && viralModalOpen) {
+    event.preventDefault();
+    closeViralModal();
     return;
   }
 
@@ -7610,6 +7671,12 @@ window.addEventListener('keydown', (event) => {
       closeJungleRun(true);
       return;
     }
+    const emoteMap = { Digit1: '😂', Digit2: '😱', Digit3: '🔥', Digit4: 'GG' };
+    if (emoteMap[event.code] && !event.repeat) {
+      event.preventDefault();
+      sendBomberEmote(emoteMap[event.code]);
+      return;
+    }
     const isMove =
       event.code === 'ArrowUp' ||
       event.code === 'ArrowDown' ||
@@ -7645,6 +7712,12 @@ window.addEventListener('keydown', (event) => {
       return;
     }
     if (escapePuzzleOpen) return;
+    const emoteMap = { Digit1: '😂', Digit2: '😱', Digit3: '🔥', Digit4: 'GG' };
+    if (emoteMap[event.code] && !event.repeat) {
+      event.preventDefault();
+      sendBomberEmote(emoteMap[event.code]);
+      return;
+    }
     const isMove =
       event.code === 'ArrowUp' ||
       event.code === 'ArrowDown' ||
@@ -7668,6 +7741,12 @@ window.addEventListener('keydown', (event) => {
     return;
   }
   if (activeRealm === 'mall') {
+    const emoteMap = { Digit1: '😂', Digit2: '😱', Digit3: '🔥', Digit4: 'GG' };
+    if (emoteMap[event.code] && !event.repeat) {
+      event.preventDefault();
+      sendBomberEmote(emoteMap[event.code]);
+      return;
+    }
     const isMove =
       event.code === 'ArrowUp' ||
       event.code === 'ArrowDown' ||
@@ -7710,6 +7789,12 @@ window.addEventListener('keydown', (event) => {
 
   // Egne kontroller mens du er ute i Loot-ekspedisjonen eller 3D-vannsklien
   if (roundActive && activeRealm === 'loot') {
+    const emoteMap = { Digit1: '😂', Digit2: '😱', Digit3: '🔥', Digit4: 'GG' };
+    if (emoteMap[event.code] && !event.repeat) {
+      event.preventDefault();
+      sendBomberEmote(emoteMap[event.code]);
+      return;
+    }
     const isMove =
       event.code === 'ArrowUp' ||
       event.code === 'ArrowDown' ||
@@ -9910,7 +9995,7 @@ function sanitizeKartBet(val) {
   return n;
 }
 
-const kartGame = createGokartGame(kartStageEl, {
+const kartGame = createLazyGame(() => createGokartGame(kartStageEl, {
   onHudUpdate: (hud) => {
     if (kartLapEl) kartLapEl.textContent = `${hud.lap}/${hud.totalLaps}`;
     if (kartRankEl) kartRankEl.textContent = `${hud.rank}.`;
@@ -9996,7 +10081,7 @@ const kartGame = createGokartGame(kartStageEl, {
       });
     }
   },
-});
+}), ['start']);
 
 function renderKartOpponentPicker() {
   if (!kartOpponentListEl) return;
@@ -10543,7 +10628,7 @@ let escapeCoopPartnerId = null;
 let escapeCoopPartnerName = '';
 let escapeRunId = null;
 
-const escapeWorld = createEscapeWorld3D(escapeStageEl, {
+const escapeWorld = createLazyGame(() => createEscapeWorld3D(escapeStageEl, {
   onMove: (x, z) => {
     if (activeRealm === 'escape' && escapeCoopPartnerId && escapeRunId) {
       broadcastEscapeEvent({
@@ -10555,7 +10640,7 @@ const escapeWorld = createEscapeWorld3D(escapeStageEl, {
       });
     }
   },
-});
+}), ['start', 'buildLobby', 'buildRoom']);
 
 function showEscapeRoomToast(msg, ms = 2400) {
   if (!escapeRoomToastEl) return;
@@ -11572,7 +11657,7 @@ function showJungleToast(msg, ms = 2200) {
   }, ms);
 }
 
-const jungleGame = createJungleGame3D(jungleStageEl, {
+const jungleGame = createLazyGame(() => createJungleGame3D(jungleStageEl, {
   onMove: (x, y, z) => {
     if (activeRealm === 'jungle' && jungleCoopPartnerId && jungleRunId) {
       broadcastJungleEvent({
@@ -11633,7 +11718,7 @@ const jungleGame = createJungleGame3D(jungleStageEl, {
   onFinish: (res) => {
     finishJungleRun(res, true);
   },
-});
+}), ['start']);
 
 function syncJungleMove() {
   let dx = 0;
@@ -12058,9 +12143,13 @@ const bomberGame = createBombermanGame3D(bomberStageEl, {
     if (ev.isLocalKill) {
       state.player.coins = (state.player.coins ?? 0) + 20;
       grantXp(15, true);
+      const killBadges = recordBomberKill(ev.streak || 1, ev.killerKills || 1);
+      recordLevelBadge(state.player.level ?? 1);
       render();
       await savePlayer(state.player);
-      showBomberToast(`💥 KILL på ${ev.victimName}! +20 mynter & +15 XP!`, 2200);
+      const streakMsg = ev.streak >= 3 ? ` 👑 STREAK x${ev.streak}!` : ev.streak === 2 ? ' 🔥 DOBBELKILL!' : '';
+      const badgeMsg = killBadges.length ? ` 🎖️ Nytt merke: ${killBadges[0].name}!` : '';
+      showBomberToast(`💥 KILL på ${ev.victimName}!${streakMsg} +20 🪙 & +15 XP!${badgeMsg}`, 2500);
     } else {
       showBomberToast(`💥 ${ev.killerName} slo ut ${ev.victimName}!`, 1600);
     }
@@ -12130,6 +12219,14 @@ const bomberGame = createBombermanGame3D(bomberStageEl, {
       const w = Number(hud.respawnWaitSec) || 0;
       const dTxt = w > 0 ? `↻ VENT ${Math.ceil(w)}s` : '↻ START PÅ NYTT';
       if (bomberDropBtn.textContent !== dTxt) bomberDropBtn.textContent = dTxt;
+    }
+    const curBroken = Number(hud.bricksBrokenMatch) || 0;
+    if (curBroken > lastSyncedBricksBroken) {
+      const delta = curBroken - lastSyncedBricksBroken;
+      lastSyncedBricksBroken = curBroken;
+      recordBomberProgress({ bricksAdded: delta, round: hud.round || 1 });
+    } else if ((hud.round || 1) > getViralStats().bestRound) {
+      recordBomberProgress({ bricksAdded: 0, round: hud.round || 1 });
     }
     if (Array.isArray(hud.players)) renderBomberPlayers(hud.players);
   },
@@ -12284,6 +12381,9 @@ function openBomberSetupModal({ invitedIds = [] } = {}) {
     bomberSetupModalEl.hidden = false;
     focusFirstInModal(bomberSetupModalEl, bomberStartBtn);
   }
+  bomberRoomCode = generateRoomCode();
+  const roomCodeEl = document.getElementById('bomber-setup-room-code');
+  if (roomCodeEl) roomCodeEl.textContent = bomberRoomCode;
   audio.playSfx('click');
 }
 
@@ -12307,6 +12407,7 @@ function buildBomberSlots(humanPlayers = []) {
 function startBomberMatch({ seed = Date.now(), matchId = null, slotConfigs = [] } = {}) {
   closeBomberSetupModal();
   bomberMatchId = matchId || `bmb-${seed}`;
+  lastSyncedBricksBroken = 0;
   activeRealm = 'bomber';
   roundActive = true;
   pressedKeys.clear();
@@ -12391,8 +12492,237 @@ function handleBomberNetworkEvent(ev) {
   } else if (ev.kind === 'chat' && ev.text) {
     const safeText = censorText(String(ev.text).slice(0, 100)).text;
     addBomberChatLine(senderName, safeText, false);
+  } else if (ev.kind === 'emote' && ev.text) {
+    bomberGame.showEmote(ev.actorId, String(ev.text).slice(0, 6));
   }
 }
+
+let bomberRoomCode = '';
+let lastSyncedBricksBroken = 0;
+let viralModalOpen = false;
+let activeViralTab = 'daily';
+let activeViralCat = 'kills';
+
+function sendBomberEmote(text) {
+  if (activeRealm !== 'bomber' || !text) return;
+  bomberGame.showEmote(sessionPlayerId, text);
+  audio.playSfx('click');
+  if (bomberMatchId) {
+    broadcastBomberEvent({
+      kind: 'emote',
+      matchId: bomberMatchId,
+      actorId: sessionPlayerId,
+      text,
+    });
+  }
+}
+
+document.querySelectorAll('.bomber-emote-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    btn.blur();
+    sendBomberEmote(btn.dataset.emote || '😂');
+  });
+});
+
+const bomberSetupCopyRoomBtn = document.getElementById('bomber-copy-room-btn');
+const bomberShareRoomBtn = document.getElementById('bomber-share-room-btn');
+const bomberShareCardBtn = document.getElementById('bomber-share-card-btn');
+
+async function handleShareBomberRoom() {
+  const code = bomberRoomCode || (bomberMatchId && bomberMatchId.startsWith('room-') ? bomberMatchId.slice(5) : generateRoomCode());
+  bomberRoomCode = code;
+  const refCode = getOrCreateRefCode(sessionPlayerId);
+  const url = buildBomberRoomUrl(code, refCode);
+  const res = await shareOrCopyUrl({
+    title: 'Bomberman 2D på LootBuds!',
+    text: `Bli med meg i Bomberman 2D (romkode ${code}) – helt gratis i nettleseren!`,
+    url,
+  });
+  const msg = res.method === 'share'
+    ? `📲 Delte romlenke ${code}!`
+    : `📋 Kopierte romlenke (${code})! Lim inn i Snap/Discord/chat!`;
+  if (activeRealm === 'bomber') showBomberToast(msg, 2400);
+  else setStatus(msg);
+  if (res.badge) showBomberToast(`🎖️ Nytt merke: ${res.badge.name}!`, 2400);
+}
+
+async function handleShareBomberCard() {
+  const st = bomberGame.getMatchStats ? bomberGame.getMatchStats() : { kills: 0, round: 1, bricksBroken: 0 };
+  const vs = getViralStats();
+  const bestKills = Math.max(st.kills || 0, vs.totalKills || 0);
+  const res = await shareResultCard({
+    title: 'BOMBERMAN 2D',
+    playerName: sanitizeDisplayName(state.player.displayName, 'Spiller'),
+    statBig: bestKills > 0 ? `${bestKills} KILLS` : `RUNDE ${Math.max(st.round || 1, vs.bestRound || 1)}`,
+    subtitle: `${Math.max(st.bricksBroken || 0, vs.totalBricks || 0)} røde murstein sprengt · Spill gratis!`,
+    footerUrl: 'lootbuds.com/bomberman',
+  });
+  const msg = res.method === 'share-image' ? '📸 Delte rekordbilde!' : '📸 Lastet ned rekordbilde (PNG)!';
+  if (activeRealm === 'bomber') showBomberToast(msg, 2200);
+  else setStatus(msg);
+}
+
+if (bomberSetupCopyRoomBtn) bomberSetupCopyRoomBtn.addEventListener('click', handleShareBomberRoom);
+if (bomberShareRoomBtn) bomberShareRoomBtn.addEventListener('click', handleShareBomberRoom);
+if (bomberShareCardBtn) bomberShareCardBtn.addEventListener('click', handleShareBomberCard);
+
+// Daglig bonus, Topp 10 & Merker modal
+const viralBtn = document.getElementById('viral-btn');
+const viralBadgeEl = document.getElementById('viral-badge');
+const viralModalEl = document.getElementById('viral-modal');
+const viralCloseBtn = document.getElementById('viral-close-btn');
+const dailyStreakGridEl = document.getElementById('daily-streak-grid');
+const dailyClaimBtn = document.getElementById('daily-claim-btn');
+const viralRefUrlTextEl = document.getElementById('viral-ref-url-text');
+const viralRefShareBtn = document.getElementById('viral-ref-share-btn');
+const viralLeaderboardListEl = document.getElementById('viral-leaderboard-list');
+const viralShareCardBtn = document.getElementById('viral-share-card-btn');
+const viralBadgesGridEl = document.getElementById('viral-badges-grid');
+
+function refreshViralBadge() {
+  if (!viralBadgeEl) return;
+  const ds = getDailyState();
+  viralBadgeEl.hidden = ds.claimedToday;
+}
+
+function renderViralDaily() {
+  const ds = getDailyState();
+  if (dailyStreakGridEl) {
+    dailyStreakGridEl.innerHTML = '';
+    ds.rewards.forEach((coins, idx) => {
+      const dayNum = idx + 1;
+      const card = document.createElement('div');
+      const claimed = ds.claimedToday ? dayNum <= ds.streak : dayNum < ds.activeDay;
+      const isToday = !ds.claimedToday && dayNum === ds.activeDay;
+      card.className = `daily-day-card${claimed ? ' is-claimed' : ''}${isToday ? ' is-today' : ''}`;
+      card.innerHTML = `<span>Dag ${dayNum}</span><span style="font-size:16px;">${claimed ? '✅' : '🪙'}</span><strong>+${coins}</strong>`;
+      dailyStreakGridEl.appendChild(card);
+    });
+  }
+  if (dailyClaimBtn) {
+    dailyClaimBtn.disabled = ds.claimedToday;
+    dailyClaimBtn.textContent = ds.claimedToday
+      ? `✅ Hentet! Streak: ${ds.streak} dag${ds.streak === 1 ? '' : 'er'}`
+      : `🎁 Hent dag ${ds.activeDay} bonus (+${ds.rewardCoins} 🪙)!`;
+  }
+  if (viralRefUrlTextEl) {
+    viralRefUrlTextEl.textContent = buildReferralUrl(getOrCreateRefCode(sessionPlayerId));
+  }
+}
+
+function renderViralLeaderboard() {
+  if (!viralLeaderboardListEl) return;
+  const rows = getLeaderboard(
+    activeViralCat,
+    {
+      id: sessionPlayerId,
+      name: sanitizeDisplayName(state.player.displayName, 'Deg'),
+      level: state.player.level ?? 1,
+      coins: state.player.coins ?? 0,
+    },
+    remotePlayersList
+  );
+  viralLeaderboardListEl.innerHTML = '';
+  const unitMap = { kills: 'kill', bricks: 'stein', level: 'lvl', coins: '🪙' };
+  const medals = ['🥇', '🥈', '🥉'];
+  rows.forEach((r, idx) => {
+    const el = document.createElement('div');
+    el.className = `viral-lb-row${r.isMe ? ' is-me' : ''}`;
+    const val = r[activeViralCat] ?? 0;
+    const rankLabel = medals[idx] || `${idx + 1}.`;
+    const leftSpan = document.createElement('span');
+    leftSpan.textContent = `${rankLabel} ${sanitizeDisplayName(r.name, 'Spiller')}${r.isMe ? ' (deg)' : ''}`;
+    const rightSpan = document.createElement('span');
+    rightSpan.textContent = `${val} ${unitMap[activeViralCat] || ''}`;
+    el.append(leftSpan, rightSpan);
+    viralLeaderboardListEl.appendChild(el);
+  });
+}
+
+function renderViralBadges() {
+  if (!viralBadgesGridEl) return;
+  const owned = new Set(getViralStats().badges || []);
+  viralBadgesGridEl.innerHTML = '';
+  ACHIEVEMENTS.forEach((b) => {
+    const card = document.createElement('div');
+    card.className = `viral-badge-card${owned.has(b.id) ? ' is-unlocked' : ''}`;
+    card.innerHTML = `<span class="viral-badge-icon">${b.icon}</span><strong>${b.name}</strong><span>${b.desc}</span>`;
+    viralBadgesGridEl.appendChild(card);
+  });
+}
+
+function switchViralTab(tab) {
+  activeViralTab = tab;
+  document.querySelectorAll('.viral-tab').forEach((b) => {
+    b.classList.toggle('is-active', b.dataset.viralTab === tab);
+  });
+  const pDaily = document.getElementById('viral-pane-daily');
+  const pBoard = document.getElementById('viral-pane-board');
+  const pBadges = document.getElementById('viral-pane-badges');
+  if (pDaily) pDaily.hidden = tab !== 'daily';
+  if (pBoard) pBoard.hidden = tab !== 'board';
+  if (pBadges) pBadges.hidden = tab !== 'badges';
+  if (tab === 'daily') renderViralDaily();
+  else if (tab === 'board') renderViralLeaderboard();
+  else renderViralBadges();
+}
+
+function openViralModal(tab = 'daily') {
+  viralModalOpen = true;
+  if (viralModalEl) viralModalEl.hidden = false;
+  switchViralTab(tab);
+  audio.playSfx('click');
+}
+
+function closeViralModal() {
+  viralModalOpen = false;
+  if (viralModalEl) viralModalEl.hidden = true;
+}
+
+if (viralBtn) viralBtn.addEventListener('click', () => openViralModal('daily'));
+if (viralCloseBtn) viralCloseBtn.addEventListener('click', closeViralModal);
+if (viralModalEl) {
+  viralModalEl.addEventListener('click', (e) => {
+    if (e.target === viralModalEl) closeViralModal();
+  });
+}
+document.querySelectorAll('.viral-tab').forEach((btn) => {
+  btn.addEventListener('click', () => switchViralTab(btn.dataset.viralTab || 'daily'));
+});
+document.querySelectorAll('.viral-cat-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    activeViralCat = btn.dataset.viralCat || 'kills';
+    document.querySelectorAll('.viral-cat-btn').forEach((b) => b.classList.toggle('is-active', b === btn));
+    renderViralLeaderboard();
+  });
+});
+if (dailyClaimBtn) {
+  dailyClaimBtn.addEventListener('click', async () => {
+    const res = claimDailyReward();
+    if (!res.ok) return;
+    state.player.coins = (state.player.coins ?? 0) + res.coins;
+    render();
+    await savePlayer(state.player);
+    launchConfetti();
+    audio.playSfx('upgrade');
+    refreshViralBadge();
+    renderViralDaily();
+    setStatus(`🎁 Dag ${res.streak}-bonus hentet: +${res.coins} 🪙!`);
+  });
+}
+if (viralRefShareBtn) {
+  viralRefShareBtn.addEventListener('click', async () => {
+    const url = buildReferralUrl(getOrCreateRefCode(sessionPlayerId));
+    const res = await shareOrCopyUrl({
+      title: 'Bli med i LootBuds!',
+      text: 'Spill Bomberman 2D, Escape Room 3D og bygg egen tomt gratis med meg! Du får +50 🪙 velkomstbonus!',
+      url,
+    });
+    setStatus(res.method === 'share' ? '📲 Delte vervelenke!' : '📋 Kopierte vervelenke! Lim den inn til vennene dine!');
+    renderViralBadges();
+  });
+}
+if (viralShareCardBtn) viralShareCardBtn.addEventListener('click', handleShareBomberCard);
 
 if (bomberSetupCloseBtn) bomberSetupCloseBtn.addEventListener('click', closeBomberSetupModal);
 if (bomberSetupModalEl) {
@@ -12402,8 +12732,12 @@ if (bomberSetupModalEl) {
 }
 if (bomberStartBtn) {
   bomberStartBtn.addEventListener('click', () => {
-    const seed = Date.now() ^ Math.floor(Math.random() * 0xffffff);
-    const matchId = `bmb-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const seed = bomberRoomCode
+      ? Array.from(bomberRoomCode).reduce((acc, ch) => ((acc * 31) + ch.charCodeAt(0)) >>> 0, 1337)
+      : (Date.now() ^ Math.floor(Math.random() * 0xffffff));
+    const matchId = bomberRoomCode
+      ? `room-${bomberRoomCode}`
+      : `bmb-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const invitedList = Array.from(bomberSelectedInvites)
       .map((id) => (Array.isArray(remotePlayersList) ? remotePlayersList.find((p) => p.playerId === id) : null))
       .filter(Boolean);
@@ -12541,14 +12875,32 @@ if (bomberChatFormEl) {
 }
 
 world.startLoop();
-Promise.resolve(loadGame()).finally(() => {
+Promise.resolve(loadGame()).finally(async () => {
+  // Sjekk eventuell vervelenke (?ref=CODE) for +50 🪙 velkomstbonus
+  const refRes = checkIncomingReferral(getOrCreateRefCode(sessionPlayerId));
+  if (refRes.bonus > 0) {
+    state.player.coins = (state.player.coins ?? 0) + refRes.bonus;
+    render();
+    await savePlayer(state.player);
+    setStatus(`🎁 Velkommen via venns lenke (${refRes.ref})! Du fikk +${refRes.bonus} 🪙!`);
+  }
+  recordLevelBadge(state.player.level ?? 1);
+  refreshViralBadge();
+
+  const incomingRoom = getIncomingRoomCode();
   const wantsBomberman =
     /^\/bomberman\/?$/i.test(window.location.pathname) ||
     new URLSearchParams(window.location.search).get('game') === 'bomberman' ||
-    window.location.hash.toLowerCase() === '#bomberman';
+    window.location.hash.toLowerCase() === '#bomberman' ||
+    Boolean(incomingRoom);
   if (wantsBomberman && !activeRealm) {
-    const seed = Date.now() ^ Math.floor(Math.random() * 0xffffff);
-    const matchId = `bmb-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const seed = incomingRoom
+      ? Array.from(incomingRoom).reduce((acc, ch) => ((acc * 31) + ch.charCodeAt(0)) >>> 0, 1337)
+      : (Date.now() ^ Math.floor(Math.random() * 0xffffff));
+    const matchId = incomingRoom
+      ? `room-${incomingRoom}`
+      : `bmb-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    if (incomingRoom) bomberRoomCode = incomingRoom;
     const slotConfigs = buildBomberSlots([
       {
         id: sessionPlayerId,
@@ -12558,6 +12910,9 @@ Promise.resolve(loadGame()).finally(() => {
       },
     ]);
     startBomberMatch({ seed, matchId, slotConfigs });
+    if (incomingRoom) {
+      showBomberToast(`🔑 Ble med i rom ${incomingRoom}! Del lenken så venner kommer inn!`, 3200);
+    }
   }
 });
 initTownHallProposals();

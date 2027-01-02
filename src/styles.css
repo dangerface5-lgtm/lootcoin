@@ -4192,6 +4192,262 @@ body.is-mobile .controls-hint {
   opacity: 0.6;
 }
 
+.bomber-mini-btn {
+  cursor: pointer;
+  background: rgba(15, 84, 30, 0.85);
+  border: 1.5px solid #9ef5a2;
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 12px;
+}
+
+.bomber-mini-btn:hover {
+  background: rgba(21, 128, 61, 0.95);
+}
+
+.bomber-room-share-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  margin: 8px 0 6px;
+  border-radius: 12px;
+  background: #f0fdf4;
+  border: 1.5px solid #86efac;
+  font-size: 0.9rem;
+}
+
+.bomber-room-code-label strong {
+  font-family: monospace;
+  font-size: 1.05rem;
+  color: #166534;
+  letter-spacing: 0.08em;
+}
+
+.bomber-emote-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.bomber-emote-btn {
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  background: rgba(12, 64, 22, 0.72);
+  color: #ffffff;
+  border-radius: 8px;
+  padding: 4px 2px;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.bomber-emote-btn:hover {
+  background: rgba(21, 128, 61, 0.95);
+  border-color: #fde047;
+}
+
+/* Viral modal: Daglig bonus, Topp 10 & Merker */
+.viral-dialog {
+  max-width: 620px;
+  width: min(94vw, 620px);
+}
+
+.viral-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 10px 0 12px;
+  flex-wrap: wrap;
+}
+
+.viral-tab {
+  flex: 1;
+  min-width: 110px;
+  border: 1.5px solid #cbd5e1;
+  background: #f8fafc;
+  color: #1e293b;
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.viral-tab.is-active {
+  background: #2f7d4d;
+  border-color: #2f7d4d;
+  color: #ffffff;
+}
+
+.daily-streak-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.daily-day-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 4px;
+  border-radius: 10px;
+  background: #f1f5f9;
+  border: 2px solid #cbd5e1;
+  font-size: 11px;
+  font-weight: 700;
+  color: #334155;
+  text-align: center;
+}
+
+.daily-day-card.is-claimed {
+  background: #dcfce7;
+  border-color: #22c55e;
+  color: #14532d;
+}
+
+.daily-day-card.is-today {
+  background: #fef9c3;
+  border-color: #eab308;
+  color: #713f12;
+  transform: scale(1.04);
+}
+
+.viral-action-row {
+  display: flex;
+  justify-content: center;
+  margin: 10px 0 12px;
+}
+
+.viral-primary-btn {
+  background: linear-gradient(180deg, #3da35d 0%, #2f7d4d 100%);
+  color: #ffffff;
+  border: none;
+  border-radius: 12px;
+  padding: 10px 22px;
+  font-size: 0.96rem;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 4px 10px rgba(47, 125, 77, 0.28);
+}
+
+.viral-primary-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.viral-ref-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #eff6ff;
+  border: 1.5px solid #93c5fd;
+  font-size: 0.85rem;
+}
+
+.viral-ref-url {
+  margin: 2px 0 0;
+  font-family: monospace;
+  font-size: 0.78rem;
+  color: #1d4ed8;
+  word-break: break-all;
+}
+
+.viral-cat-row {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.viral-cat-btn {
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.viral-cat-btn.is-active {
+  background: #0e7490;
+  border-color: #0e7490;
+  color: #ffffff;
+}
+
+.viral-leaderboard-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 250px;
+  overflow-y: auto;
+}
+
+.viral-lb-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1.5px solid #e2e8f0;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.viral-lb-row.is-me {
+  background: #fef9c3;
+  border-color: #facc15;
+}
+
+.viral-badges-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  max-height: 310px;
+  overflow-y: auto;
+}
+
+.viral-badge-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 8px;
+  border-radius: 12px;
+  background: #f1f5f9;
+  border: 1.5px solid #cbd5e1;
+  text-align: center;
+  opacity: 0.55;
+  font-size: 0.78rem;
+}
+
+.viral-badge-card.is-unlocked {
+  background: #f0fdf4;
+  border-color: #4ade80;
+  opacity: 1;
+}
+
+.viral-badge-icon {
+  font-size: 1.55rem;
+}
+
+@media (max-width: 640px) {
+  .daily-streak-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .viral-badges-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
 .bomber-player-score {
   color: #fef08a;
   font-size: 12px;

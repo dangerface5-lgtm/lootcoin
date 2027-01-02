@@ -4,8 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>LootBuds – Gratis sosialt 3D multiplayer-spill i nettleseren</title>
-    <meta name="description" content="Spill LootBuds gratis i nettleseren! Et sosialt 3D multiplayer-spill for PC og mobil med egen by, hus og tomt, venner, kjæledyr, fiske, skattejakt, Gokart 3D, Kanon 3D, vannsklie og tropiske Gulløya." />
-    <meta name="keywords" content="LootBuds, sosialt 3D-spill, multiplayer nettleserspill, gratis spill med venner, 3D gokart, kanon duell, barnevennlig chat, norsk multiplayer spill, free 3D browser game, social multiplayer game" />
+    <meta name="description" content="Spill LootBuds gratis i nettleseren! Sosialt multiplayer-spill for PC og mobil med Bomberman 2D for opptil 8 spillere, Escape Room 3D, Skattejakt på Gulløya, Gokart 3D, Kanon 3D, egen tomt, venner, kjæledyr og trygg chat." />
+    <meta name="keywords" content="LootBuds, Bomberman 2D multiplayer, gratis nettleserspill, sosialt 3D-spill, spill med venner, escape room 3D, skattejakt, 3D gokart, kanon duell, barnevennlig chat, free browser multiplayer game, bomber game online" />
     <meta name="author" content="LootBuds" />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
     <link rel="canonical" href="https://lootbuds.com/" />
@@ -15,7 +15,7 @@
     <meta property="og:locale:alternate" content="en_US" />
     <meta property="og:url" content="https://lootbuds.com/" />
     <meta property="og:title" content="LootBuds – Gratis sosialt 3D multiplayer-spill" />
-    <meta property="og:description" content="Bygg din egen tomt, samle skatter med katt og hund, chat trygt med venner og kjør Gokart 3D eller Kanon 3D rett i nettleseren!" />
+    <meta property="og:description" content="Spill Bomberman 2D (opptil 8 spillere), Escape Room 3D, Skattejakt på Gulløya, Gokart 3D og bygg din egen tomt – helt gratis rett i nettleseren med venner!" />
     <meta property="og:image" content="https://lootbuds.com/assets/images/og-lootbuds.jpg" />
     <meta property="og:image:type" content="image/jpeg" />
     <meta property="og:image:width" content="1200" />
@@ -54,14 +54,17 @@
               "priceCurrency": "NOK"
             },
             "featureList": [
+              "Bomberman 2D multiplayer for opptil 8 ekte spillere på /bomberman med delbare romlenker, emotes, killstreaks og egen chat",
+              "Escape Room 3D for 1 eller flere spillere med adaptive vanskelighetsgrader og interaktive rom",
+              "Skattejakt på Gulløya i 3D med palmer, kasser, hinderløype og dører man kan åpne",
               "Sosial 3D multiplayer-by med sanntidschat og barnevennlig sensur",
               "Egen stor tomt med hus, flyttbar pynt og privat tomt-chat for inviterte gjester",
-              "Vennesystem med gjensidig godkjenning og egen vennechat",
-              "Gokart 3D på svingete Grand Prix-bane med turbo og mynt-pott",
+              "Vennesystem, vervebonus via delingslenke, daglig innloggings-streak, Topp 10-liste og bragdemerker",
+              "Gokart 3D med manuell styring, boost-pads og mynt-pott",
               "Kanon 3D-duell mot robot eller andre spillere med mynt-pott",
               "3D-vannsklie, fiskeplass med jackpot, Rådhus med avstemning og Kjøpesenter",
               "Kjæledyr (katt og hund) som looter selv i 3D-ekspedisjoner, pluss ridehest på lvl 30",
-              "Tropiske Gulløya med ferje, skatter og Skatteøya-portalen"
+              "Tropiske Gulløya med ferje over vannet, skatter og Skatteøya-portalen"
             ]
           },
           {
@@ -102,7 +105,7 @@
         ]
       }
     </script>
-    <link rel="stylesheet" href="./src/styles.css?v=109" />
+    <link rel="stylesheet" href="./src/styles.css?v=115" />
   </head>
   <body>
     <div class="game-shell">
@@ -165,6 +168,9 @@
           </button>
           <button id="character-btn" type="button" class="secondary-btn" data-i18n="characterBtn">Karakter</button>
           <button id="decor-btn" type="button" class="secondary-btn" data-i18n="decorBtn">Tomt</button>
+          <button id="viral-btn" type="button" class="secondary-btn" title="Daglig bonus, Topp 10 & Merker">
+            🏆 Bonus <span id="viral-badge" class="badge-dot" hidden>!</span>
+          </button>
           <button id="menu-btn" type="button" class="menu-btn" data-i18n="menuBtn">Meny</button>
         </div>
       </header>
@@ -853,6 +859,11 @@
 
           <p id="bomber-setup-note" class="cannon-bot-limit-note"></p>
 
+          <div class="bomber-room-share-box">
+            <span class="bomber-room-code-label">Romkode: <strong id="bomber-setup-room-code">----</strong></span>
+            <button id="bomber-copy-room-btn" type="button" class="secondary-btn">📋 Del romlenke</button>
+          </div>
+
           <div class="menu-actions pet-modal-actions">
             <button id="bomber-setup-close-btn" type="button" class="close-btn">Avbryt</button>
             <button id="bomber-start-btn" type="button">💥 Spill alene!</button>
@@ -889,6 +900,8 @@
               <span id="bomber-range-pill" class="escape-stat-pill is-gold" title="Gullblad – lengre eksplosjon"><svg class="bomber-gold-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 4.5 C11 5.2 5.5 10.5 4.5 19.5 C13.5 18.5 18.8 13 19.5 4.5 Z" fill="#facc15" stroke="#fff7c2" stroke-width="1.5"/><path d="M19 5 L5.5 18.5" stroke="#ffffff" stroke-width="1.7" stroke-linecap="round"/></svg><span id="bomber-range-val">1</span></span>
               <span id="bomber-speed-pill" class="escape-stat-pill is-gold" title="Gullvinge – mer fart"><svg class="bomber-gold-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16.5 C5 9.5 12 6 21 5.5 C18 9.2 13.5 11 8 11.8 Z" fill="#fff7c2"/><path d="M4.2 17.2 C8 12.2 13.5 11.2 19.2 11 C15.8 13.8 11.2 15.2 6.8 15.8 Z" fill="#facc15"/><path d="M5.5 18 C9.5 15.2 13.5 14.8 17 15 C14 17.2 10 18.2 5.5 18 Z" fill="#eab308"/></svg><span id="bomber-speed-val">0</span></span>
               <span id="bomber-shield-pill" class="escape-stat-pill is-gold" title="Gullskjold – udødelig" hidden><svg class="bomber-gold-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 L20 5.5 C20 12.5 16.8 18.2 12 21.5 C7.2 18.2 4 12.5 4 5.5 Z" fill="#facc15" stroke="#fff7c2" stroke-width="1.6"/><path d="M12 5 L12 18.5 M7.5 10.5 L16.5 10.5" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/></svg><span id="bomber-shield-val">0s</span></span>
+              <button id="bomber-share-room-btn" type="button" class="escape-stat-pill bomber-mini-btn" title="Del romlenke med venner">📋 Del</button>
+              <button id="bomber-share-card-btn" type="button" class="escape-stat-pill bomber-mini-btn" title="Del rekordbilde">📸 Kort</button>
               <button id="bomber-exit-btn" type="button" class="close-btn">Avslutt</button>
             </div>
           </div>
@@ -913,12 +926,68 @@
                   placeholder="Trykk Enter for å skrive..."
                 />
               </form>
+              <div class="bomber-emote-row" aria-label="Hurtig-emotes">
+                <button type="button" class="bomber-emote-btn" data-emote="😂" title="Tast 1">1 😂</button>
+                <button type="button" class="bomber-emote-btn" data-emote="😱" title="Tast 2">2 😱</button>
+                <button type="button" class="bomber-emote-btn" data-emote="🔥" title="Tast 3">3 🔥</button>
+                <button type="button" class="bomber-emote-btn" data-emote="GG" title="Tast 4">4 GG</button>
+              </div>
             </aside>
           </div>
 
           <div class="jungle-bottom-bar">
-            <p class="controls-hint">Piltaster / WASD: gå · Space: legg bombe · Enter: chat · +20 🪙 per kill · Esc: avslutt</p>
+            <p class="controls-hint">Piltaster / WASD: gå · Space: bombe · 1–4: emote · Enter: chat · Esc: avslutt</p>
             <button id="bomber-drop-btn" type="button" class="bomber-drop-btn">💥 BOMBE</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Daglig bonus, Topp 10, Merker & Vervelenke -->
+      <div id="viral-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="viral-title" hidden>
+        <div class="market-dialog viral-dialog">
+          <div class="market-header">
+            <div>
+              <h2 id="viral-title">🏆 Daglig bonus, Topp 10 & Merker</h2>
+              <p class="market-sub">Spill hver dag, samle merker og del lenken din med venner!</p>
+            </div>
+            <button id="viral-close-btn" type="button" class="close-btn">Lukk</button>
+          </div>
+
+          <div class="viral-tabs" role="tablist">
+            <button type="button" class="viral-tab is-active" data-viral-tab="daily">📅 Daglig bonus</button>
+            <button type="button" class="viral-tab" data-viral-tab="board">🏆 Topp 10</button>
+            <button type="button" class="viral-tab" data-viral-tab="badges">🎖️ Merker</button>
+          </div>
+
+          <div id="viral-pane-daily" class="viral-pane">
+            <div id="daily-streak-grid" class="daily-streak-grid"></div>
+            <div class="viral-action-row">
+              <button id="daily-claim-btn" type="button" class="viral-primary-btn">🎁 Hent dagens bonus!</button>
+            </div>
+            <div class="viral-ref-card">
+              <div>
+                <strong>📲 Inviter venner (+50 🪙 til dem!)</strong>
+                <p id="viral-ref-url-text" class="viral-ref-url">https://lootbuds.com/</p>
+              </div>
+              <button id="viral-ref-share-btn" type="button" class="secondary-btn">📋 Del lenke</button>
+            </div>
+          </div>
+
+          <div id="viral-pane-board" class="viral-pane" hidden>
+            <div class="viral-cat-row">
+              <button type="button" class="viral-cat-btn is-active" data-viral-cat="kills">💀 Kills</button>
+              <button type="button" class="viral-cat-btn" data-viral-cat="bricks">🧱 Murstein</button>
+              <button type="button" class="viral-cat-btn" data-viral-cat="level">⭐ lvl</button>
+              <button type="button" class="viral-cat-btn" data-viral-cat="coins">🪙 Mynter</button>
+            </div>
+            <div id="viral-leaderboard-list" class="viral-leaderboard-list"></div>
+            <div class="viral-action-row">
+              <button id="viral-share-card-btn" type="button" class="viral-primary-btn">📸 Del rekordbilde</button>
+            </div>
+          </div>
+
+          <div id="viral-pane-badges" class="viral-pane" hidden>
+            <div id="viral-badges-grid" class="viral-badges-grid"></div>
           </div>
         </div>
       </div>
@@ -1428,6 +1497,6 @@
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=114"></script>
+    <script type="module" src="./src/main.js?v=115"></script>
   </body>
 </html>

@@ -462,6 +462,12 @@ export function createBombermanGame3D(container, callbacks = {}) {
   let waitingRespawn = false;
   let respawnCooldown = 0;
   let lastDeathPos = { col: 0, row: 1 };
+  let streakCount = 0;
+  let lastKillWallAt = 0;
+  let bricksBrokenMatch = 0;
+  let bannerText = '';
+  let bannerTimer = 0;
+  let bannerColor = '#fde047';
 
   function key(c, r) {
     return `${c},${r}`;
@@ -494,11 +500,12 @@ export function createBombermanGame3D(container, callbacks = {}) {
     }
   }
 
-  function removeCrateAt(c, r) {
+  function removeCrateAt(c, r, fromBomb = false) {
     const k = key(c, r);
     if (!crateKeys.delete(k)) return false;
     grid[r][c] = EMPTY;
     paintTileOnCache(c, r);
+    if (fromBomb) bricksBrokenMatch += 1;
     return true;
   }
 
@@ -819,7 +826,7 @@ export function createBombermanGame3D(container, callbacks = {}) {
 
         if (grid[nr][nc] === CRATE) {
           const k = key(nc, nr);
-          removeCrateAt(nc, nr);
+          removeCrateAt(nc, nr, true);
           const cp = gridToWorld(nc, nr);
           spawnBurst(cp.x, cp.z, '#dc3220', 9);
           spawnBurst(cp.x, cp.z, '#ffffff', 4);
@@ -845,6 +852,7 @@ export function createBombermanGame3D(container, callbacks = {}) {
       lastDeathPos = { col: deathCell.col, row: deathCell.row };
       waitingRespawn = true;
       respawnCooldown = RESPAWN_WAIT_SEC;
+      streakCount = 0;
     }
     spawnBurst(victim.x, victim.z, '#f43f5e', 14);
     spawnBurst(victim.x, victim.z, '#fde047', 10);
@@ -852,8 +860,36 @@ export function createBombermanGame3D(container, callbacks = {}) {
     const killer = actors.find((a) => a.id === killerId);
     if (killer && killer.id !== victim.id) {
       killer.kills += 1;
+      let curStreak = 1;
+      if (killer.isLocal) {
+        const nowMs = Date.now();
+        streakCount = (nowMs - lastKillWallAt <= 12000) ? streakCount + 1 : 1;
+        lastKillWallAt = nowMs;
+        curStreak = streakCount;
+        if (streakCount === 2) {
+          bannerText = '🔥 DOBBELKILL!';
+          bannerColor = '#fb923c';
+          bannerTimer = 2.0;
+        } else if (streakCount === 3) {
+          bannerText = '⚡ TRIPPELKILL!';
+          bannerColor = '#fde047';
+          bannerTimer = 2.2;
+        } else if (streakCount >= 4) {
+          bannerText = `👑 USTOPPELIG x${streakCount}!`;
+          bannerColor = '#facc15';
+          bannerTimer = 2.5;
+        }
+      }
       if (callbacks.onKill) {
-        callbacks.onKill({ killerId: killer.id, killerName: killer.name, victimId: victim.id, victimName: victim.name, isLocalKill: killer.isLocal });
+        callbacks.onKill({
+          killerId: killer.id,
+          killerName: killer.name,
+          victimId: victim.id,
+          victimName: victim.name,
+          isLocalKill: killer.isLocal,
+          streak: curStreak,
+          killerKills: killer.kills,
+        });
       }
     } else if (callbacks.onEliminated) {
       callbacks.onEliminated({ victimId: victim.id, victimName: victim.name, isLocal: victim.isLocal });
@@ -1347,6 +1383,32 @@ export function createBombermanGame3D(container, callbacks = {}) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(sp.label, lx + labelW / 2, ly + labelH / 2 + 0.5);
+
+    // Emote-boble over navnet (1-4: 😂 😱 🔥 GG)
+    if (a.emote && a.emoteTimer > 0) {
+      const eSize = Math.max(15, Math.round(16 * u));
+      const eFont = `900 ${eSize}px system-ui, -apple-system, sans-serif`;
+      ctx.font = eFont;
+      const ew = Math.ceil(ctx.measureText(a.emote).width) + Math.round(16 * u);
+      const eh = eSize + Math.round(10 * u);
+      const floatUp = (1 - Math.min(1, a.emoteTimer / 2.2)) * 8 * u;
+      const ex = Math.max(4, Math.min(viewW - ew - 4, base.x - ew / 2));
+      const ey = Math.max(2, ly - eh - 4 * u - floatUp);
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, a.emoteTimer * 1.4);
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#14532d';
+      ctx.lineWidth = Math.max(2, 2.2 * u);
+      ctx.beginPath();
+      ctx.roundRect(ex, ey, ew, eh, Math.round(10 * u));
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#0f172a';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(a.emote, ex + ew / 2, ey + eh / 2 + 1);
+      ctx.restore();
+    }
   }
 
   function renderFrame() {
@@ -1429,6 +1491,26 @@ export function createBombermanGame3D(container, callbacks = {}) {
       drawActor(sorted[i], elapsed);
     }
 
+    // 7. Killstreak-banner (DOBBELKILL / TRIPPELKILL / USTOPPELIG!)
+    if (bannerTimer > 0 && bannerText) {
+      const alpha = Math.min(1, bannerTimer * 1.5);
+      const pop = bannerTimer > 1.75 ? 1 + (bannerTimer - 1.75) * 0.5 : 1;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(viewW / 2, boardTop + boardPx * 0.24);
+      ctx.scale(pop, pop);
+      const bFont = Math.max(22, Math.round(tileScreenPx * 0.95));
+      ctx.font = `900 ${bFont}px system-ui, -apple-system, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 8;
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.92)';
+      ctx.strokeText(bannerText, 0, 0);
+      ctx.fillStyle = bannerColor;
+      ctx.fillText(bannerText, 0, 0);
+      ctx.restore();
+    }
+
     ctx.restore();
     ctx.restore();
   }
@@ -1503,6 +1585,10 @@ export function createBombermanGame3D(container, callbacks = {}) {
     for (const a of actors) {
       if (!a.alive) continue;
       if (a.invulnTimer > 0) a.invulnTimer = Math.max(0, a.invulnTimer - dt);
+      if (a.emoteTimer > 0) {
+        a.emoteTimer = Math.max(0, a.emoteTimer - dt);
+        if (a.emoteTimer <= 0) a.emote = '';
+      }
       if (a.isRemote) {
         const dx = a.targetX - a.x;
         const dz = a.targetZ - a.z;
@@ -1574,6 +1660,7 @@ export function createBombermanGame3D(container, callbacks = {}) {
     }
 
     if (shakeTimer > 0) shakeTimer = Math.max(0, shakeTimer - dt);
+    if (bannerTimer > 0) bannerTimer = Math.max(0, bannerTimer - dt);
 
     if (!matchEnded && crateKeys.size === 0 && !roundTransitionTimer) {
       checkMatchEnd();
@@ -1591,6 +1678,7 @@ export function createBombermanGame3D(container, callbacks = {}) {
         totalPlayers: matchTotalPlayers,
         bricksLeft: crateKeys.size,
         totalBricks: initialBrickCount,
+        bricksBrokenMatch,
         kills: localActor ? localActor.kills : 0,
         maxBombs: localActor ? localActor.maxBombs : 1,
         range: localActor ? localActor.range : 1,
@@ -1622,6 +1710,10 @@ export function createBombermanGame3D(container, callbacks = {}) {
 
   function start({ seed = Date.now(), slotConfigs = [] } = {}) {
     totalBricksClearedAllRounds = 0;
+    bricksBrokenMatch = 0;
+    streakCount = 0;
+    bannerText = '';
+    bannerTimer = 0;
     buildArena(seed, slotConfigs, 1, null);
     if (!running) {
       running = true;
@@ -1670,6 +1762,19 @@ export function createBombermanGame3D(container, callbacks = {}) {
     getRespawnWaitSec: () => (waitingRespawn ? Math.max(0, respawnCooldown) : 0),
     setRemoteActorPos,
     removeActor,
+    showEmote: (actorId, text) => {
+      const a = actors.find((item) => item.id === actorId);
+      if (!a) return false;
+      a.emote = String(text || '').slice(0, 6);
+      a.emoteTimer = 2.2;
+      return true;
+    },
+    getMatchStats: () => ({
+      kills: localActor ? localActor.kills : 0,
+      round: currentRound,
+      bricksBroken: bricksBrokenMatch,
+      streak: streakCount,
+    }),
     isRunning: () => running,
   };
 }
