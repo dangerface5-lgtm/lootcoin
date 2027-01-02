@@ -33,6 +33,6 @@
     { "source": "/bomberman/", "destination": "/bomberman", "permanent": true }
   ],
   "rewrites": [
-    { "source": "/bomberman", "destination": "/index.html" }
+    { "source": "/bomberman", "destination": "/bomberman.html" }
   ]
 }
