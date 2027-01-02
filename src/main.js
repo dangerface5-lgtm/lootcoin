@@ -13071,53 +13071,83 @@ if (bomberChatToggleBtn && bomberOverlayEl) {
     bomberOverlayEl.classList.toggle('mobile-chat-open');
   });
 }
+const bomberDpadEl = document.getElementById('bomber-mobile-dpad');
 const bomberDpadDirs = { U: [0, -1], D: [0, 1], L: [-1, 0], R: [1, 0] };
 let activeDpadDir = null;
+let activeDpadPointerId = null;
 const dpadButtons = Array.from(document.querySelectorAll('.bomber-dpad-btn'));
 function clearDpadVisuals() {
   for (const b of dpadButtons) b.classList.remove('is-pressed');
 }
-function stopDpadMove() {
-  activeDpadDir = null;
+function setDpadDir(dirKey) {
+  if (activeDpadDir === dirKey) return;
+  activeDpadDir = dirKey;
   clearDpadVisuals();
   clearBomberMoveStacks();
   pressedKeys.clear();
-  bomberGame.setMovement(0, 0);
-}
-dpadButtons.forEach((btn) => {
-  const dirKey = btn.dataset.dir;
+  if (!dirKey || !bomberDpadDirs[dirKey]) {
+    bomberGame.setMovement(0, 0);
+    return;
+  }
+  const activeBtn = dpadButtons.find((b) => b.dataset.dir === dirKey);
+  if (activeBtn) activeBtn.classList.add('is-pressed');
   const vec = bomberDpadDirs[dirKey];
-  if (!vec) return;
-  const press = (e) => {
+  bomberGame.setMovement(vec[0], vec[1]);
+}
+function stopDpadMove() {
+  activeDpadPointerId = null;
+  setDpadDir(null);
+}
+function updateDpadFromPoint(clientX, clientY) {
+  if (!bomberDpadEl) return;
+  const rect = bomberDpadEl.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const dx = clientX - cx;
+  const dy = clientY - cy;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 14) {
+    setDpadDir(null);
+    return;
+  }
+  // Streng 4-veis retning fra tommelens posisjon (hold & gli fritt uten hjørnedans!)
+  if (Math.abs(dx) >= Math.abs(dy)) {
+    setDpadDir(dx >= 0 ? 'R' : 'L');
+  } else {
+    setDpadDir(dy >= 0 ? 'D' : 'U');
+  }
+}
+if (bomberDpadEl) {
+  bomberDpadEl.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     e.stopPropagation();
-    // Streng 4-veis styring på mobil: kun ÉN retning om gangen = null ufrivillig hjørnedans!
-    activeDpadDir = dirKey;
-    clearDpadVisuals();
-    btn.classList.add('is-pressed');
-    clearBomberMoveStacks();
-    pressedKeys.clear();
-    bomberGame.setMovement(vec[0], vec[1]);
-  };
-  const release = (e) => {
+    activeDpadPointerId = e.pointerId;
+    try { bomberDpadEl.setPointerCapture(e.pointerId); } catch {}
+    audio.unlock();
+    updateDpadFromPoint(e.clientX, e.clientY);
+  });
+  bomberDpadEl.addEventListener('pointermove', (e) => {
+    if (activeDpadPointerId === null || e.pointerId !== activeDpadPointerId) return;
     e.preventDefault();
     e.stopPropagation();
-    if (activeDpadDir === dirKey) {
+    updateDpadFromPoint(e.clientX, e.clientY);
+  });
+  const endDpad = (e) => {
+    if (activeDpadPointerId !== null && e.pointerId === activeDpadPointerId) {
+      e.preventDefault();
+      e.stopPropagation();
+      try { bomberDpadEl.releasePointerCapture(e.pointerId); } catch {}
       stopDpadMove();
-    } else {
-      btn.classList.remove('is-pressed');
     }
   };
-  btn.addEventListener('pointerdown', press);
-  btn.addEventListener('pointerup', release);
-  btn.addEventListener('pointercancel', release);
-  btn.addEventListener('pointerleave', release);
+  bomberDpadEl.addEventListener('pointerup', endDpad);
+  bomberDpadEl.addEventListener('pointercancel', endDpad);
+}
+window.addEventListener('pointerup', (e) => {
+  if (activeDpadPointerId !== null && e.pointerId === activeDpadPointerId) stopDpadMove();
 });
-window.addEventListener('pointerup', () => {
-  if (activeDpadDir) stopDpadMove();
-});
-window.addEventListener('pointercancel', () => {
-  if (activeDpadDir) stopDpadMove();
+window.addEventListener('pointercancel', (e) => {
+  if (activeDpadPointerId !== null && e.pointerId === activeDpadPointerId) stopDpadMove();
 });
 
 // Hurtig-lydknapp (🔊/🔇) og PWA installasjonsknapp (📲 App)
