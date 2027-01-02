@@ -50,7 +50,7 @@ import {
   MARKET_TRADES,
   canAffordTrade,
   formatResourceBundle,
-} from './game/marketConfig.js';
+} from './game/marketConfig.js?v=123';
 import {
   createDefaultQuests,
   getPlayerTitle,
@@ -4615,8 +4615,8 @@ function renderMarketTrades() {
     if (trade.available) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.textContent = t('tradeBtn');
-      btn.disabled = !canAffordTrade(trade, state.inventory);
+      btn.textContent = trade.isCoinBuy ? `Kjøp (${trade.give.coins} 🪙)` : t('tradeBtn');
+      btn.disabled = !canAffordTrade(trade, state.inventory, state.player.coins ?? 0);
       btn.addEventListener('click', () => executeTrade(trade));
       row.appendChild(btn);
     } else {
@@ -6022,28 +6022,43 @@ async function startMultiplayerConnection() {
 
 // Utfører en byttehandel og lagrer de oppdaterte ressursene i db.js
 async function executeTrade(trade) {
-  if (!canAffordTrade(trade, state.inventory)) {
-    setStatus('Du trenger litt flere ressurser for å gjøre dette byttet.');
+  if (!canAffordTrade(trade, state.inventory, state.player.coins ?? 0)) {
+    setStatus(trade.isCoinBuy
+      ? 'Du trenger litt flere 🪙 mynter for dette kjøpet!'
+      : 'Du trenger litt flere ressurser for å gjøre dette byttet.');
     return;
   }
 
   for (const [key, amount] of Object.entries(trade.give)) {
-    state.inventory[key] = (state.inventory[key] ?? 0) - amount;
+    if (key === 'coins') {
+      state.player.coins = Math.max(0, (state.player.coins ?? 0) - amount);
+    } else {
+      state.inventory[key] = (state.inventory[key] ?? 0) - amount;
+    }
   }
   for (const [key, amount] of Object.entries(trade.receive)) {
-    state.inventory[key] = (state.inventory[key] ?? 0) + amount;
+    if (key === 'coins') {
+      state.player.coins = (state.player.coins ?? 0) + amount;
+    } else {
+      state.inventory[key] = (state.inventory[key] ?? 0) + amount;
+    }
   }
 
-  setStatus(`Bytte fullført! Du fikk ${formatResourceBundle(trade.receive)}.`);
+  audio.playSfx(trade.isCoinBuy ? 'coin' : 'collect');
+  setStatus(trade.isCoinBuy
+    ? `Kjøpt! Du fikk ${formatResourceBundle(trade.receive)}.`
+    : `Bytte fullført! Du fikk ${formatResourceBundle(trade.receive)}.`);
   if (trade.receive.copper) {
     trackQuestEvent('trade_copper', trade.receive.copper);
   }
-  grantXp(10);
+  grantXp(trade.isCoinBuy ? 5 : 10);
   render();
 
   await savePlayer(state.player);
   for (const key of Object.keys({ ...trade.give, ...trade.receive })) {
-    await upsertInventoryItem(key, state.inventory[key]);
+    if (key !== 'coins') {
+      await upsertInventoryItem(key, state.inventory[key]);
+    }
   }
 }
 
