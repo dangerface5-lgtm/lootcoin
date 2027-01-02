@@ -105,7 +105,7 @@
         ]
       }
     </script>
-    <link rel="stylesheet" href="./src/styles.css?v=117" />
+    <link rel="stylesheet" href="./src/styles.css?v=119" />
   </head>
   <body>
     <div class="game-shell">
@@ -912,12 +912,6 @@
           <div class="bomber-main-row">
             <div id="bomber-stage" class="loot-stage escape-stage bomber-stage" aria-label="2D Bomberman-arena">
               <div id="bomber-toast" class="escape-room-toast" role="status" hidden></div>
-              <div id="bomber-mobile-dpad" class="bomber-mobile-dpad" aria-label="Mobil-styring">
-                <button type="button" class="bomber-dpad-btn is-up" data-dir="U" aria-label="Opp">▲</button>
-                <button type="button" class="bomber-dpad-btn is-left" data-dir="L" aria-label="Venstre">◀</button>
-                <button type="button" class="bomber-dpad-btn is-down" data-dir="D" aria-label="Ned">▼</button>
-                <button type="button" class="bomber-dpad-btn is-right" data-dir="R" aria-label="Høyre">▶</button>
-              </div>
             </div>
 
             <aside id="bomber-side-panel" class="bomber-side-panel" aria-label="Spillere og chat">
@@ -944,8 +938,14 @@
             </aside>
           </div>
 
-          <div class="jungle-bottom-bar">
-            <p class="controls-hint">Piltaster / WASD: gå · Space: bombe · 1–4: emote · Enter: chat · Esc: avslutt</p>
+          <div class="jungle-bottom-bar bomber-bottom-bar">
+            <div id="bomber-mobile-dpad" class="bomber-mobile-dpad" aria-label="Mobil-styring">
+              <button type="button" class="bomber-dpad-btn is-up" data-dir="U" aria-label="Opp">▲</button>
+              <button type="button" class="bomber-dpad-btn is-left" data-dir="L" aria-label="Venstre">◀</button>
+              <button type="button" class="bomber-dpad-btn is-down" data-dir="D" aria-label="Ned">▼</button>
+              <button type="button" class="bomber-dpad-btn is-right" data-dir="R" aria-label="Høyre">▶</button>
+            </div>
+            <p class="controls-hint bomber-controls-hint">Piltaster / WASD: gå · Space: bombe · 1–4: emote · Enter: chat · Esc: avslutt</p>
             <button id="bomber-drop-btn" type="button" class="bomber-drop-btn">💥 BOMBE</button>
           </div>
         </div>
@@ -1538,6 +1538,6 @@
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=118"></script>
+    <script type="module" src="./src/main.js?v=119"></script>
   </body>
 </html>

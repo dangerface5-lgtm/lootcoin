@@ -4534,11 +4534,9 @@ body.is-mobile .controls-hint {
 
 .bomber-mobile-dpad {
   display: none;
-  position: absolute;
-  left: 10px;
-  bottom: 10px;
-  width: 132px;
-  height: 132px;
+  width: 124px;
+  height: 124px;
+  flex-shrink: 0;
   grid-template-columns: repeat(3, 1fr);
   grid-template-rows: repeat(3, 1fr);
   gap: 4px;
@@ -4548,9 +4546,9 @@ body.is-mobile .controls-hint {
 }
 
 .bomber-dpad-btn {
-  border: 2px solid rgba(255, 255, 255, 0.72);
+  border: 2px solid rgba(255, 255, 255, 0.78);
   border-radius: 12px;
-  background: rgba(15, 23, 42, 0.56);
+  background: rgba(15, 84, 30, 0.82);
   color: #ffffff;
   font-size: 18px;
   font-weight: 900;
@@ -4570,14 +4568,39 @@ body.is-mobile .controls-hint {
 
 .bomber-dpad-btn.is-pressed,
 .bomber-dpad-btn:active {
-  background: rgba(34, 197, 94, 0.85);
+  background: rgba(34, 197, 94, 0.95);
   border-color: #fde047;
   transform: scale(0.94);
 }
 
 @media (max-width: 780px), (pointer: coarse) {
+  .bomber-bottom-bar {
+    width: 100%;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 8px 6px;
+    gap: 12px;
+  }
+  .bomber-controls-hint {
+    display: none !important;
+  }
   .bomber-mobile-dpad {
     display: grid;
+  }
+  .bomber-bottom-bar .bomber-drop-btn {
+    width: 96px;
+    height: 96px;
+    border-radius: 50% !important;
+    padding: 0 !important;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    font-size: 14px;
+    line-height: 1.1;
+    flex-shrink: 0;
   }
 }
 

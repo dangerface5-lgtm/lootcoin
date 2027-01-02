@@ -9341,6 +9341,7 @@ function attachTouchDrag(el, mode) {
       }
       if (mode === 'loot' && activeRealm !== 'loot') return;
       if (mode === 'mall' && (activeRealm !== 'mall' || gearShopOpen || characterOpen)) return;
+      if (mode === 'bomber' && (activeRealm !== 'bomber' || (event.target && event.target.closest && (event.target.closest('.bomber-mobile-dpad') || event.target.closest('#bomber-drop-btn'))))) return;
       if (activeTouchId !== null || event.touches.length === 0) return;
 
       const touch = event.touches[0];
@@ -9410,7 +9411,12 @@ function attachTouchDrag(el, mode) {
       } else if (mode === 'jungle') {
         jungleGame.setMovement(moveX, moveZ);
       } else if (mode === 'bomber') {
-        bomberGame.setMovement(moveX, moveZ);
+        // Lås mobil-joystick strengt til én retning (aldri diagonal/ufrivillig hjørnedans!)
+        if (Math.abs(moveX) >= Math.abs(moveZ)) {
+          bomberGame.setMovement(Math.sign(moveX), 0);
+        } else {
+          bomberGame.setMovement(0, Math.sign(moveZ));
+        }
       } else {
         world.setMovement(moveX, moveZ);
       }
@@ -13065,30 +13071,53 @@ if (bomberChatToggleBtn && bomberOverlayEl) {
     bomberOverlayEl.classList.toggle('mobile-chat-open');
   });
 }
-const bomberDpadDirs = { U: 'ArrowUp', D: 'ArrowDown', L: 'ArrowLeft', R: 'ArrowRight' };
-document.querySelectorAll('.bomber-dpad-btn').forEach((btn) => {
-  const dirCode = bomberDpadDirs[btn.dataset.dir];
-  if (!dirCode) return;
+const bomberDpadDirs = { U: [0, -1], D: [0, 1], L: [-1, 0], R: [1, 0] };
+let activeDpadDir = null;
+const dpadButtons = Array.from(document.querySelectorAll('.bomber-dpad-btn'));
+function clearDpadVisuals() {
+  for (const b of dpadButtons) b.classList.remove('is-pressed');
+}
+function stopDpadMove() {
+  activeDpadDir = null;
+  clearDpadVisuals();
+  clearBomberMoveStacks();
+  pressedKeys.clear();
+  bomberGame.setMovement(0, 0);
+}
+dpadButtons.forEach((btn) => {
+  const dirKey = btn.dataset.dir;
+  const vec = bomberDpadDirs[dirKey];
+  if (!vec) return;
   const press = (e) => {
     e.preventDefault();
     e.stopPropagation();
+    // Streng 4-veis styring på mobil: kun ÉN retning om gangen = null ufrivillig hjørnedans!
+    activeDpadDir = dirKey;
+    clearDpadVisuals();
     btn.classList.add('is-pressed');
-    pressedKeys.add(dirCode);
-    pushBomberKey(dirCode);
-    syncBomberMove();
+    clearBomberMoveStacks();
+    pressedKeys.clear();
+    bomberGame.setMovement(vec[0], vec[1]);
   };
   const release = (e) => {
     e.preventDefault();
     e.stopPropagation();
-    btn.classList.remove('is-pressed');
-    pressedKeys.delete(dirCode);
-    releaseBomberKey(dirCode);
-    syncBomberMove();
+    if (activeDpadDir === dirKey) {
+      stopDpadMove();
+    } else {
+      btn.classList.remove('is-pressed');
+    }
   };
   btn.addEventListener('pointerdown', press);
   btn.addEventListener('pointerup', release);
   btn.addEventListener('pointercancel', release);
   btn.addEventListener('pointerleave', release);
+});
+window.addEventListener('pointerup', () => {
+  if (activeDpadDir) stopDpadMove();
+});
+window.addEventListener('pointercancel', () => {
+  if (activeDpadDir) stopDpadMove();
 });
 
 // Hurtig-lydknapp (🔊/🔇) og PWA installasjonsknapp (📲 App)
