@@ -5207,13 +5207,13 @@ export function createWorld3D(container, callbacks = {}) {
 
   // 5. Gullkrone over lederens hode
   const leaderCrown = new THREE.Group();
-  const crownGold = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x854d0e, emissiveIntensity: 0.4, metalness: 0.85, roughness: 0.2 });
-  const cBase = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.08, 6, 12), crownGold);
-  cBase.rotation.x = Math.PI / 2;
-  leaderCrown.add(cBase);
+  const leaderCrownGold = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x854d0e, emissiveIntensity: 0.4, metalness: 0.85, roughness: 0.2 });
+  const leaderCrownBase = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.08, 6, 12), leaderCrownGold);
+  leaderCrownBase.rotation.x = Math.PI / 2;
+  leaderCrown.add(leaderCrownBase);
   for (let i = 0; i < 4; i += 1) {
     const a = (i / 4) * Math.PI * 2;
-    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.28, 4), crownGold);
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.28, 4), leaderCrownGold);
     spike.position.set(Math.cos(a) * 0.28, 0.16, Math.sin(a) * 0.28);
     leaderCrown.add(spike);
   }
