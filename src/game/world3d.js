@@ -1630,7 +1630,7 @@ function createTreasureChestMesh() {
   return { root, model, ring };
 }
 
-export function createWorld3D(container) {
+export function createWorld3D(container, callbacks = {}) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xbfe6fb);
   scene.fog = new THREE.Fog(0xd8f0fc, 28, 72);
@@ -4918,14 +4918,142 @@ export function createWorld3D(container) {
         christmasLights[i].scale.setScalar(s);
       }
 
-      // Skift himmelen mykt til varm tropisk sol når du er på Gulløya (selv midt på vinteren!)
+      // Skift himmelen mykt til varm tropisk sol når du er på Gulløya, og mild gyllen kveldsstemning på fastlandet!
       if (!activeRealm && currentSeasonTheme) {
+        const goldenPhase = Math.max(0, Math.sin(elapsed * 0.025) - 0.35) / 0.65;
         const targetBg = onIsland ? 0x8ad8f8 : currentSeasonTheme.sky;
         const targetFog = onIsland ? 0xfff3d4 : currentSeasonTheme.fog;
         tmpBgColor.setHex(targetBg);
         tmpFogColor.setHex(targetFog);
+        if (!onIsland && goldenPhase > 0) {
+          tmpBgColor.lerp(new THREE.Color(0xf6c28b), goldenPhase * 0.32);
+          tmpFogColor.lerp(new THREE.Color(0xfce0bc), goldenPhase * 0.32);
+        }
         scene.background.lerp(tmpBgColor, Math.min(1, dt * 2.5));
         scene.fog.color.lerp(tmpFogColor, Math.min(1, dt * 2.5));
+      }
+
+      // Levende By: luftballong, fallskjermkister, trampoline, leirbål, musikkplater, høner & gullkrone!
+      if (!activeRealm) {
+        if (hotAirBalloon) {
+          const bx = 28.5 + Math.sin(elapsed * 0.11) * 14.5;
+          const bz = 1.5 + Math.cos(elapsed * 0.09) * 5.8;
+          const by = 13.5 + Math.sin(elapsed * 0.55) * 0.9;
+          hotAirBalloon.position.set(bx, by, bz);
+          hotAirBalloon.rotation.y = elapsed * 0.08;
+        }
+
+        // Fallskjermkister (skatteregn på torget)
+        for (let i = skyDrops.length - 1; i >= 0; i -= 1) {
+          const sd = skyDrops[i];
+          if (sd.y > 0.4) {
+            sd.y = Math.max(0.4, sd.y - dt * 2.6);
+            sd.mesh.position.set(sd.x + Math.sin(elapsed * 2 + sd.phase) * 0.35, sd.y, sd.z);
+            if (sd.y <= 0.4 && sd.chute) sd.chute.visible = false;
+          } else {
+            sd.mesh.position.set(sd.x, 0.4 + Math.sin(elapsed * 3.5 + sd.phase) * 0.08, sd.z);
+            sd.mesh.rotation.y += dt * 1.4;
+            if (Math.hypot(player.root.position.x - sd.x, player.root.position.z - sd.z) < 2.1) {
+              overworldGroup.remove(sd.mesh);
+              skyDrops.splice(i, 1);
+              spawnBurst(sd.x, 1.0, sd.z, 0xfacc15, 22);
+              spawnBurst(sd.x, 1.4, sd.z, 0x38bdf8, 12);
+              if (typeof callbacks.onSkyDropClaim === 'function') callbacks.onSkyDropClaim(sd);
+            }
+          }
+        }
+
+        // Trampoline-hopp i parken!
+        if (trampolineCooldown > 0) trampolineCooldown = Math.max(0, trampolineCooldown - dt);
+        if (trampolinePos && townJumpY <= 0.08 && trampolineCooldown <= 0) {
+          if (Math.hypot(player.root.position.x - trampolinePos.x, player.root.position.z - trampolinePos.z) < 1.95) {
+            townJumpVel = 12.6;
+            trampolineCooldown = 0.7;
+            if (trampolineMesh) trampolineMesh.scale.set(1.12, 0.72, 1.12);
+            spawnBurst(trampolinePos.x, 0.7, trampolinePos.z, 0xfef08a, 14);
+            if (typeof callbacks.onBounce === 'function') callbacks.onBounce();
+          }
+        }
+        if (trampolineMesh) {
+          trampolineMesh.scale.x += (1 - trampolineMesh.scale.x) * Math.min(1, dt * 10);
+          trampolineMesh.scale.y += (1 - trampolineMesh.scale.y) * Math.min(1, dt * 10);
+          trampolineMesh.scale.z += (1 - trampolineMesh.scale.z) * Math.min(1, dt * 10);
+        }
+        if (townJumpY > 0 || townJumpVel > 0) {
+          townJumpVel -= 22 * dt;
+          townJumpY = Math.max(0, townJumpY + townJumpVel * dt);
+          if (townJumpY <= 0) townJumpVel = 0;
+        }
+        if (!ferryTrip) player.root.position.y = townJumpY;
+
+        // Leirbål-flammer & gnister
+        for (let i = 0; i < campfireFlames.length; i += 1) {
+          const cf = campfireFlames[i];
+          cf.scale.set(
+            1 + Math.sin(elapsed * 14 + i) * 0.14,
+            0.82 + Math.abs(Math.sin(elapsed * 11 + i * 1.4)) * 0.42,
+            1 + Math.cos(elapsed * 13 + i) * 0.14
+          );
+        }
+        if (campfirePos && Math.random() < 0.08) {
+          spawnBurst(campfirePos.x, 0.85, campfirePos.z, 0xfb923c, 1);
+        }
+
+        // Musikkplater på torget
+        for (let i = 0; i < musicPads.length; i += 1) {
+          const mp = musicPads[i];
+          if (mp.cooldown > 0) mp.cooldown = Math.max(0, mp.cooldown - dt);
+          const near = Math.hypot(player.root.position.x - mp.x, player.root.position.z - mp.z) < 0.95;
+          if (near && mp.cooldown <= 0) {
+            mp.cooldown = 0.65;
+            mp.glowTimer = 0.55;
+            spawnBurst(mp.x, 0.35, mp.z, mp.color, 8);
+            if (typeof callbacks.onMusicPad === 'function') callbacks.onMusicPad(mp.noteIdx);
+          }
+          if (mp.glowTimer > 0) {
+            mp.glowTimer = Math.max(0, mp.glowTimer - dt);
+            mp.mesh.position.y = 0.03;
+            mp.mesh.material.emissiveIntensity = 0.9;
+          } else {
+            mp.mesh.position.y = 0.08;
+            mp.mesh.material.emissiveIntensity = 0.18;
+          }
+        }
+
+        // 3 rømte høner på torget!
+        for (let i = townChickens.length - 1; i >= 0; i -= 1) {
+          const ch = townChickens[i];
+          const d = Math.hypot(player.root.position.x - ch.x, player.root.position.z - ch.z);
+          if (d < 1.85) {
+            overworldGroup.remove(ch.mesh);
+            townChickens.splice(i, 1);
+            spawnBurst(ch.x, 0.7, ch.z, 0xfef08a, 16);
+            if (typeof callbacks.onChickenCaught === 'function') {
+              callbacks.onChickenCaught(townChickens.length);
+            }
+            continue;
+          }
+          ch.turnTimer -= dt;
+          if (ch.turnTimer <= 0) {
+            ch.turnTimer = 1.0 + Math.random() * 1.4;
+            const ang = d < 6.0
+              ? Math.atan2(ch.z - player.root.position.z, ch.x - player.root.position.x)
+              : Math.random() * Math.PI * 2;
+            const spd = d < 6.0 ? 5.6 : 2.1;
+            ch.vx = Math.cos(ang) * spd;
+            ch.vz = Math.sin(ang) * spd;
+          }
+          ch.x = Math.max(20.5, Math.min(36.5, ch.x + ch.vx * dt));
+          ch.z = Math.max(-1.0, Math.min(8.5, ch.z + ch.vz * dt));
+          ch.mesh.position.set(ch.x, Math.abs(Math.sin(elapsed * 14 + ch.phase)) * 0.16, ch.z);
+          ch.mesh.rotation.y = Math.atan2(ch.vx, ch.vz);
+        }
+
+        // Gullkrone over lederen
+        if (leaderCrown && leaderCrown.visible) {
+          leaderCrown.rotation.y += dt * 1.8;
+          leaderCrown.position.y = 3.05 + Math.sin(elapsed * 3.5) * 0.08;
+        }
       }
 
       // Partikler
@@ -4965,6 +5093,187 @@ export function createWorld3D(container) {
     tick();
   }
 
+  // =========================================================================
+  // LEVENDE BY: Luftballong/skatteregn, Trampoline, Leirbål, Musikkplater,
+  // 3 rømte høner & flytende gullkrone over Topp-lederen!
+  // =========================================================================
+  let townJumpY = 0;
+  let townJumpVel = 0;
+  let trampolineCooldown = 0;
+  const skyDrops = [];
+  const townChickens = [];
+  const campfireFlames = [];
+  const musicPads = [];
+
+  // 1. Luftballong over Landsbyen
+  const hotAirBalloon = new THREE.Group();
+  const balloonEnv = new THREE.Mesh(
+    new THREE.SphereGeometry(2.6, 14, 12),
+    createSoftMaterial(0xf43f5e, 0.72)
+  );
+  balloonEnv.scale.set(1, 1.18, 1);
+  balloonEnv.position.y = 2.6;
+  const stripeGold = new THREE.Mesh(
+    new THREE.TorusGeometry(2.45, 0.24, 8, 16),
+    createSoftMaterial(0xfacc15, 0.45, 0.2)
+  );
+  stripeGold.rotation.x = Math.PI / 2;
+  stripeGold.position.y = 2.6;
+  const basket = new THREE.Mesh(
+    new THREE.BoxGeometry(1.3, 0.9, 1.3),
+    createSoftMaterial(0x92400e, 0.9)
+  );
+  basket.position.y = -0.6;
+  hotAirBalloon.add(balloonEnv, stripeGold, basket);
+  hotAirBalloon.position.set(28.5, 13.5, 1.5);
+  overworldGroup.add(hotAirBalloon);
+
+  // 2. Trampoline i byparken (vest for fiskeplassen)
+  const trampolinePos = { x: 41.2, z: 7.8 };
+  const trampolineMesh = new THREE.Group();
+  const trampRim = new THREE.Mesh(
+    new THREE.TorusGeometry(1.65, 0.22, 8, 18),
+    createSoftMaterial(0x2563eb, 0.45)
+  );
+  trampRim.rotation.x = Math.PI / 2;
+  trampRim.position.y = 0.46;
+  const trampMat = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.55, 1.55, 0.12, 18),
+    createSoftMaterial(0x1e293b, 0.9)
+  );
+  trampMat.position.y = 0.44;
+  const trampRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.65, 0.06, 6, 16),
+    new THREE.MeshBasicMaterial({ color: 0xfde047 })
+  );
+  trampRing.rotation.x = Math.PI / 2;
+  trampRing.position.y = 0.51;
+  trampolineMesh.add(trampRim, trampMat, trampRing);
+  trampolineMesh.position.set(trampolinePos.x, 0, trampolinePos.z);
+  overworldGroup.add(trampolineMesh);
+
+  // 3. Koselig leirbål & stubbe-benker i parken
+  const campfirePos = { x: 37.0, z: 11.2 };
+  const campfireGroup = new THREE.Group();
+  for (let i = 0; i < 8; i += 1) {
+    const a = (i / 8) * Math.PI * 2;
+    const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), createSoftMaterial(0x64748b, 0.9));
+    stone.position.set(Math.cos(a) * 0.72, 0.16, Math.sin(a) * 0.72);
+    campfireGroup.add(stone);
+  }
+  for (let i = 0; i < 3; i += 1) {
+    const log = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.95, 6), createSoftMaterial(0x6b4423, 0.9));
+    log.rotation.z = Math.PI / 2;
+    log.rotation.y = (i / 3) * Math.PI;
+    log.position.y = 0.18;
+    campfireGroup.add(log);
+  }
+  for (const [fx, fz, col, h] of [[0, 0, 0xf97316, 0.95], [0.16, 0.1, 0xfacc15, 0.72], [-0.14, -0.08, 0xef4444, 0.68]]) {
+    const fl = new THREE.Mesh(
+      new THREE.ConeGeometry(0.26, h, 6),
+      new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.92 })
+    );
+    fl.position.set(fx, h / 2 + 0.12, fz);
+    campfireGroup.add(fl);
+    campfireFlames.push(fl);
+  }
+  const fireBenchMat = createSoftMaterial(0x8c5a2b, 0.88);
+  for (const [bx, bz, rot] of [[0, 1.85, 0], [0, -1.85, 0], [1.95, 0, Math.PI / 2]]) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.34, 0.45), fireBenchMat);
+    b.position.set(bx, 0.17, bz);
+    b.rotation.y = rot;
+    campfireGroup.add(b);
+  }
+  campfireGroup.position.set(campfirePos.x, 0, campfirePos.z);
+  overworldGroup.add(campfireGroup);
+
+  // 4. 5 interaktive musikkplater på plassen sør for fontenen!
+  const padColors = [0xf43f5e, 0xf97316, 0xfacc15, 0x22c55e, 0x38bdf8];
+  for (let i = 0; i < 5; i += 1) {
+    const px = 24.5 + i * 2.0;
+    const pz = 6.2;
+    const mat = new THREE.MeshStandardMaterial({
+      color: padColors[i],
+      emissive: padColors[i],
+      emissiveIntensity: 0.18,
+      roughness: 0.35,
+      metalness: 0.15,
+    });
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.74, 0.14, 14), mat);
+    mesh.position.set(px, 0.08, pz);
+    overworldGroup.add(mesh);
+    musicPads.push({ mesh, x: px, z: pz, noteIdx: i, color: padColors[i], cooldown: 0, glowTimer: 0 });
+  }
+
+  // 5. Gullkrone over lederens hode
+  const leaderCrown = new THREE.Group();
+  const crownGold = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x854d0e, emissiveIntensity: 0.4, metalness: 0.85, roughness: 0.2 });
+  const cBase = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.08, 6, 12), crownGold);
+  cBase.rotation.x = Math.PI / 2;
+  leaderCrown.add(cBase);
+  for (let i = 0; i < 4; i += 1) {
+    const a = (i / 4) * Math.PI * 2;
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.28, 4), crownGold);
+    spike.position.set(Math.cos(a) * 0.28, 0.16, Math.sin(a) * 0.28);
+    leaderCrown.add(spike);
+  }
+  leaderCrown.position.y = 3.05;
+  leaderCrown.visible = false;
+  player.root.add(leaderCrown);
+
+  function triggerSkyDrop(count = 3) {
+    for (let i = 0; i < count; i += 1) {
+      if (skyDrops.length >= 6) break;
+      const dx = 22 + Math.random() * 14;
+      const dz = 0.5 + Math.random() * 6.5;
+      const g = new THREE.Group();
+      const box = new THREE.Mesh(
+        new THREE.BoxGeometry(0.95, 0.78, 0.95),
+        new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0x78350f, emissiveIntensity: 0.25, roughness: 0.45 })
+      );
+      const ribbon = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.16, 1.0), createSoftMaterial(0xef4444, 0.5));
+      ribbon.position.y = 0.08;
+      const chute = new THREE.Mesh(
+        new THREE.SphereGeometry(1.05, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+        createSoftMaterial(0x38bdf8, 0.7)
+      );
+      chute.position.y = 1.65;
+      g.add(box, ribbon, chute);
+      g.position.set(dx, 13.5 + i * 1.4, dz);
+      overworldGroup.add(g);
+      skyDrops.push({ mesh: g, chute, x: dx, y: 13.5 + i * 1.4, z: dz, phase: Math.random() * Math.PI * 2 });
+    }
+    spawnBurst(hotAirBalloon.position.x, hotAirBalloon.position.y - 1.2, hotAirBalloon.position.z, 0xfef08a, 14);
+  }
+
+  function startChickenQuest() {
+    while (townChickens.length > 0) {
+      overworldGroup.remove(townChickens.pop().mesh);
+    }
+    for (let i = 0; i < 3; i += 1) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.44, 0.62), createSoftMaterial(0xffffff, 0.9));
+      body.position.y = 0.34;
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.32), createSoftMaterial(0xffffff, 0.9));
+      head.position.set(0, 0.62, 0.24);
+      const beak = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.18, 4), createSoftMaterial(0xf59e0b, 0.6));
+      beak.rotation.x = Math.PI / 2;
+      beak.position.set(0, 0.58, 0.44);
+      const comb = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.2), createSoftMaterial(0xef4444, 0.7));
+      comb.position.set(0, 0.82, 0.22);
+      g.add(body, head, beak, comb);
+      const cx = 22.5 + i * 5.2;
+      const cz = 2.0 + (i % 2) * 3.2;
+      g.position.set(cx, 0, cz);
+      overworldGroup.add(g);
+      townChickens.push({ mesh: g, x: cx, z: cz, vx: 1.5, vz: 1.0, turnTimer: 0.4, phase: i * 1.3 });
+    }
+  }
+
+  function setCrownVisible(visible) {
+    if (leaderCrown) leaderCrown.visible = Boolean(visible);
+  }
+
   function celebratePet() {
     const target = activePet ? activePet.root.position : player.root.position;
     spawnBurst(target.x, 0.9, target.z, 0xffd54f, 16);
@@ -5001,6 +5310,9 @@ export function createWorld3D(container) {
     setActivePet,
     celebratePet,
     celebrateLoot,
+    triggerSkyDrop,
+    startChickenQuest,
+    setCrownVisible,
     setFishingVisual,
     triggerFishingRipple,
     showCaughtFish,

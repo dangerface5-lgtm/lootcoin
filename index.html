@@ -961,8 +961,10 @@
 
           <div id="viral-pane-daily" class="viral-pane">
             <div id="daily-streak-grid" class="daily-streak-grid"></div>
-            <div class="viral-action-row">
+            <div class="viral-action-row" style="gap:8px;flex-wrap:wrap;">
               <button id="daily-claim-btn" type="button" class="viral-primary-btn">🎁 Hent dagens bonus!</button>
+              <button id="town-chickens-btn" type="button" class="secondary-btn">🐔 Finn 3 høner (+45 🪙)</button>
+              <button id="town-showcase-btn" type="button" class="secondary-btn">🏠 Vis fram huset</button>
             </div>
             <div class="viral-ref-card">
               <div>
@@ -1287,6 +1289,9 @@
             <span><span data-i18n="timeLabel">Tid</span>: <strong id="loot-timer">55</strong> <span data-i18n="secUnit">sek</span></span>
             <span><span data-i18n="remainingLabel">Igjen</span>: <strong id="loot-remaining">0</strong></span>
             <span><span data-i18n="collectedLabel">Samlet</span>: <strong id="loot-score">0</strong></span>
+            <span id="loot-combo-pill" class="escape-stat-pill is-gold" hidden>🔥 x2</span>
+            <span id="loot-key-pill" class="escape-stat-pill is-gold" hidden>🔑 Nøkkel</span>
+            <span id="loot-rush-pill" class="escape-stat-pill is-gold" hidden>⭐ 15s</span>
             <button id="loot-chat-btn" type="button" class="secondary-btn" data-i18n="mobileChatBtn">Chat</button>
             <button id="exit-loot-btn" type="button" class="close-btn" data-i18n="homeBtn">Hjem</button>
           </div>
@@ -1497,6 +1502,6 @@
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=115"></script>
+    <script type="module" src="./src/main.js?v=116"></script>
   </body>
 </html>

@@ -152,6 +152,10 @@ const MAT = {
     golden_wheat: new THREE.MeshBasicMaterial({ color: 0xffe45e, side: THREE.DoubleSide, transparent: true, opacity: 0.96, depthWrite: false }),
     raw_ore: new THREE.MeshBasicMaterial({ color: 0xffa65e, side: THREE.DoubleSide, transparent: true, opacity: 0.96, depthWrite: false }),
     star_mushroom: new THREE.MeshBasicMaterial({ color: 0xff7be5, side: THREE.DoubleSide, transparent: true, opacity: 0.96, depthWrite: false }),
+    golden_key: new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide, transparent: true, opacity: 0.98, depthWrite: false }),
+    vault_chest: new THREE.MeshBasicMaterial({ color: 0xf43f5e, side: THREE.DoubleSide, transparent: true, opacity: 0.94, depthWrite: false }),
+    diamond_chest: new THREE.MeshBasicMaterial({ color: 0x22d3ee, side: THREE.DoubleSide, transparent: true, opacity: 0.96, depthWrite: false }),
+    goldrush_star: new THREE.MeshBasicMaterial({ color: 0xfef08a, side: THREE.DoubleSide, transparent: true, opacity: 0.98, depthWrite: false }),
   },
 };
 
@@ -618,6 +622,56 @@ function createLootMesh(type) {
     );
     cap.position.y = 0.92;
     model.add(stem, cap);
+  } else if (type === 'golden_key') {
+    const keyMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x92400e, emissiveIntensity: 0.55, metalness: 0.85, roughness: 0.18 });
+    const bow = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.09, 8, 14), keyMat);
+    bow.position.set(0, 1.08, 0);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.68, 6), keyMat);
+    shaft.position.set(0, 0.52, 0);
+    const tooth1 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.09, 0.08), keyMat);
+    tooth1.position.set(0.12, 0.34, 0);
+    const tooth2 = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.09, 0.08), keyMat);
+    tooth2.position.set(0.1, 0.5, 0);
+    model.add(bow, shaft, tooth1, tooth2);
+  } else if (type === 'vault_chest') {
+    const archMat = createSoftMat(0xf59e0b, 0.35, 0.55);
+    const postL = new THREE.Mesh(new THREE.BoxGeometry(0.26, 2.2, 0.26), archMat);
+    postL.position.set(-1.15, 1.1, -0.3);
+    const postR = postL.clone();
+    postR.position.x = 1.15;
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.3, 0.34), archMat);
+    beam.position.set(0, 2.22, -0.3);
+    const body = new THREE.Mesh(GEO.chestBody, new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.45, metalness: 0.35 }));
+    body.scale.setScalar(1.22);
+    body.position.y = 0.4;
+    const lid = new THREE.Mesh(GEO.chestLid, MAT.gold);
+    lid.scale.setScalar(1.22);
+    lid.rotation.z = Math.PI / 2;
+    lid.position.y = 0.74;
+    const lock = new THREE.Mesh(GEO.chestLock, new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
+    lock.position.set(0, 0.56, 0.48);
+    model.add(postL, postR, beam, body, lid, lock);
+  } else if (type === 'diamond_chest') {
+    const body = new THREE.Mesh(GEO.chestBody, new THREE.MeshStandardMaterial({ color: 0x0e7490, emissive: 0x155e75, emissiveIntensity: 0.35, roughness: 0.2, metalness: 0.75 }));
+    body.scale.setScalar(1.18);
+    body.position.y = 0.38;
+    const lid = new THREE.Mesh(GEO.chestLid, new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x0891b2, emissiveIntensity: 0.45, roughness: 0.15, metalness: 0.8 }));
+    lid.scale.setScalar(1.18);
+    lid.rotation.z = Math.PI / 2;
+    lid.position.y = 0.72;
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    gem.position.set(0, 1.38, 0);
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.42, 10, 8), new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.28, depthWrite: false }));
+    pillar.position.y = 5.2;
+    model.add(body, lid, gem, pillar);
+  } else if (type === 'goldrush_star') {
+    const starMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    const s1 = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), starMat);
+    s1.position.y = 0.92;
+    const s2 = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
+    s2.rotation.y = Math.PI / 4;
+    s2.position.y = 0.92;
+    model.add(s1, s2);
   } else if (type === 'wood') {
     for (const [x, y] of [[-0.18, 0.26], [0.18, 0.26], [0, 0.52]]) {
       const log = new THREE.Mesh(GEO.log, MAT.woodLog);
@@ -678,6 +732,14 @@ export function createLootWorld3D(container, callbacks = {}) {
   let pathClearedNotified = false;
   let fireflies = [];
   let boosts = [];
+  let bouncePads = [];
+  let goldenPig = null;
+  let hasGoldenKey = false;
+  let comboCount = 0;
+  let comboTimer = 0;
+  let goldRushTimer = 0;
+  let jumpY = 0;
+  let jumpVel = 0;
   let player = createExplorerMesh();
   scene.add(player.root);
   let pet = null;
@@ -745,6 +807,14 @@ export function createLootWorld3D(container, callbacks = {}) {
     clearGroup(worldGroup);
     fireflies = [];
     boosts = [];
+    bouncePads = [];
+    goldenPig = null;
+    hasGoldenKey = false;
+    comboCount = 0;
+    comboTimer = 0;
+    goldRushTimer = 0;
+    jumpY = 0;
+    jumpVel = 0;
     pathClearedNotified = false;
     lastBeacon.visible = false;
 
@@ -891,6 +961,81 @@ export function createLootWorld3D(container, callbacks = {}) {
         phase: Math.random() * Math.PI * 2,
       });
     }
+
+    // Looting 2.0: Gullnøkkel + Låst Skattkammer + Gullrush-stjerne + sjelden Diamantkiste + Sprett-sopp + Løpende Gullgris!
+    if (currentNodes.length >= 10) {
+      const farNodes = currentNodes
+        .filter((n) => Math.hypot(n.x, n.z) > 10)
+        .sort((a, b) => Math.hypot(b.x, b.z) - Math.hypot(a.x, a.z));
+      const pickNode = (idx, fallbackIdx = 0) => farNodes[idx] || currentNodes[Math.min(currentNodes.length - 1, fallbackIdx)];
+      const addSpecial = (type, node) => {
+        if (!node) return;
+        const { root, model, ring } = createLootMesh(type);
+        root.position.set(node.x, 0, node.z);
+        scene.add(root);
+        lootItems.push({ type, x: node.x, z: node.z, root, model, ring, phase: Math.random() * Math.PI * 2 });
+      };
+
+      const keyNode = pickNode(0, 3);
+      const vaultNode = pickNode(Math.floor(farNodes.length / 2), 6);
+      const starNode = pickNode(Math.max(1, Math.floor(farNodes.length / 3)), 5);
+      addSpecial('golden_key', keyNode);
+      addSpecial('vault_chest', vaultNode);
+      addSpecial('goldrush_star', starNode);
+      if (Math.random() < 0.45) {
+        addSpecial('diamond_chest', pickNode(Math.min(farNodes.length - 1, 2), 7));
+      }
+
+      // 3 sprett-sopp langs stiene for morsom utforskning!
+      for (let i = 0; i < 3; i += 1) {
+        const bn = currentNodes[Math.floor(((i + 1) * currentNodes.length) / 4)];
+        if (!bn) continue;
+        const g = new THREE.Group();
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.4, 0.35, 8), createSoftMat(0xfef3c7));
+        stem.position.y = 0.17;
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.96, 0.24, 12), createSoftMat(0xef4444));
+        cap.position.y = 0.42;
+        for (let s = 0; s < 4; s += 1) {
+          const sa = (s / 4) * Math.PI * 2;
+          const dot = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+          dot.position.set(Math.cos(sa) * 0.45, 0.54, Math.sin(sa) * 0.45);
+          g.add(dot);
+        }
+        g.add(stem, cap);
+        g.position.set(bn.x + 1.0, 0, bn.z - 0.8);
+        worldGroup.add(g);
+        bouncePads.push({ mesh: g, x: bn.x + 1.0, z: bn.z - 0.8, cooldown: 0 });
+      }
+
+      // Løpende Gullgris som piler av gårde når du nærmer deg — fang den for +30 🪙!
+      const pigNode = pickNode(Math.min(farNodes.length - 1, 1), 4);
+      if (pigNode) {
+        const pg = new THREE.Group();
+        const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x854d0e, emissiveIntensity: 0.35, roughness: 0.25, metalness: 0.65 });
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.62, 1.08), goldMat);
+        body.position.y = 0.52;
+        const snout = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.2), createSoftMat(0xfde047));
+        snout.position.set(0, 0.48, 0.6);
+        const earL = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.26, 4), goldMat);
+        earL.position.set(-0.24, 0.88, 0.34);
+        const earR = earL.clone();
+        earR.position.x = 0.24;
+        const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.08), new THREE.MeshBasicMaterial({ color: 0x111827 }));
+        eyeL.position.set(-0.18, 0.62, 0.55);
+        const eyeR = eyeL.clone();
+        eyeR.position.x = 0.18;
+        pg.add(body, snout, earL, earR, eyeL, eyeR);
+        pg.position.set(pigNode.x, 0, pigNode.z);
+        worldGroup.add(pg);
+        goldenPig = {
+          mesh: pg,
+          x: pigNode.x,
+          z: pigNode.z,
+          nodeIdx: Math.floor(Math.random() * currentNodes.length),
+          alive: true,
+        };
+      }
+    }
   }
 
   const sharedParticleMats = new Map();
@@ -925,14 +1070,63 @@ export function createLootWorld3D(container, callbacks = {}) {
     }
   }
 
+  function getComboMult() {
+    if (comboCount >= 8) return 5;
+    if (comboCount >= 5) return 3;
+    if (comboCount >= 3) return 2;
+    return 1;
+  }
+
+  function spawnGoldRushCoins() {
+    for (let i = 0; i < 6; i += 1) {
+      const n = currentNodes[Math.floor(Math.random() * currentNodes.length)];
+      if (!n) continue;
+      const cx = n.x + (Math.random() - 0.5) * n.r * 0.9;
+      const cz = n.z + (Math.random() - 0.5) * n.r * 0.9;
+      const { root, model, ring } = createLootMesh('coin');
+      root.position.set(cx, 0, cz);
+      scene.add(root);
+      lootItems.push({ type: 'coin', x: cx, z: cz, root, model, ring, phase: Math.random() * Math.PI * 2 });
+      spawnBurst(cx, 0.9, cz, 0xfef08a, 6);
+    }
+  }
+
   function collectAtIndex(idx) {
     const item = lootItems[idx];
     if (!item) return null;
-    spawnBurst(item.x, 0.8, item.z, item.type === 'chest' ? 0xffd54f : 0xffe49e, 12);
+    if (item.type === 'vault_chest' && !hasGoldenKey) {
+      if (callbacks.onEvent) callbacks.onEvent({ type: 'vault_locked' });
+      spawnBurst(item.x, 0.9, item.z, 0xf43f5e, 6);
+      return null;
+    }
+
+    if (comboTimer > 0) comboCount += 1;
+    else comboCount = 1;
+    comboTimer = 4.8;
+    const mult = getComboMult();
+
+    if (item.type === 'golden_key') {
+      hasGoldenKey = true;
+      spawnBurst(item.x, 1.0, item.z, 0xfacc15, 18);
+      if (callbacks.onEvent) callbacks.onEvent({ type: 'key_found' });
+    } else if (item.type === 'goldrush_star') {
+      goldRushTimer = 15.0;
+      boostTimer = Math.max(boostTimer, 4.0);
+      spawnGoldRushCoins();
+      spawnBurst(item.x, 1.1, item.z, 0xfef08a, 20);
+      if (callbacks.onEvent) callbacks.onEvent({ type: 'goldrush_start' });
+    } else if (item.type === 'vault_chest') {
+      spawnBurst(item.x, 1.2, item.z, 0xfacc15, 24);
+    } else if (item.type === 'diamond_chest') {
+      spawnBurst(item.x, 1.2, item.z, 0x22d3ee, 24);
+    } else {
+      spawnBurst(item.x, 0.8, item.z, item.type === 'chest' ? 0xffd54f : 0xffe49e, mult >= 3 ? 16 : 12);
+    }
+
     scene.remove(item.root);
     lootItems.splice(idx, 1);
     setTimeout(checkAllLootCollected, 180);
-    return { type: item.type };
+    return { type: item.type, combo: comboCount, mult };
   }
 
   function collectNearest() {
@@ -992,7 +1186,12 @@ export function createLootWorld3D(container, callbacks = {}) {
     elapsed += dt;
 
     if (boostTimer > 0) boostTimer = Math.max(0, boostTimer - dt);
-    const activeSpeed = PLAYER_SPEED * currentSpeedMult * (boostTimer > 0 ? 1.42 : 1.0);
+    if (goldRushTimer > 0) goldRushTimer = Math.max(0, goldRushTimer - dt);
+    if (comboTimer > 0) {
+      comboTimer = Math.max(0, comboTimer - dt);
+      if (comboTimer <= 0) comboCount = 0;
+    }
+    const activeSpeed = PLAYER_SPEED * currentSpeedMult * (goldRushTimer > 0 ? 1.5 : boostTimer > 0 ? 1.42 : 1.0);
 
     const len = Math.hypot(moveX, moveZ);
     const targetVX = len > 0.01 ? (moveX / len) * activeSpeed : 0;
@@ -1044,6 +1243,51 @@ export function createLootWorld3D(container, callbacks = {}) {
       player.leftLeg.rotation.x *= 0.85;
       player.rightLeg.rotation.x *= 0.85;
       player.bodyGroup.position.y = Math.sin(elapsed * 2.5) * 0.03;
+    }
+
+    // Sprett-sopp!
+    for (const bp of bouncePads) {
+      bp.cooldown = Math.max(0, bp.cooldown - dt);
+      bp.mesh.scale.set(1, 1 + Math.sin(elapsed * 4) * 0.06, 1);
+      if (bp.cooldown <= 0 && jumpY <= 0.1 && Math.hypot(player.root.position.x - bp.x, player.root.position.z - bp.z) < 1.35) {
+        bp.cooldown = 1.1;
+        jumpVel = 9.5;
+        spawnBurst(bp.x, 0.5, bp.z, 0xfef08a, 10);
+        if (callbacks.onEvent) callbacks.onEvent({ type: 'bounce' });
+      }
+    }
+    if (jumpY > 0 || jumpVel > 0) {
+      jumpVel -= 22 * dt;
+      jumpY = Math.max(0, jumpY + jumpVel * dt);
+      if (jumpY <= 0) jumpVel = 0;
+    }
+    player.root.position.y = jumpY;
+
+    // Løpende Gullgris!
+    if (goldenPig && goldenPig.alive) {
+      const distP = Math.hypot(player.root.position.x - goldenPig.x, player.root.position.z - goldenPig.z);
+      if (distP < 1.95) {
+        goldenPig.alive = false;
+        worldGroup.remove(goldenPig.mesh);
+        spawnBurst(goldenPig.x, 0.8, goldenPig.z, 0xfacc15, 24);
+        if (callbacks.onEvent) callbacks.onEvent({ type: 'golden_pig' });
+      } else {
+        const fleeSpeed = distP < 7.5 ? 8.2 : 3.2;
+        const targetNode = currentNodes[goldenPig.nodeIdx % currentNodes.length];
+        if (targetNode) {
+          const dx = targetNode.x - goldenPig.x;
+          const dz = targetNode.z - goldenPig.z;
+          const d = Math.hypot(dx, dz);
+          if (d < 1.2) {
+            goldenPig.nodeIdx = (goldenPig.nodeIdx + 1 + Math.floor(Math.random() * 2)) % currentNodes.length;
+          } else {
+            goldenPig.x += (dx / d) * fleeSpeed * dt;
+            goldenPig.z += (dz / d) * fleeSpeed * dt;
+            goldenPig.mesh.rotation.y = Math.atan2(dx, dz);
+          }
+        }
+        goldenPig.mesh.position.set(goldenPig.x, Math.abs(Math.sin(elapsed * (distP < 7.5 ? 18 : 10))) * 0.28, goldenPig.z);
+      }
     }
 
     // Sjekk fartssopp
@@ -1210,7 +1454,8 @@ export function createLootWorld3D(container, callbacks = {}) {
         let bestChest = null;
         let bestDist = currentSniffRange;
         for (const item of lootItems) {
-          if (item.type !== 'chest') continue;
+          const isGoal = hasGoldenKey ? item.type === 'vault_chest' : (item.type === 'golden_key' || item.type === 'diamond_chest' || item.type === 'chest');
+          if (!isGoal) continue;
           const d = Math.hypot(item.x - pet.root.position.x, item.z - pet.root.position.z);
           if (d < bestDist) {
             bestDist = d;
@@ -1343,6 +1588,11 @@ export function createLootWorld3D(container, callbacks = {}) {
       remainingCount: lootItems.length,
       nodes: currentNodes,
       items: lootItems.map((i) => ({ x: i.x, z: i.z, type: i.type })),
+      combo: comboCount,
+      comboMult: getComboMult(),
+      hasKey: hasGoldenKey,
+      goldRushSec: Math.ceil(goldRushTimer),
+      pigActive: Boolean(goldenPig && goldenPig.alive),
     };
   }
 

@@ -64,7 +64,7 @@ import {
   TOWN_NPCS,
   getDistrictById,
 } from './game/npcConfig.js?v=25';
-import { createLootWorld3D } from './game/lootWorld3d.js?v=55';
+import { createLootWorld3D } from './game/lootWorld3d.js?v=116';
 import { createMallWorld3D } from './game/mall3d.js?v=74';
 import {
   GEAR_ITEMS,
@@ -85,7 +85,7 @@ import {
   getUpgradeButtonLabel,
   getUpgradeCost,
 } from './game/state.js?v=23';
-import { createWorld3D } from './game/world3d.js?v=75';
+import { createWorld3D } from './game/world3d.js?v=116';
 import { BOMBER_PORTAL, CANNON_PORTAL, ESCAPE_PORTAL, GATES, GOKART_PORTAL, ISLAND_UNLOCK, JUNGLE_PORTAL, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, TOWN_HALL_SPOT, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=75';
 import {
   MIN_PROPOSAL_LEVEL,
@@ -488,8 +488,66 @@ const casinoPickTailsBtn = document.getElementById('casino-pick-tails');
 const casinoResultEl = document.getElementById('casino-result');
 const casinoPlayBtn = document.getElementById('casino-play-btn');
 
-// Starter 3D-scenen, minikartet og lydmotoren
-const world = createWorld3D(worldContainer);
+// Starter 3D-scenen, minikartet og lydmotoren (med Levende By-hendelser!)
+let townNoteCtx = null;
+function playTownNote(noteIdx = 0) {
+  try {
+    if (!townNoteCtx) townNoteCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (townNoteCtx.state === 'suspended') townNoteCtx.resume();
+    const freqs = [523.25, 587.33, 659.25, 783.99, 880.0];
+    const osc = townNoteCtx.createOscillator();
+    const gain = townNoteCtx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.value = freqs[noteIdx % freqs.length];
+    gain.gain.setValueAtTime(0.14, townNoteCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, townNoteCtx.currentTime + 0.35);
+    osc.connect(gain);
+    gain.connect(townNoteCtx.destination);
+    osc.start();
+    osc.stop(townNoteCtx.currentTime + 0.36);
+  } catch {
+    // Lyd ikke tilgjengelig ennå
+  }
+}
+
+const world = createWorld3D(worldContainer, {
+  onSkyDropClaim: async () => {
+    state.player.coins = (state.player.coins ?? 0) + 20;
+    state.inventory.wood += 2;
+    state.inventory.stone += 2;
+    state.inventory.copper = (state.inventory.copper ?? 0) + 1;
+    grantXp(15, true);
+    audio.playSfx('chest');
+    launchConfetti();
+    render();
+    await upsertInventoryItem('wood', state.inventory.wood);
+    await upsertInventoryItem('stone', state.inventory.stone);
+    await upsertInventoryItem('copper', state.inventory.copper);
+    await savePlayer(state.player);
+    setStatus('🎈 Fallskjermkiste! +20 🪙, +2 tre, +2 stein, +1 kobber & +15 XP!');
+  },
+  onBounce: () => {
+    audio.playSfx('jump');
+    setStatus('🤸 Boing! Trampoline i byparken!');
+  },
+  onMusicPad: (noteIdx) => {
+    playTownNote(noteIdx);
+  },
+  onChickenCaught: async (leftCount) => {
+    if (leftCount > 0) {
+      audio.playSfx('coin');
+      setStatus(`🐔 Fanget en høne! ${leftCount} igjen på torget!`);
+      return;
+    }
+    state.player.coins = (state.player.coins ?? 0) + 45;
+    grantXp(30, true);
+    audio.playSfx('upgrade');
+    launchConfetti();
+    render();
+    await savePlayer(state.player);
+    setStatus('🏆 Du fanget alle 3 hønene! +45 🪙 & +30 XP!');
+  },
+});
 const minimap = createMinimap(minimapCanvas);
 const audio = createAudioEngine();
 
@@ -656,10 +714,39 @@ const lootWorld = createLazyGame(() => createLootWorld3D(lootStageEl, {
   },
   onPetCollect: (ev) => {
     if (activeRealm !== 'loot' || !ev) return;
-    handleLootPickup({ type: ev.type });
+    handleLootPickup({ type: ev.type, combo: ev.combo, mult: ev.mult });
     const petLabel = ev.petName || (ev.petId === 'dog' ? 'Hunden' : 'Katten');
     const icon = ev.petId === 'dog' ? '🐕' : '🐈';
     setStatus(`${icon} ${petLabel} hentet loot for deg!`);
+  },
+  onEvent: async (ev) => {
+    if (activeRealm !== 'loot' || !ev) return;
+    if (ev.type === 'key_found') {
+      state.player.coins = (state.player.coins ?? 0) + 10;
+      roundCoins += 10;
+      audio.playSfx('upgrade');
+      render();
+      setStatus('🔑 Gullnøkkel funnet (+10 🪙)! Lås opp det låste skattkammeret!');
+    } else if (ev.type === 'vault_locked') {
+      audio.playSfx('miss');
+      setStatus('🔒 Finn gullnøkkelen først for å låse opp skattkammeret!');
+    } else if (ev.type === 'goldrush_start') {
+      audio.playSfx('upgrade');
+      launchConfetti();
+      setStatus('⭐ GULLRUSH i 15 sek! Fart-boost + 6 ekstra gullmynter på stien!');
+    } else if (ev.type === 'golden_pig') {
+      state.player.coins = (state.player.coins ?? 0) + 30;
+      roundCoins += 30;
+      roundXp += 20;
+      if (grantXp(20)) roundLeveledUp = true;
+      audio.playSfx('chest');
+      launchConfetti();
+      render();
+      await savePlayer(state.player);
+      setStatus('🐷 Du fanget Gullgrisen! +30 🪙 & +20 XP!');
+    } else if (ev.type === 'bounce') {
+      audio.playSfx('jump');
+    }
   },
 }), ['start']);
 // Starter eget innendørs 3D-kjøpesenter først når du går inn!
@@ -672,6 +759,20 @@ const LOOT_REVEAL_RADIUS = 10.5;
 function drawLootMap() {
   if (!lootMapCtx) return;
   const snap = lootWorld.getSnapshot();
+  const lootComboEl = document.getElementById('loot-combo-pill');
+  const lootKeyEl = document.getElementById('loot-key-pill');
+  const lootRushEl = document.getElementById('loot-rush-pill');
+  if (lootComboEl) {
+    const cm = Number(snap.comboMult) || 1;
+    lootComboEl.hidden = cm <= 1;
+    if (cm > 1) lootComboEl.textContent = `🔥 x${cm}`;
+  }
+  if (lootKeyEl) lootKeyEl.hidden = !snap.hasKey;
+  if (lootRushEl) {
+    const gr = Number(snap.goldRushSec) || 0;
+    lootRushEl.hidden = gr <= 0;
+    if (gr > 0) lootRushEl.textContent = `⭐ ${gr}s`;
+  }
   const nodes = snap.nodes || [];
   const cw = lootMapCanvasEl.width;
   const ch = lootMapCanvasEl.height;
@@ -1160,15 +1261,60 @@ async function handleLootPickup(result) {
     return;
   }
 
+  if (type === 'golden_key') {
+    return; // Håndteres i onEvent('key_found')
+  }
+
+  if (type === 'goldrush_star') {
+    return; // Håndteres i onEvent('goldrush_start')
+  }
+
+  if (type === 'vault_chest' || type === 'diamond_chest') {
+    const isDiamond = type === 'diamond_chest';
+    const w = isDiamond ? 5 : 4;
+    const s = isDiamond ? 5 : 4;
+    const c = isDiamond ? 4 : 3;
+    const m = isDiamond ? 60 : 45;
+    const x = isDiamond ? 45 : 35;
+    state.inventory.wood += w;
+    state.inventory.stone += s;
+    state.inventory.copper = (state.inventory.copper ?? 0) + c;
+    state.player.coins = (state.player.coins ?? 0) + m;
+    roundWood += w;
+    roundStone += s;
+    roundCopper += c;
+    roundCoins += m;
+    roundChests += 1;
+    roundScore += 10;
+    if (grantXp(x)) roundLeveledUp = true;
+    roundXp += x;
+    trackQuestEvent('wood', w);
+    trackQuestEvent('chest', 1);
+    audio.playSfx('chest');
+    launchConfetti();
+    setStatus(isDiamond
+      ? `💎 DIAMANTKISTE! +${w} tre, +${s} stein, +${c} kobber, +${m} 🪙 & +${x} XP!`
+      : `🔓 SKATTKAMMER ÅPNET! +${w} tre, +${s} stein, +${c} kobber, +${m} 🪙 & +${x} XP!`);
+    render();
+    await upsertInventoryItem('wood', state.inventory.wood);
+    await upsertInventoryItem('stone', state.inventory.stone);
+    await upsertInventoryItem('copper', state.inventory.copper);
+    await savePlayer(state.player);
+    return;
+  }
+
   if (type === 'coin') {
-    const coinGain = selectedDistrictId === 'skatteoya' ? 9 : 6;
+    const mult = Math.max(1, Number(result.mult) || 1);
+    const baseCoin = selectedDistrictId === 'skatteoya' ? 9 : 6;
+    const coinGain = baseCoin * mult;
     state.player.coins = (state.player.coins ?? 0) + coinGain;
     roundCoins += coinGain;
     roundScore += 1;
     if (grantXp(4)) roundLeveledUp = true;
     roundXp += 4;
     audio.playSfx('coin');
-    setStatus(selectedDistrictId === 'skatteoya' ? `+${coinGain} mynter! (🌴 Øy-bonus!)` : `+${coinGain} mynter!`);
+    const cTag = mult > 1 ? ` 🔥 COMBO x${mult}!` : '';
+    setStatus(selectedDistrictId === 'skatteoya' ? `+${coinGain} mynter! (🌴 Øy-bonus!)${cTag}` : `+${coinGain} mynter!${cTag}`);
     render();
     await savePlayer(state.player);
     return;
@@ -6905,7 +7051,9 @@ function updateHudLoop() {
     } else if (nextJunglePortal && !prevJunglePortal && !confirmSlideOpen && !roundActive) {
       setStatus('🌴 Jungel-skattejakt! Trykk Enter eller Space for å løpe hinderløype på Gulløya!');
     } else if (nextBomberPortal && !prevBomberPortal && !confirmSlideOpen && !roundActive) {
-      setStatus('💥 Bomberman 2D! Trykk Enter eller Space for opptil 8 spillere (+20 🪙 per kill)!');
+      const liveBomber = Array.isArray(remotePlayersList) ? remotePlayersList.filter((p) => p.realm === 'bomber').length : 0;
+      const liveTag = liveBomber > 0 ? ` · 👥 ${liveBomber} spiller nå!` : '';
+      setStatus(`💥 Bomberman 2D! Trykk Enter/Space for opptil 8 spillere (+20 🪙/kill)${liveTag}`);
     } else if (marketChanged && nearMarket && !marketOpen && !roundActive) {
       setStatus(t('msgMarketNear'));
     } else if (gearChanged && nearGearShop && !gearShopOpen && !roundActive) {
@@ -12723,6 +12871,50 @@ if (viralRefShareBtn) {
   });
 }
 if (viralShareCardBtn) viralShareCardBtn.addEventListener('click', handleShareBomberCard);
+const townChickensBtn = document.getElementById('town-chickens-btn');
+const townShowcaseBtn = document.getElementById('town-showcase-btn');
+if (townChickensBtn) {
+  townChickensBtn.addEventListener('click', () => {
+    closeViralModal();
+    if (activeRealm) return;
+    world.startChickenQuest();
+    audio.playSfx('coin');
+    setStatus('🐔 3 høner rømte på torget! Løp bort til dem for +45 🪙 & +30 XP!');
+  });
+}
+if (townShowcaseBtn) {
+  townShowcaseBtn.addEventListener('click', () => {
+    closeViralModal();
+    sendPlotInviteTo(null, 'alle');
+  });
+}
+
+// Levende By: luftballongen slipper fallskjermkister på torget automatisk!
+let townEventTimer = null;
+function startTownLiveEvents() {
+  if (townEventTimer) return;
+  setTimeout(() => {
+    if (!activeRealm) {
+      world.triggerSkyDrop(3);
+      setStatus('🎈 Luftballongen slipper fallskjermkister på torget!');
+    }
+  }, 12000);
+  townEventTimer = setInterval(() => {
+    if (!activeRealm) {
+      world.triggerSkyDrop(3);
+      setStatus('🎈 Skatteregn! Luftballongen slipper nye gaver på torget!');
+    }
+  }, 105000);
+}
+function refreshLeaderCrown() {
+  const lb = getLeaderboard(
+    'kills',
+    { id: sessionPlayerId, name: state.player.displayName, level: state.player.level ?? 1, coins: state.player.coins ?? 0 },
+    remotePlayersList
+  );
+  const myKills = getViralStats().totalKills || 0;
+  world.setCrownVisible(Boolean(lb[0]?.isMe && (myKills > 0 || (state.player.level ?? 1) >= 5)));
+}
 
 if (bomberSetupCloseBtn) bomberSetupCloseBtn.addEventListener('click', closeBomberSetupModal);
 if (bomberSetupModalEl) {
@@ -12886,6 +13078,8 @@ Promise.resolve(loadGame()).finally(async () => {
   }
   recordLevelBadge(state.player.level ?? 1);
   refreshViralBadge();
+  refreshLeaderCrown();
+  startTownLiveEvents();
 
   const incomingRoom = getIncomingRoomCode();
   const wantsBomberman =
