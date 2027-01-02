@@ -85,7 +85,7 @@ import {
   getUpgradeButtonLabel,
   getUpgradeCost,
 } from './game/state.js?v=23';
-import { createWorld3D } from './game/world3d.js?v=118';
+import { createWorld3D } from './game/world3d.js?v=125';
 import { BOMBER_PORTAL, CANNON_PORTAL, ESCAPE_PORTAL, GATES, GOKART_PORTAL, ISLAND_UNLOCK, JUNGLE_PORTAL, LOOT_PORTALS, SLIDE_PORTAL, SURPRISE_SPOTS, TOWN_HALL_SPOT, getPortalByDistrict, getZoneById } from './game/worldConfig.js?v=75';
 import {
   MIN_PROPOSAL_LEVEL,
@@ -13085,16 +13085,6 @@ function startTownLiveEvents() {
     }
   }, 105000);
 }
-function refreshLeaderCrown() {
-  const lb = getLeaderboard(
-    'kills',
-    { id: sessionPlayerId, name: state.player.displayName, level: state.player.level ?? 1, coins: state.player.coins ?? 0 },
-    remotePlayersList
-  );
-  const myKills = getViralStats().totalKills || 0;
-  world.setCrownVisible(Boolean(lb[0]?.isMe && (myKills > 0 || (state.player.level ?? 1) >= 5)));
-}
-
 if (bomberSetupCloseBtn) bomberSetupCloseBtn.addEventListener('click', closeBomberSetupModal);
 if (bomberSetupModalEl) {
   bomberSetupModalEl.addEventListener('click', (e) => {
@@ -13429,7 +13419,6 @@ Promise.resolve(loadGame()).finally(async () => {
   }
   recordLevelBadge(state.player.level ?? 1);
   refreshViralBadge();
-  refreshLeaderCrown();
   startTownLiveEvents();
 
   const incomingRoom = getIncomingRoomCode();

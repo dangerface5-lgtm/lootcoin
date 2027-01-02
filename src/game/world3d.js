@@ -5048,12 +5048,6 @@ export function createWorld3D(container, callbacks = {}) {
           ch.mesh.position.set(ch.x, Math.abs(Math.sin(elapsed * 14 + ch.phase)) * 0.16, ch.z);
           ch.mesh.rotation.y = Math.atan2(ch.vx, ch.vz);
         }
-
-        // Gullkrone over lederen
-        if (leaderCrown && leaderCrown.visible) {
-          leaderCrown.rotation.y += dt * 1.8;
-          leaderCrown.position.y = 3.05 + Math.sin(elapsed * 3.5) * 0.08;
-        }
       }
 
       // Partikler
@@ -5205,22 +5199,6 @@ export function createWorld3D(container, callbacks = {}) {
     musicPads.push({ mesh, x: px, z: pz, noteIdx: i, color: padColors[i], cooldown: 0, glowTimer: 0 });
   }
 
-  // 5. Gullkrone over lederens hode
-  const leaderCrown = new THREE.Group();
-  const leaderCrownGold = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x854d0e, emissiveIntensity: 0.4, metalness: 0.85, roughness: 0.2 });
-  const leaderCrownBase = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.08, 6, 12), leaderCrownGold);
-  leaderCrownBase.rotation.x = Math.PI / 2;
-  leaderCrown.add(leaderCrownBase);
-  for (let i = 0; i < 4; i += 1) {
-    const a = (i / 4) * Math.PI * 2;
-    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.28, 4), leaderCrownGold);
-    spike.position.set(Math.cos(a) * 0.28, 0.16, Math.sin(a) * 0.28);
-    leaderCrown.add(spike);
-  }
-  leaderCrown.position.y = 3.05;
-  leaderCrown.visible = false;
-  player.root.add(leaderCrown);
-
   function triggerSkyDrop(count = 3) {
     for (let i = 0; i < count; i += 1) {
       if (skyDrops.length >= 6) break;
@@ -5270,10 +5248,6 @@ export function createWorld3D(container, callbacks = {}) {
     }
   }
 
-  function setCrownVisible(visible) {
-    if (leaderCrown) leaderCrown.visible = Boolean(visible);
-  }
-
   function celebratePet() {
     const target = activePet ? activePet.root.position : player.root.position;
     spawnBurst(target.x, 0.9, target.z, 0xffd54f, 16);
@@ -5312,7 +5286,6 @@ export function createWorld3D(container, callbacks = {}) {
     celebrateLoot,
     triggerSkyDrop,
     startChickenQuest,
-    setCrownVisible,
     setFishingVisual,
     triggerFishingRipple,
     showCaughtFish,
