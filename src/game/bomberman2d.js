@@ -1528,14 +1528,15 @@ export function createBombermanGame3D(container, callbacks = {}) {
   }
 
   function resize() {
-    viewW = Math.max(300, container.clientWidth);
+    viewW = Math.max(240, container.clientWidth);
     viewH = Math.max(220, container.clientHeight);
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(viewW * dpr);
     canvas.height = Math.round(viewH * dpr);
-    const sidePad = 14;
-    const topPad = 30;
-    const bottomPad = 6;
+    const isCompact = viewW <= 600;
+    const sidePad = isCompact ? 0 : 6;
+    const topPad = isCompact ? 18 : 26;
+    const bottomPad = 0;
     boardPx = Math.floor(Math.min(viewW - sidePad * 2, viewH - topPad - bottomPad));
     tileScreenPx = boardPx / GRID_W;
     boardLeft = Math.floor((viewW - boardPx) / 2);
