@@ -105,7 +105,7 @@
         ]
       }
     </script>
-    <link rel="stylesheet" href="./src/styles.css?v=115" />
+    <link rel="stylesheet" href="./src/styles.css?v=117" />
   </head>
   <body>
     <div class="game-shell">
@@ -168,6 +168,8 @@
           </button>
           <button id="character-btn" type="button" class="secondary-btn" data-i18n="characterBtn">Karakter</button>
           <button id="decor-btn" type="button" class="secondary-btn" data-i18n="decorBtn">Tomt</button>
+          <button id="pwa-install-btn" type="button" class="secondary-btn" hidden title="Installer LootBuds som app">📲 App</button>
+          <button id="quick-sound-btn" type="button" class="secondary-btn" title="Lyd på/av" aria-label="Lyd på/av">🔊</button>
           <button id="viral-btn" type="button" class="secondary-btn" title="Daglig bonus, Topp 10 & Merker">
             🏆 Bonus <span id="viral-badge" class="badge-dot" hidden>!</span>
           </button>
@@ -902,6 +904,7 @@
               <span id="bomber-shield-pill" class="escape-stat-pill is-gold" title="Gullskjold – udødelig" hidden><svg class="bomber-gold-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 L20 5.5 C20 12.5 16.8 18.2 12 21.5 C7.2 18.2 4 12.5 4 5.5 Z" fill="#facc15" stroke="#fff7c2" stroke-width="1.6"/><path d="M12 5 L12 18.5 M7.5 10.5 L16.5 10.5" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/></svg><span id="bomber-shield-val">0s</span></span>
               <button id="bomber-share-room-btn" type="button" class="escape-stat-pill bomber-mini-btn" title="Del romlenke med venner">📋 Del</button>
               <button id="bomber-share-card-btn" type="button" class="escape-stat-pill bomber-mini-btn" title="Del rekordbilde">📸 Kort</button>
+              <button id="bomber-chat-toggle-btn" type="button" class="escape-stat-pill bomber-mini-btn bomber-chat-toggle-btn" title="Vis/skjul chat">💬 Chat</button>
               <button id="bomber-exit-btn" type="button" class="close-btn">Avslutt</button>
             </div>
           </div>
@@ -909,6 +912,12 @@
           <div class="bomber-main-row">
             <div id="bomber-stage" class="loot-stage escape-stage bomber-stage" aria-label="2D Bomberman-arena">
               <div id="bomber-toast" class="escape-room-toast" role="status" hidden></div>
+              <div id="bomber-mobile-dpad" class="bomber-mobile-dpad" aria-label="Mobil-styring">
+                <button type="button" class="bomber-dpad-btn is-up" data-dir="U" aria-label="Opp">▲</button>
+                <button type="button" class="bomber-dpad-btn is-left" data-dir="L" aria-label="Venstre">◀</button>
+                <button type="button" class="bomber-dpad-btn is-down" data-dir="D" aria-label="Ned">▼</button>
+                <button type="button" class="bomber-dpad-btn is-right" data-dir="R" aria-label="Høyre">▶</button>
+              </div>
             </div>
 
             <aside id="bomber-side-panel" class="bomber-side-panel" aria-label="Spillere og chat">
@@ -938,6 +947,33 @@
           <div class="jungle-bottom-bar">
             <p class="controls-hint">Piltaster / WASD: gå · Space: bombe · 1–4: emote · Enter: chat · Esc: avslutt</p>
             <button id="bomber-drop-btn" type="button" class="bomber-drop-btn">💥 BOMBE</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Hurtigstart første gang (3 enkle knapper – moro på 3 sek!) -->
+      <div id="quickstart-modal" class="market-modal" role="dialog" aria-modal="true" aria-labelledby="quickstart-title" hidden>
+        <div class="market-dialog quickstart-dialog">
+          <div class="quickstart-hero">
+            <h2 id="quickstart-title">🎉 Velkommen til LootBuds!</h2>
+            <p class="market-sub">Gratis, enkelt og gøy på både PC og mobil! Hvor vil du starte?</p>
+          </div>
+          <div class="quickstart-grid">
+            <button id="qs-bomber-btn" type="button" class="qs-card is-bomber">
+              <span class="qs-icon">💥</span>
+              <strong>Bomberman 2D</strong>
+              <small>Opptil 8 spillere eller alene</small>
+            </button>
+            <button id="qs-loot-btn" type="button" class="qs-card is-loot">
+              <span class="qs-icon">🗺️</span>
+              <strong>Looting 2.0</strong>
+              <small>Gullnøkkel, Gullgris & combo</small>
+            </button>
+            <button id="qs-town-btn" type="button" class="qs-card is-town">
+              <span class="qs-icon">🏠</span>
+              <strong>Utforsk byen</strong>
+              <small>Trampoline, ballong & venner</small>
+            </button>
           </div>
         </div>
       </div>
@@ -1502,6 +1538,6 @@
         }
       }
     </script>
-    <script type="module" src="./src/main.js?v=116"></script>
+    <script type="module" src="./src/main.js?v=117"></script>
   </body>
 </html>

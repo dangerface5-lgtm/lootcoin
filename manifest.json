@@ -1,12 +1,13 @@
 {
-  "name": "LootBuds",
+  "name": "LootBuds – Gratis sosialt multiplayer-spill",
   "short_name": "LootBuds",
-  "description": "3D eventyr- og loot-spill i nettleseren",
+  "description": "Gratis, enkelt og barnevennlig multiplayer-spill for PC og mobil: Bomberman 2D, Looting 2.0, Escape Room 3D, Gulløya, Gokart og venner!",
   "start_url": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#bfe3f7",
+  "background_color": "#2f7d4d",
   "theme_color": "#2f7d4d",
+  "categories": ["games", "entertainment", "social"],
   "icons": [
     {
       "src": "./assets/images/icon.svg",

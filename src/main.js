@@ -488,6 +488,17 @@ const casinoPickTailsBtn = document.getElementById('casino-pick-tails');
 const casinoResultEl = document.getElementById('casino-result');
 const casinoPlayBtn = document.getElementById('casino-play-btn');
 
+// Kort vibrasjon på mobil (trygg no-op på PC/iOS uten støtte)
+function haptic(pattern = 18) {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(pattern);
+    }
+  } catch {
+    // Ignorer hvis nettleseren blokkerer vibrasjon
+  }
+}
+
 // Starter 3D-scenen, minikartet og lydmotoren (med Levende By-hendelser!)
 let townNoteCtx = null;
 function playTownNote(noteIdx = 0) {
@@ -518,6 +529,7 @@ const world = createWorld3D(worldContainer, {
     state.inventory.copper = (state.inventory.copper ?? 0) + 1;
     grantXp(15, true);
     audio.playSfx('chest');
+    haptic([25, 25, 40]);
     launchConfetti();
     render();
     await upsertInventoryItem('wood', state.inventory.wood);
@@ -528,6 +540,7 @@ const world = createWorld3D(worldContainer, {
   },
   onBounce: () => {
     audio.playSfx('jump');
+    haptic(18);
     setStatus('🤸 Boing! Trampoline i byparken!');
   },
   onMusicPad: (noteIdx) => {
@@ -740,12 +753,14 @@ const lootWorld = createLazyGame(() => createLootWorld3D(lootStageEl, {
       roundXp += 20;
       if (grantXp(20)) roundLeveledUp = true;
       audio.playSfx('chest');
+      haptic([25, 20, 35]);
       launchConfetti();
       render();
       await savePlayer(state.player);
       setStatus('🐷 Du fanget Gullgrisen! +30 🪙 & +20 XP!');
     } else if (ev.type === 'bounce') {
       audio.playSfx('jump');
+      haptic(16);
     }
   },
 }), ['start']);
@@ -4981,6 +4996,8 @@ function syncSettingsUI() {
   const pct = Math.round(s.volume * 100);
   volumeSliderEl.value = String(pct);
   volumeValueEl.textContent = `${pct} %`;
+  const qBtn = document.getElementById('quick-sound-btn');
+  if (qBtn) qBtn.textContent = s.musicEnabled || s.sfxEnabled ? '🔊' : '🔇';
 }
 
 async function saveAudioSettings(patch) {
@@ -12282,13 +12299,18 @@ const bomberGame = createBombermanGame3D(bomberStageEl, {
       broadcastBomberEvent({ kind: 'bomb', matchId: bomberMatchId, ownerId: sessionPlayerId, bombId: id, col, row, explodeAt });
     }
   },
-  onExplode: () => audio.playSfx('miss'),
+  onExplode: () => {
+    audio.playSfx('miss');
+    haptic(20);
+  },
   onPowerUp: () => {
     audio.playSfx('coin');
+    haptic(12);
   },
   onKill: async (ev) => {
     audio.playSfx('upgrade');
     if (ev.isLocalKill) {
+      haptic([35, 30, 50]);
       state.player.coins = (state.player.coins ?? 0) + 20;
       grantXp(15, true);
       const killBadges = recordBomberKill(ev.streak || 1, ev.killerKills || 1);
@@ -13020,11 +13042,116 @@ if (bomberDropBtn) {
       } else {
         bomberGame.respawnLocal();
         bomberDropBtn.textContent = '💥 BOMBE';
+        haptic(20);
         showBomberToast('↻ Startet på ny plass! Pass deg for bombene!', 1800);
       }
     } else {
+      bomberGame.setSpaceHeld(true);
       bomberGame.dropLocalBomb();
+      haptic(14);
     }
+  });
+  const releaseBombHold = () => bomberGame.setSpaceHeld(false);
+  bomberDropBtn.addEventListener('pointerup', releaseBombHold);
+  bomberDropBtn.addEventListener('pointercancel', releaseBombHold);
+  bomberDropBtn.addEventListener('pointerleave', releaseBombHold);
+}
+
+// Mobil D-pad i Bomberman 2D + sammenleggbar chat
+const bomberChatToggleBtn = document.getElementById('bomber-chat-toggle-btn');
+if (bomberChatToggleBtn && bomberOverlayEl) {
+  bomberChatToggleBtn.addEventListener('click', () => {
+    bomberChatToggleBtn.blur();
+    bomberOverlayEl.classList.toggle('mobile-chat-open');
+  });
+}
+const bomberDpadDirs = { U: 'ArrowUp', D: 'ArrowDown', L: 'ArrowLeft', R: 'ArrowRight' };
+document.querySelectorAll('.bomber-dpad-btn').forEach((btn) => {
+  const dirCode = bomberDpadDirs[btn.dataset.dir];
+  if (!dirCode) return;
+  const press = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    btn.classList.add('is-pressed');
+    pressedKeys.add(dirCode);
+    pushBomberKey(dirCode);
+    syncBomberMove();
+  };
+  const release = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    btn.classList.remove('is-pressed');
+    pressedKeys.delete(dirCode);
+    releaseBomberKey(dirCode);
+    syncBomberMove();
+  };
+  btn.addEventListener('pointerdown', press);
+  btn.addEventListener('pointerup', release);
+  btn.addEventListener('pointercancel', release);
+  btn.addEventListener('pointerleave', release);
+});
+
+// Hurtig-lydknapp (🔊/🔇) og PWA installasjonsknapp (📲 App)
+const quickSoundBtn = document.getElementById('quick-sound-btn');
+if (quickSoundBtn) {
+  quickSoundBtn.addEventListener('click', () => {
+    const s = audio.getSettings();
+    const anyOn = s.musicEnabled || s.sfxEnabled;
+    saveAudioSettings({ musicEnabled: !anyOn, sfxEnabled: !anyOn });
+    quickSoundBtn.blur();
+  });
+}
+let deferredPwaPrompt = null;
+const pwaInstallBtn = document.getElementById('pwa-install-btn');
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredPwaPrompt = e;
+  if (pwaInstallBtn) pwaInstallBtn.hidden = false;
+});
+if (pwaInstallBtn) {
+  pwaInstallBtn.addEventListener('click', async () => {
+    if (!deferredPwaPrompt) return;
+    deferredPwaPrompt.prompt();
+    try { await deferredPwaPrompt.userChoice; } catch {}
+    deferredPwaPrompt = null;
+    pwaInstallBtn.hidden = true;
+  });
+}
+
+// 3-knapps Hurtigstart første gang (moro på 3 sek på både PC og mobil!)
+const QUICKSTART_KEY = 'lootbuds_seen_quickstart_v1';
+const quickstartModalEl = document.getElementById('quickstart-modal');
+const qsBomberBtn = document.getElementById('qs-bomber-btn');
+const qsLootBtn = document.getElementById('qs-loot-btn');
+const qsTownBtn = document.getElementById('qs-town-btn');
+function closeQuickstart() {
+  try { localStorage.setItem(QUICKSTART_KEY, '1'); } catch {}
+  if (quickstartModalEl) quickstartModalEl.hidden = true;
+}
+if (qsBomberBtn) {
+  qsBomberBtn.addEventListener('click', () => {
+    closeQuickstart();
+    const seed = Date.now() ^ Math.floor(Math.random() * 0xffffff);
+    const matchId = `bmb-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const slotConfigs = buildBomberSlots([
+      { id: sessionPlayerId, name: sanitizeDisplayName(state.player.displayName, 'Deg'), appearance: state.player.appearance, equipped: getEquipped() },
+    ]);
+    startBomberMatch({ seed, matchId, slotConfigs });
+  });
+}
+if (qsLootBtn) {
+  qsLootBtn.addEventListener('click', () => {
+    closeQuickstart();
+    if (world.teleportPlayer) world.teleportPlayer(6.8, 5.2);
+    audio.playSfx('coin');
+    setStatus('🌾 Du står ved Solenga-portalen! Trykk Space / Enter for å starte Looting 2.0!');
+  });
+}
+if (qsTownBtn) {
+  qsTownBtn.addEventListener('click', () => {
+    closeQuickstart();
+    audio.playSfx('click');
+    setStatus('🏠 Utforsk byen, hopp på trampolinen og fang luftballongens fallskjermkister!');
   });
 }
 if (bomberExitBtn) {
@@ -13107,6 +13234,10 @@ Promise.resolve(loadGame()).finally(async () => {
     if (incomingRoom) {
       showBomberToast(`🔑 Ble med i rom ${incomingRoom}! Del lenken så venner kommer inn!`, 3200);
     }
+  } else if (!wantsBomberman && !activeRealm && quickstartModalEl) {
+    let seen = false;
+    try { seen = localStorage.getItem(QUICKSTART_KEY) === '1'; } catch {}
+    if (!seen) quickstartModalEl.hidden = false;
   }
 });
 initTownHallProposals();
